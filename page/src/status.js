@@ -31,6 +31,18 @@ export async function queryHelper(args, timeout = 20) {
 }
 
 export const fetchStatus = () => queryHelper(['--status']);
+export const fetchSettings = () => queryHelper(['--settings']);
+export const fetchRemotes = () => queryHelper(['--remotes'], 30);
+export const fetchContainers = () => queryHelper(['--containers'], 30);
+export const fetchDisks = () => queryHelper(['--disks']);
+export const fetchAppdata = () => queryHelper(['--appdata']);
+
+// Saving = write the plugin's settings mailbox through the MOS settings API, then ask the plugin to validate
+// and apply it (copies it to the authoritative file on the boot flash and refreshes the cron jobs).
+export async function saveSettings(settings) {
+  await post('/api/v1/mos/plugins/settings/mos-restic-backup', settings);
+  return runAction('apply_settings', 'Restic backup settings');
+}
 
 // POST /mos/plugins/executefunction starts the function and answers { status: 'started' } at once.
 // `name` makes MOS show start/finish notifications.
@@ -51,9 +63,11 @@ export function summarize(s) {
   const f = s.features || {};
   const b = s.backup || {};
   if (s.enabled) {
-    if (f.local && (!b.local || b.local.result !== 'ok')) bump('bad', 'Local backup has not succeeded');
+    if (f.local && !b.local) bump('warn', 'No local backup yet (the first one runs on schedule)');
+    else if (f.local && b.local.result !== 'ok') bump('bad', 'The last local backup failed');
     else if (f.local && ageHours(b.local.finished, s.now) > stale) bump('bad', `Local backup older than ${stale} h`);
-    if (f.cloud && (!b.cloud || b.cloud.result !== 'ok')) bump('bad', 'Cloud copy has not succeeded');
+    if (f.cloud && !b.cloud) bump('warn', 'No cloud copy yet');
+    else if (f.cloud && b.cloud.result !== 'ok') bump('bad', 'The last cloud copy failed');
     else if (f.cloud && ageHours(b.cloud.finished, s.now) > stale) bump('bad', `Cloud copy older than ${stale} h`);
     if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'Second boot flash is not in sync');
     if (!s.restore_verify || s.restore_verify.result !== 'ok') bump('warn', 'No successful restore test yet');

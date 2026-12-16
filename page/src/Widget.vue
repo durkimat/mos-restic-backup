@@ -2,7 +2,7 @@
   <v-card variant="tonal" :color="color" class="pa-3">
     <div class="d-flex align-center mb-1">
       <v-icon class="mr-2">{{ icon }}</v-icon>
-      <strong>Restic Backup</strong>
+      <strong>{{ headline }}</strong>
     </div>
     <div v-if="error" class="text-caption">Status unavailable</div>
     <template v-else>
@@ -22,6 +22,7 @@ import { fetchStatus, summarize, levelColor, fmtTime } from './status.js';
 const status = ref(null);
 const error = ref(false);
 const sum = computed(() => summarize(status.value));
+const headline = computed(() => ({ ok: 'Healthy', warn: 'Needs attention', bad: 'Problem' }[sum.value.level]));
 const color = computed(() => levelColor[sum.value.level]);
 const icon = computed(() => (sum.value.level === 'ok' ? 'mdi-shield-check' : sum.value.level === 'warn' ? 'mdi-shield-alert-outline' : 'mdi-shield-off'));
 const time = fmtTime;

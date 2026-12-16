@@ -1,6 +1,12 @@
 <template>
   <div>
     <h2 class="mb-4">Restic Backup</h2>
+    <v-tabs v-model="tab" class="mb-4">
+      <v-tab value="status">Status</v-tab>
+      <v-tab value="settings">Settings</v-tab>
+    </v-tabs>
+    <Settings v-if="tab === 'settings'" />
+    <div v-show="tab === 'status'">
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">Could not read the backup status: {{ error }}</v-alert>
     <v-alert :type="alertType" variant="tonal" class="mb-4" :title="titles[sum.level]">
       <div v-if="!sum.reasons.length">Everything the plugin checks looks healthy.</div>
@@ -11,7 +17,7 @@
       <v-col cols="12" md="6">
         <v-card class="pa-4 mb-4">
           <h3 class="mb-2">Backups</h3>
-          <div>Local repository: <b>{{ res(b.local) }}</b>, {{ time(b.local && b.local.finished) }} ({{ bytes(b.local && b.local.bytes_added) }} added)</div>
+          <div>Local repository: <b>{{ res(b.local) }}</b>, {{ time(b.local && b.local.finished) }} <span v-if="b.local && b.local.bytes_added != null">({{ bytes(b.local.bytes_added) }} added)</span></div>
           <div>Cloud repository: <b>{{ res(b.cloud) }}</b>, {{ time(b.cloud && b.cloud.finished) }}</div>
           <div>Last full run: {{ time(b.last_run) }}<span v-if="b.duration_seconds"> ({{ Math.round(b.duration_seconds / 60) }} min)</span></div>
           <div class="mt-3">
@@ -41,15 +47,17 @@
       <v-btn class="mt-3" size="small" :loading="busy === 'run_restore_verify'" @click="act('run_restore_verify', 'Restore test')">Run restore test</v-btn>
     </v-card>
 
-    <p class="text-caption">Status as of {{ time(status && status.now) }}. Settings editing arrives in a later release; for now edit
-      <code>/boot/config/mos-restic-backup/settings.json</code> (see the project README).</p>
+    <p class="text-caption">Status as of {{ time(status && status.now) }}.</p>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchStatus, runAction, summarize, fmtTime, fmtBytes } from './status.js';
+import Settings from './Settings.vue';
 
+const tab = ref('status');
 const status = ref(null);
 const error = ref('');
 const busy = ref('');

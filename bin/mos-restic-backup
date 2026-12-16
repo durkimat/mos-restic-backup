@@ -1,23 +1,50 @@
 #!/bin/bash
 # mos-restic-backup - read-only helper the plugin UI calls through /mos/plugins/query (JSON output).
-#   --status    status.json written by the engine (plus a few live facts)
-#   --settings  merged settings (defaults + user), password file path included, no secrets
-#   --version   engine/plugin version
+#   --status      status.json written by the engine, plus a few live facts
+#   --settings    merged settings (shipped defaults + user settings)
+#   --remotes     rclone remotes available for the cloud repository
+#   --containers  Docker containers with their bind mounts and whether each is covered by the backup
+#   --disks       USB disks (candidates for the second boot flash); the current boot device is flagged
+#   --appdata     the Docker appdata directory MOS uses
+#   --version     helper present
+# Nothing here writes anything.
 ENGINE=/boot/optional/mos-restic-backup
 SETTINGS=/boot/config/mos-restic-backup/settings.json
 DEFAULTS=$ENGINE/settings.default.json
 merged() { if [ -r "$SETTINGS" ]; then jq -s '.[0] * .[1]' "$DEFAULTS" "$SETTINGS"; else cat "$DEFAULTS"; fi; }
+appdata() { local a; a=$(merged | jq -r '.sources.appdata_dir // empty'); [ -z "$a" ] && a=$(jq -r '.appdata // empty' /boot/config/docker.json 2>/dev/null); echo "$a"; }
+
 case "$1" in
   --status)
     LOG=$(merged | jq -r '.log_dir // empty'); [ -z "$LOG" ] && LOG=/tmp/mos-restic-backup
     BASE='{}'; [ -s "$LOG/status.json" ] && BASE=$(cat "$LOG/status.json")
-    CFG=$(merged)
-    echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$CFG" '
+    echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$(merged)" '
       . + {now:$now, enabled:($cfg.enabled // false),
            stale_hours:($cfg.alerts.stale_hours // 36),
            features:{local:($cfg.local_repo.enabled // false), cloud:($cfg.cloud_repo.enabled // false),
                      second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false)}}' ;;
-  --settings) merged | jq 'del(.password_file)' ;;
-  --version) echo '{"engine":"'"$(ls -1 $ENGINE/mrb-lib.sh >/dev/null 2>&1 && echo present || echo missing)"'"}' ;;
-  *) echo '{"error":"usage: --status|--settings|--version"}'; exit 1 ;;
+  --settings) merged ;;
+  --appdata) jq -n --arg a "$(appdata)" '{appdata:$a}' ;;
+  --remotes)
+    RB=$(merged | jq -r '.cloud_repo.rclone_binary'); RC=$(merged | jq -r '.cloud_repo.rclone_config')
+    if [ -x "$RB" ]; then "$RB" --config "$RC" listremotes 2>/dev/null | sed 's/:$//' | jq -R . | jq -s '{remotes:.}'; else echo '{"remotes":[],"error":"rclone not found (install the MOS rclone plugin)"}'; fi ;;
+  --containers)
+    AD=$(appdata); CFG=$(merged)
+    for c in $(docker ps -a --format '{{.Names}}' 2>/dev/null); do docker inspect "$c" 2>/dev/null; done | jq -s --arg ad "$AD" --argjson cfg "$CFG" '
+      def under($p): . == $p or startswith($p + "/");
+      [ .[][] | {name:(.Name|ltrimstr("/")), image:.Config.Image, running:.State.Running,
+                 binds:[.Mounts[]|select(.Type=="bind")|.Source]} ]
+      | map(. as $c | . + {
+          uncovered: [ $c.binds[]
+              | select( (($ad != "") and under($ad)) | not )
+              | select( [ $cfg.sources.extra_paths[]? as $p | under($p) ] | any | not )
+              | select( [ $cfg.sources.ignore_uncovered[]? as $p | under($p) ] | any | not ) ] })
+      | {containers: .}' ;;
+  --disks)
+    lsblk -J -b -o NAME,PATH,SIZE,MODEL,SERIAL,TRAN,TYPE,LABEL,FSTYPE,MOUNTPOINT 2>/dev/null | jq '
+      {disks: [ .blockdevices[] | select(.type=="disk" and .tran=="usb" and (.size|tonumber) > 0)
+        | {path, size, model, serial, labels:[.children[]?.label | select(.!=null)],
+           is_boot: ([.children[]?.mountpoint] | index("/boot") != null)} ]}' ;;
+  --version) echo '{"helper":"mos-restic-backup","engine_present":'"$([ -r $ENGINE/mrb-lib.sh ] && echo true || echo false)"'}' ;;
+  *) echo '{"error":"usage: --status|--settings|--remotes|--containers|--disks|--appdata|--version"}'; exit 1 ;;
 esac

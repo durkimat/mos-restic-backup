@@ -11,7 +11,8 @@
     "include_docker_state": true,
     "appdata_dir": "",
     "extra_paths": [],
-    "excludes": []
+    "excludes": [],
+    "ignore_uncovered": []
   },
   "stop_containers": [],
   "local_repo": {

@@ -2,7 +2,7 @@
 
 Backup and disaster-recovery tooling for [MOS](https://mos-official.net) NAS systems, built around
 [restic](https://restic.net). **Status: early. The engine (shell scripts) works on one system; the MOS plugin
-(web UI page and dashboard widget) is being built.** Use with care and rehearse a restore before relying on it.
+(status page, settings page and dashboard widget) is in alpha: install it from the MOS Hub by adding this repository URL.** Use with care and rehearse a restore before relying on it.
 
 ## Why
 MOS runs from a RAM root with settings on a boot flash. If the flash fails, or a storage pool does, getting back
@@ -40,10 +40,15 @@ git clone https://github.com/durkimat/mos-restic-backup && cd mos-restic-backup 
 ```
 Then follow the printed steps. Nothing runs until you create the password file and settings and apply the schedule.
 
+## Plugin
+Add `https://github.com/durkimat/mos-restic-backup` under MOS Settings > MOS Hub Settings, refresh, and install **Restic Backup**.
+The page has a Status tab (results, run-now buttons) and a Settings tab (locations, cloud remote, containers to stop,
+retention, schedules, second boot flash, with a coverage check that flags container folders that are not backed up).
+A dashboard widget shows overall health.
+
 ## Roadmap
 1. Engine on real hardware (in progress), rehearsed rebuilds
-2. MOS plugin package (build workflow, Hub entry), settings page
-3. Status page, restore wizard, dashboard widget
+2. Plugin: status, settings, widget (alpha); restore page, flash page, generated restore guide (next)
 
 ## Licence
 GPL-3.0, see `LICENSE`. Contributions welcome; please do not include personal data in issues.
