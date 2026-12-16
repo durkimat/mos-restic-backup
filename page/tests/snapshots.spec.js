@@ -7,14 +7,14 @@ import { readFileSync } from 'node:fs';
 import Snapshots from '../src/Snapshots.vue';
 import Status from '../src/Status.vue';
 import Widget from '../src/Widget.vue';
-import { snapshotHealth, summarize } from '../src/status.js';
+import { snapshotHealth, summarize, scrubInfo } from '../src/status.js';
 
 const sample = (n) => JSON.parse(readFileSync(`tests/fixtures-sample/${n}.json`, 'utf8'));
 const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
 const ep = (h) => Math.floor(Date.now() / 1000 - h * 3600);
 let posts; let status; let snapList; let plan; let actionResult;
 const makeList = () => ({
-  pools: [{ mount: '/mnt/fast', fstype: 'btrfs', provider: 'btrfs', size: 1e12, free: 6e11, free_percent: 60, scrub: { status: 'finished', started: 'x', summary: 'no errors found' }, device_errors: 0 }],
+  pools: [{ mount: '/mnt/fast', fstype: 'btrfs', provider: 'btrfs', size: 1e12, free: 6e11, free_percent: 60, scrub: { status: 'finished', started: 'x', started_epoch: ep(40), duration: '0:03:21', summary: 'no errors found', mos_schedule: { enabled: true, cron: '0 4 * * 3' } }, device_errors: 0 }],
   policies: [{ id: 'appdata__jelly', path: '/mnt/fast/appdata/jelly', enabled: true, every_hours: 6, keep: { hourly: 4, daily: 7, weekly: 4, monthly: 0 }, is_subvolume: true, count: 2, newest_epoch: ep(2),
     snapshots: [{ name: '20261216T120000_auto', tag: 'auto', epoch: ep(2) }, { name: '20261215T120000_manual', tag: 'manual', epoch: ep(26) }] }],
   unmanaged: [], unconverted: ['/mnt/fast/appdata/newapp'], old_folders: ['/mnt/fast/appdata/.mrb-old-jelly-20261216T100000'], appdata: '/mnt/fast/appdata', settings: {},
@@ -24,7 +24,7 @@ const makeStatus = () => ({
   features: { local: true, cloud: false, snapshots: true, snapshot_backup: true },
   destinations: [{ id: 'local-1', name: 'Disk', role: 'local', type: 'folder' }],
   backup: { last_run: hrs(8), snapshot_source: { used: true }, destinations: { 'local-1': { result: 'ok', finished: hrs(8), last_ok: hrs(8), stats: { snapshots: 3, size_bytes: 1e9 } } } },
-  snapshots: { summary: { pools: [{ mount: '/mnt/fast', free_percent: 60, scrub: { status: 'finished', summary: 'no errors found' }, device_errors: 0 }],
+  snapshots: { summary: { pools: [{ mount: '/mnt/fast', free_percent: 60, scrub: { status: 'finished', started_epoch: ep(40), summary: 'no errors found', mos_schedule: { enabled: true, cron: '0 4 * * 3' } }, device_errors: 0 }],
     policies: [{ id: 'appdata__jelly', path: '/mnt/fast/appdata/jelly', enabled: true, is_subvolume: true, count: 2, newest_epoch: ep(2), every_hours: 6 }], unconverted: 1 } },
 });
 beforeEach(() => {
@@ -37,7 +37,7 @@ beforeEach(() => {
     const body = opts.body ? JSON.parse(opts.body) : null;
     if (url.endsWith('/plugins/query')) {
       const a = body.args; let out;
-      const acts = {}; ['snapshot_create', 'snapshot_restore', 'snapshot_rollback', 'snapshot_delete', 'snapshot_scrub', 'subvol_convert', 'subvol_cleanup'].forEach((k) => { acts[k] = actionResult; });
+      const acts = {}; ['snapshot_create', 'snapshot_restore', 'snapshot_rollback', 'snapshot_delete', 'subvol_convert', 'subvol_cleanup'].forEach((k) => { acts[k] = actionResult; });
       if (a[0] === '--status') out = { ...status, actions: acts };
       else if (a[0] === '--settings') out = { ...sample('settings'), snapshots: { enabled: true, backup_source: { enabled: false, container_mode: 'pause' }, policies: snapList.policies.map((p) => ({ id: p.id, path: p.path, enabled: true, every_hours: 6, keep: p.keep })), scrub: { enabled: false } } };
       else if (a[0] === '--snap-list') out = snapList;
@@ -74,6 +74,25 @@ describe('snapshot health (status model)', () => {
     const scrub = makeStatus(); scrub.snapshots.summary.pools[0].scrub.summary = 'Corrected: 3, uncorrectable: 1 errors'; expect(snapshotHealth(scrub).level).toBe('bad');
     const conv = makeStatus(); conv.snapshots.summary.policies[0].is_subvolume = false; expect(snapshotHealth(conv).level).toBe('warn');
   });
+  it('scrubInfo: shows the last scrub, says when one is due, and warns when none is scheduled', () => {
+    const DAY = 864e5; const now = Date.now();
+    const p = (daysAgo, sch, extra = {}) => ({ scrub: { status: 'finished', started_epoch: daysAgo == null ? null : Math.floor((now - daysAgo * DAY) / 1000), summary: 'no errors found', mos_schedule: sch, ...extra } });
+    const weekly = { enabled: true, cron: '0 4 * * 3' };
+    expect(scrubInfo(p(2, weekly), now)).toMatchObject({ level: 'ok', overdue: false, scheduled: true });
+    expect(scrubInfo(p(2, weekly), now).next).toBeInstanceOf(Date);
+    expect(scrubInfo(p(2, weekly), now).scheduleText).toBe('Every Wednesday at 04:00');
+    expect(scrubInfo(p(12, weekly), now)).toMatchObject({ level: 'warn', overdue: true }); expect(scrubInfo(p(12, weekly), now).text).toContain('due');
+    expect(scrubInfo(p(12, { enabled: false }), now)).toMatchObject({ level: 'ok', overdue: false });
+    expect(scrubInfo(p(40, { enabled: false }), now)).toMatchObject({ level: 'warn', overdue: true });
+    expect(scrubInfo(p(null, weekly), now).level).toBe('none');
+    expect(scrubInfo(p(null, { enabled: false }), now).level).toBe('warn');
+    expect(scrubInfo(p(2, weekly, { status: 'running' }), now).level).toBe('run');
+    expect(scrubInfo(p(2, weekly, { summary: 'Corrected: 3, uncorrectable: 1 errors' }), now).level).toBe('bad');
+  });
+  it('an overdue scrub makes the snapshot health amber', () => {
+    const st = makeStatus(); st.snapshots.summary.pools[0].scrub.started_epoch = ep(24 * 14);
+    expect(snapshotHealth(st).level).toBe('warn'); expect(snapshotHealth(st).reasons.join(' ')).toContain('scrub is due');
+  });
   it('feeds the overall summary', () => {
     expect(summarize(makeStatus()).level).toBe('ok');
     const bad = makeStatus(); bad.snapshots.summary.pools[0].device_errors = 1;
@@ -101,6 +120,14 @@ describe('Snapshots tab', () => {
     expect(text()).toContain('jelly'); expect(text()).toContain('2 kept'); expect(text()).toContain('Every 6 h');
     expect(document.querySelectorAll('[data-test="unconverted"]').length).toBe(1); expect(text()).toContain('newapp');
     expect(document.querySelectorAll('[data-test="old-folder"]').length).toBe(1); expect(text()).toContain('Left over');
+  });
+  it('shows each pool\'s last scrub and MOS schedule, and marks a due scrub; there are no scrub controls of our own', async () => {
+    snapList.pools[0].scrub.started_epoch = ep(24 * 14);
+    await open();
+    expect(document.querySelector('[data-test="scrub-last"]').textContent).toContain('took 0:03:21');
+    expect(document.querySelector('[data-test="scrub-next"]').textContent).toContain('Every Wednesday at 04:00');
+    expect(document.querySelector('[data-test="scrub-due"]')).not.toBeNull();
+    expect(byText('button', 'scrub')).toBeUndefined(); expect(text()).not.toContain('once a month (scrub)');
   });
   it('explains that pools without btrfs have nothing to offer', async () => {
     snapList.pools = []; await open();
@@ -177,5 +204,27 @@ describe('Snapshots tab', () => {
     await click(document.querySelector('.v-dialog input[type="checkbox"]')); await flushPromises();
     await click(byText('button', 'Remove it')); await waitAction();
     expect(actionPosts().find((x) => x.type === 'subvol_cleanup')).toMatchObject({ path: '/mnt/fast/appdata/.mrb-old-jelly-20261216T100000' });
+  });
+});
+
+describe('Snapshots tab: switching between the two restore tabs', () => {
+  it('keeps the destination choice, so a preview after switching back still has a mode', async () => {
+    await open(); await click(document.querySelector('[data-test="open-restore"]')); await flushPromises();
+    await click(document.querySelectorAll('[data-test="snapshot"]')[0]); await flushPromises();
+    await click(byText('.v-tab', 'Roll the whole folder back')); await flushPromises();
+    await click(byText('.v-tab', 'Get some files back')); await flushPromises();
+    await click(byText('button', 'Preview')); await waitAction();
+    expect(actionPosts().find((x) => x.type === 'snapshot_restore')).toMatchObject({ mode: 'custom', dry_run: true });
+  });
+});
+
+describe('Snapshots tab: the stop-apps box', () => {
+  it('ticking it does not change where the files go', async () => {
+    await open(); await click(document.querySelector('[data-test="open-restore"]')); await flushPromises();
+    await click(document.querySelectorAll('[data-test="snapshot"]')[0]); await flushPromises();
+    await click(document.querySelector('input[type="radio"][value="original"]')); await flushPromises();
+    await click(document.querySelector('[data-test="stop-apps"] input')); await flushPromises();
+    await click(byText('button', 'Preview')); await waitAction();
+    expect(actionPosts().find((x) => x.type === 'snapshot_restore')).toMatchObject({ mode: 'original', stop_apps: false, dry_run: true });
   });
 });

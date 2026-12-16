@@ -8,7 +8,7 @@
 #        remove_second_flash {mode: stop|erase, serial, confirm} |
 #        restore {dest, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
 #        check {dest, read_percent} | unlock {dest} | refresh_stats {dest}
-#        snapshot_create {policy} | snapshot_delete {policy, snapshot} | snapshot_run | snapshot_scrub |
+#        snapshot_create {policy} | snapshot_delete {policy, snapshot} | snapshot_run |
 #        snapshot_restore {policy, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
 #        snapshot_rollback {policy, snapshot, confirm: ROLLBACK} |
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
@@ -184,7 +184,7 @@ refresh_stats)
   k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
   record_stats "$k" || fail "could not read ${D_NAME[$k]}"
   ok "size and snapshot count of ${D_NAME[$k]} refreshed" ;;
-snapshot_create|snapshot_delete|snapshot_run|snapshot_scrub|snapshot_restore|snapshot_rollback|subvol_convert|subvol_unconvert|subvol_cleanup)
+snapshot_create|snapshot_delete|snapshot_run|snapshot_restore|snapshot_rollback|subvol_convert|subvol_unconvert|subvol_cleanup)
   . "$HERE/mrb-snap.sh"
   # run an engine script whose last output line is "OK: ..." or "FAILED: ..." and report it
   sub() { local out; out=$("$@" 2>>"$MRB_LOG" | tail -1); case "$out" in OK:*) ok "${out#OK: }" ;; FAILED:*) fail "${out#FAILED: }" ;; *) fail "unexpected result: ${out:-nothing}" ;; esac; }
@@ -193,10 +193,11 @@ snapshot_create|snapshot_delete|snapshot_run|snapshot_scrub|snapshot_restore|sna
   snapshot_create)   [ -n "$DRY" ] && ok "dry run: would take a snapshot"; sub bash "$HERE/mrb-snapshots.sh" create "$POLICY" manual ;;
   snapshot_delete)   [ -n "$DRY" ] && ok "dry run: would delete $SNAPN"; sub bash "$HERE/mrb-snapshots.sh" delete "$POLICY" "$SNAPN" ;;
   snapshot_run)      [ -n "$DRY" ] && ok "dry run: would run the snapshot job"; bash "$HERE/mrb-snapshots.sh" run >>"$MRB_LOG" 2>&1 && ok "snapshots are up to date" || fail "the snapshot job reported a problem (see the log)" ;;
-  snapshot_scrub)    [ -n "$DRY" ] && ok "dry run: would scrub the pools"; bash "$HERE/mrb-snapshots.sh" scrub >>"$MRB_LOG" 2>&1 && ok "scrub finished: no problems found" || fail "the scrub found problems (see the log)" ;;
   snapshot_restore)
     PJ=$(jq -c --arg id "$POLICY" '(.snapshots.policies // [])[] | select(.id==$id)' "$MRB_CFG"); [ -n "$PJ" ] || fail "unknown snapshot policy"
-    RMODE=$(arg mode); DRYR=0; { [ -n "$DRY" ] || [ "$(arg dry_run)" = true ]; } && DRYR=1
+    RMODE=$(arg mode); log "snapshot_restore request: mode='$RMODE' target='$(arg target)' overwrite='$(arg overwrite)' dry_run='$(arg dry_run)' includes=$(echo "$ACT" | jq -c '.includes // []')"
+    case "$RMODE" in custom|original) ;; *) fail "the page did not say where the files should go (mode '$RMODE'): choose 'Into a separate folder' or 'Back where they were'" ;; esac
+    DRYR=0; { [ -n "$DRY" ] || [ "$(arg dry_run)" = true ]; } && DRYR=1
     if [ "$RMODE" = original ] && [ "$DRYR" = 0 ]; then
       [ "$(arg confirm)" = RESTORE ] || fail "to restore over the live files type RESTORE to confirm"
       if [ "$(arg stop_apps)" != false ]; then mrb_atexit 'restart_apps'; stop_apps_using "$(echo "$PJ" | jq -r .path)"; fi

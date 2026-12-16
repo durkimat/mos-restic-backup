@@ -83,7 +83,7 @@ export async function doAction(settings, action, label, timeoutMs = 600000) {
   return { state: 'failed', message: 'Timed out waiting for the result. Check the log on the NAS.' };
 }
 
-import { nextRuns } from './lib/schedule.js';
+import { nextRuns, describe, fromCron } from './lib/schedule.js';
 
 const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
 
@@ -152,6 +152,28 @@ export function summarize(s) {
   return { level, reasons, running };
 }
 
+// Scrub (disk integrity check) of one pool. MOS schedules it in its own pool settings; the engine reports the last run and that schedule.
+// A scrub is "due" when the last one is older than one and a half schedule intervals (or older than 35 days with no schedule).
+export function scrubInfo(p, now = Date.now()) {
+  const sc = (p && p.scrub) || {}; const sch = sc.mos_schedule || {};
+  const last = sc.started_epoch ? sc.started_epoch * 1000 : null;
+  const running = /running/i.test(sc.status || '');
+  let next = null; let interval = null;
+  if (sch.enabled && sch.cron) { const r = nextRuns(sch.cron, 2, new Date(now)); if (r.length) next = r[0]; if (r.length > 1) interval = r[1] - r[0]; }
+  const limit = interval ? interval * 1.5 : 35 * 864e5;
+  const overdue = !running && last != null && now - last > limit;
+  const errors = !!(sc.summary && /error/i.test(sc.summary) && !/no errors/i.test(sc.summary));
+  const scheduleText = sch.enabled && sch.cron ? describe(fromCron(sch.cron)) : '';
+  let level = 'ok'; let text;
+  if (running) { level = 'run'; text = 'A scrub is running now'; }
+  else if (errors) { level = 'bad'; text = `The last scrub found problems: ${sc.summary}`; }
+  else if (last == null && !sch.enabled) { level = 'warn'; text = 'Never scrubbed, and no scrub is scheduled. Turn one on in the MOS pool settings.'; }
+  else if (last == null) { level = 'none'; text = 'No scrub has run yet; the first is scheduled.'; }
+  else if (overdue) { level = 'warn'; text = sch.enabled ? `A scrub is due: the last one was ${ago(new Date(last).toISOString(), now)}.` : `The last scrub was ${ago(new Date(last).toISOString(), now)} and none is scheduled. Turn one on in the MOS pool settings.`; }
+  else text = `Last scrub ${ago(new Date(last).toISOString(), now)}${sc.summary ? `, ${sc.summary}` : ''}.`;
+  return { level, text, last, running, overdue, errors, scheduled: !!sch.enabled, scheduleText, next, duration: sc.duration || '' };
+}
+
 // Snapshot health from status.json (.snapshots.summary is written by the hourly snapshot job).
 //   level: ok | warn | bad | none ; rows: one per folder with scheduled snapshots
 const epochIso = (e) => (e ? new Date(e * 1000).toISOString() : null);
@@ -176,7 +198,8 @@ export function snapshotHealth(s) {
   if (!rows.length) bump('warn', 'No folder has scheduled snapshots yet');
   (sm.pools || []).forEach((p) => {
     if (p.device_errors > 0) bump('bad', `${p.mount}: the disks report errors (${p.device_errors} counters are not zero)`);
-    if (p.scrub && /error/i.test(p.scrub.summary || '') && !/no errors/i.test(p.scrub.summary)) bump('bad', `${p.mount}: the last scrub found problems`);
+    const sc = scrubInfo(p, s.now ? new Date(s.now).getTime() : Date.now());
+    if (sc.level === 'bad') bump('bad', `${p.mount}: ${sc.text}`); else if (sc.level === 'warn') bump('warn', `${p.mount}: ${sc.text}`);
     if (p.free_percent != null && p.free_percent < 10) bump('warn', `${p.mount} has only ${p.free_percent}% free: snapshots are paused`);
   });
   const newest = rows.map((r) => r.newest).filter(Boolean).sort().pop();

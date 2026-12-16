@@ -53,25 +53,26 @@
     <!-- 3. where -->
     <v-card v-if="picked" class="pa-4 mb-4" data-test="step-where">
       <h3 class="mb-2"><span class="step">3</span> Where should the files go?</h3>
+      <!-- only the two radios live inside the group: a checkbox or field inside it would write into the group's value -->
       <v-radio-group v-model="mode" hide-details>
         <v-radio value="custom" label="Into a separate folder (recommended)" />
-        <div v-if="mode === 'custom'" class="ml-8 mb-3">
-          <div class="d-flex align-center" style="gap: 8px; max-width: 640px">
-            <v-text-field v-model="target" density="compact" hide-details label="Restore into this folder" />
-            <v-btn size="small" variant="outlined" @click="pickerOpen = true">Choose...</v-btn>
-          </div>
-          <div class="text-caption mt-1">Each item is rebuilt inside this folder under its original path, for example <code>{{ target || '/mnt/pool/restore' }}/mnt/pool/appdata/jellyfin</code>. Nothing existing is touched.</div>
-        </div>
         <v-radio value="original" label="Back where they were (replaces the live files)" />
-        <div v-if="mode === 'original'" class="ml-8 mb-2">
-          <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
-            This writes over the live files. Apps that use these files are stopped while it runs and started again afterwards. If you are not sure, restore into a separate folder first.
-          </v-alert>
-          <v-select v-model="overwrite" :items="overwriteItems" density="compact" hide-details label="If a file already exists" style="max-width: 460px" class="mb-2" />
-          <v-checkbox v-model="stopApps" density="compact" hide-details label="Stop the apps that use these files while restoring (recommended)" />
-          <v-text-field v-model="confirm" density="compact" hide-details label="Type RESTORE to confirm" style="max-width: 260px" class="mt-2" data-test="confirm" />
-        </div>
       </v-radio-group>
+      <div v-if="mode === 'custom'" class="ml-8 mb-3">
+        <div class="d-flex align-center" style="gap: 8px; max-width: 640px">
+          <v-text-field v-model="target" density="compact" hide-details label="Restore into this folder" />
+          <v-btn size="small" variant="outlined" @click="pickerOpen = true">Choose...</v-btn>
+        </div>
+        <div class="text-caption mt-1">Each item is rebuilt inside this folder under its original path, for example <code>{{ target || '/mnt/pool/restore' }}/mnt/pool/appdata/jellyfin</code>. Nothing existing is touched.</div>
+      </div>
+      <div v-if="mode === 'original'" class="ml-8 mb-2">
+        <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
+          This writes over the live files. Apps that use these files are stopped while it runs and started again afterwards. If you are not sure, restore into a separate folder first.
+        </v-alert>
+        <v-select v-model="overwrite" :items="overwriteItems" density="compact" hide-details label="If a file already exists" style="max-width: 460px" class="mb-2" />
+        <v-checkbox v-model="stopApps" density="compact" hide-details label="Stop the apps that use these files while restoring (recommended)" data-test="stop-apps" />
+        <v-text-field v-model="confirm" density="compact" hide-details label="Type RESTORE to confirm" style="max-width: 260px" class="mt-2" data-test="confirm" />
+      </div>
       <v-select v-if="mode === 'custom'" v-model="overwrite" :items="overwriteItems" density="compact" hide-details label="If a file already exists in that folder" style="max-width: 460px" class="mt-2" />
     </v-card>
 

@@ -18,7 +18,6 @@ JOBS=(
   "flash_bundle|mrb-flash-bundle.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
   "restore_verify|mrb-restore-verify.sh|$([ "$MASTER" = true ] && cfg_true .restore_verify.enabled && echo true || echo false)"
   "snapshots|mrb-snapshots.sh run|$([ "$MASTER" = true ] && cfg_true .snapshots.enabled && echo true || echo false)"
-  "scrub|mrb-snapshots.sh scrub|$([ "$MASTER" = true ] && cfg_true .snapshots.scrub.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"
   "boot_restore|mrb-auto-restore.sh|true"
 )

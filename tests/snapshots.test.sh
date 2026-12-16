@@ -225,12 +225,25 @@ t "action: rollback needs ROLLBACK" failed "$(act "{\"type\":\"snapshot_rollback
 t "action: unknown policy" failed "$(act '{"type":"snapshot_create","policy":"nope"}' snapshot_create)"
 # cron: the snapshot and scrub jobs follow the settings
 echo '[]' > "$T/cron.json"
-settings '{"enabled":true,"scrub":{"enabled":true},"policies":[]}' '[]'
+settings '{"enabled":true,"policies":[]}' '[]'
 MRB_CRON_JSON=$T/cron.json bash "$ENG/mrb-apply-schedule.sh" >/dev/null 2>&1
 t "cron: snapshot job scheduled hourly" "5 * * * *" "$(jq -r '.[]|select(.name=="MOS Restic Backup: snapshots")|.schedule' "$T/cron.json")"
 t "cron: snapshot job runs the job script with its argument" "/bin/bash $ENG/mrb-snapshots.sh run > /dev/null 2>&1" "$(jq -r '.[]|select(.name=="MOS Restic Backup: snapshots")|.command' "$T/cron.json")"
-t "cron: scrub job enabled" true "$(jq -r '.[]|select(.name=="MOS Restic Backup: scrub")|.enabled' "$T/cron.json")"
+t "cron: no job of ours does scrubs (MOS schedules those)" 0 "$(jq '[.[]|select(.name=="MOS Restic Backup: scrub")]|length' "$T/cron.json")"
 settings '{"enabled":false}' '[]'; MRB_CRON_JSON=$T/cron.json bash "$ENG/mrb-apply-schedule.sh" >/dev/null 2>&1
 t "cron: snapshot job off when snapshots are off" false "$(jq -r '.[]|select(.name=="MOS Restic Backup: snapshots")|.enabled' "$T/cron.json")"
+
+
+# ---- scrub info comes from btrfs and from MOS's own pool schedule ----
+settings '{"enabled":true,"policies":[]}' '[]'
+t "never scrubbed pool reports it" never "$(SN list | jq -r '.pools[0].scrub.status')"
+btrfs scrub start -B "$M" >/dev/null 2>&1
+echo "[{\"name\":\"$(basename "$M")\",\"config\":{\"scrub\":{\"enabled\":true,\"schedule\":\"0 4 * * WED\"}}}]" > "$T/pools.json"
+PJ=$(MRB_POOLS_JSON=$T/pools.json bash "$ENG/mrb-snapshots.sh" list | jq -c '.pools[0].scrub')
+t "list: last scrub time is a number" number "$(echo "$PJ" | jq -r '.started_epoch|type')"
+t "list: scrub finished" finished "$(echo "$PJ" | jq -r .status)"
+t "list: MOS schedule has day names turned into numbers" "0 4 * * 3" "$(echo "$PJ" | jq -r .mos_schedule.cron)"
+t "list: MOS schedule enabled flag" true "$(echo "$PJ" | jq -r .mos_schedule.enabled)"
+t "list: no MOS entry means no schedule" false "$(MRB_POOLS_JSON=/nonexistent bash "$ENG/mrb-snapshots.sh" list | jq -r '.pools[0].scrub.mos_schedule.enabled')"
 
 [ $fail = 0 ] && echo "ALL SNAPSHOT TESTS PASSED" || { echo "SOME SNAPSHOT TESTS FAILED"; exit 1; }

@@ -20,7 +20,6 @@
       <v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" />
       <v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" />
       <div class="text-caption ml-12 mb-2">A new app's folder is converted for you (that app restarts once) and gets the standard snapshot schedule.</div>
-      <v-switch v-model="opt.scrub" color="primary" density="compact" hide-details label="Check my disks for silent damage once a month (scrub)" data-test="opt-scrub" @update:model-value="saveOpts" />
       <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
     </v-card>
 
@@ -34,8 +33,15 @@
           </div>
           <v-progress-linear :model-value="100 - p.free_percent" :color="p.free_percent < 10 ? 'warning' : 'primary'" height="6" rounded class="mb-2" />
           <div class="text-body-2">Disk error counters: <b>{{ p.device_errors ? `${p.device_errors} not zero` : 'all zero' }}</b></div>
-          <div class="text-body-2">Last scrub: <b>{{ p.scrub.status === 'never' ? 'never' : `${p.scrub.status}${p.scrub.summary ? ', ' + p.scrub.summary : ''}` }}</b></div>
-          <v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'scrub' + p.mount" @click="scrubNow(p)">Check now (scrub)</v-btn>
+          <div class="d-flex align-center flex-wrap" style="gap: 6px">
+            <span class="text-body-2">Disk check (scrub):</span>
+            <v-chip v-if="scrub(p).running" size="x-small" color="info" variant="tonal">Running</v-chip>
+            <v-chip v-else-if="scrub(p).overdue" size="x-small" color="warning" variant="tonal" data-test="scrub-due">Due</v-chip>
+            <v-chip v-else-if="scrub(p).errors" size="x-small" color="error" variant="tonal">Problems found</v-chip>
+          </div>
+          <div class="text-body-2" data-test="scrub-last">{{ scrub(p).last ? `Last run ${when(scrub(p).last / 1000)}${scrub(p).duration ? ' (took ' + scrub(p).duration + ')' : ''}: ${p.scrub.summary || p.scrub.status}` : 'Never run' }}</div>
+          <div class="text-body-2" data-test="scrub-next">{{ scrub(p).scheduled ? `${scrub(p).scheduleText}${scrub(p).next ? ', next ' + when(scrub(p).next.getTime() / 1000) : ''}` : 'No scrub is scheduled.' }} <span class="text-caption">(set in the MOS pool settings)</span></div>
+          <div v-if="scrub(p).level === 'warn' || scrub(p).level === 'bad'" class="text-caption mt-1" :class="scrub(p).level === 'bad' ? 'text-error' : 'text-warning'">{{ scrub(p).text }}</div>
         </v-card>
       </v-col>
     </v-row>
@@ -188,16 +194,17 @@
               <v-list-item v-if="!rd.items.length && !rd.loading" title="Nothing here" />
             </v-list>
             <div class="text-caption mb-1">3. Where should they go?</div>
+            <!-- only the two radios live inside the group: a checkbox or field inside it would write into the group's value -->
             <v-radio-group v-model="rd.mode" hide-details density="compact">
               <v-radio value="custom" label="Into a separate folder (safe)" />
-              <v-text-field v-if="rd.mode === 'custom'" v-model="rd.target" density="compact" hide-details label="Restore into this folder" class="ml-8 mb-1" style="max-width: 560px" />
               <v-radio value="original" label="Back where they were (replaces the live files)" />
-              <div v-if="rd.mode === 'original'" class="ml-8">
-                <v-select v-model="rd.overwrite" :items="[{ value: 'always', title: 'Replace files that exist' }, { value: 'never', title: 'Keep files that exist, restore only what is missing' }]" density="compact" hide-details style="max-width: 460px" class="mb-1" />
-                <v-checkbox v-model="rd.stop" density="compact" hide-details label="Stop the apps that use this folder while restoring (recommended)" />
-                <v-text-field v-model="rd.confirm" density="compact" hide-details label="Type RESTORE to confirm" style="max-width: 240px" data-test="restore-confirm" />
-              </div>
             </v-radio-group>
+            <v-text-field v-if="rd.mode === 'custom'" v-model="rd.target" density="compact" hide-details label="Restore into this folder" class="ml-8 mb-1" style="max-width: 560px" />
+            <div v-if="rd.mode === 'original'" class="ml-8">
+              <v-select v-model="rd.overwrite" :items="[{ value: 'always', title: 'Replace files that exist' }, { value: 'never', title: 'Keep files that exist, restore only what is missing' }]" density="compact" hide-details style="max-width: 460px" class="mb-1" />
+              <v-checkbox v-model="rd.stop" density="compact" hide-details label="Stop the apps that use this folder while restoring (recommended)" data-test="stop-apps" />
+              <v-text-field v-model="rd.confirm" density="compact" hide-details label="Type RESTORE to confirm" style="max-width: 240px" data-test="restore-confirm" />
+            </div>
             <div class="mt-2">
               <v-btn variant="outlined" class="mr-2" :loading="rd.running === 'dry'" :disabled="!!rd.running" @click="runRestore(true)">Preview (changes nothing)</v-btn>
               <v-btn color="primary" :loading="rd.running === 'real'" :disabled="!!rd.running || (rd.mode === 'original' && rd.confirm !== 'RESTORE') || (rd.mode === 'custom' && !rd.target.startsWith('/'))" data-test="restore-go" @click="runRestore(false)">Restore</v-btn>
@@ -222,10 +229,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import FolderPicker from './panels/FolderPicker.vue';
-import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor } from './status.js';
+import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor, scrubInfo } from './status.js';
 
 const list = ref(null); const settings = ref(null); const error = ref(''); const busy = ref(''); const notes = ref({}); const optNote = ref(null);
-const opt = reactive({ enabled: false, backup: false, mode: 'pause', auto: false, scrub: false });
+const opt = reactive({ enabled: false, backup: false, mode: 'pause', auto: false });
 const addPicker = ref(false); const oldDlg = ref(null); const pd = ref(null); const rd = ref(null);
 const conv = reactive({ open: false, path: '', loading: false, plan: null, policy: true, running: false, result: null });
 const bytes = fmtBytes;
@@ -239,7 +246,8 @@ const keepKeys = [{ key: 'hourly', label: 'Latest hours' }, { key: 'daily', labe
 const when = (e) => new Date(e * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const agoE = (e) => ago(new Date(e * 1000).toISOString());
 const keepText = (k) => [['hourly', 'hourly'], ['daily', 'daily'], ['weekly', 'weekly'], ['monthly', 'monthly']].filter(([key]) => k && k[key] > 0).map(([key, w]) => `${k[key]} ${w}`).join(', ') || 'nothing automatically';
-const poolLevel = (p) => (p.device_errors > 0 || /error/i.test(p.scrub.summary || '') && !/no errors/i.test(p.scrub.summary) ? 'error' : p.free_percent < 10 ? 'warning' : 'success');
+const scrub = (p) => scrubInfo(p);
+const poolLevel = (p) => { const l = scrub(p).level; return p.device_errors > 0 || l === 'bad' ? 'error' : p.free_percent < 10 || l === 'warn' ? 'warning' : 'success'; };
 
 const policies = computed(() => ((list.value && list.value.policies) || []).map((p) => {
   const age = p.newest_epoch ? (Date.now() / 1000 - p.newest_epoch) / 3600 : null; let level = 'ok'; let text;
@@ -256,7 +264,7 @@ async function load() {
     const [l, s] = await Promise.all([fetchSnapList(), fetchSettings()]);
     list.value = l; settings.value = s; error.value = '';
     const sn = s.snapshots || {};
-    Object.assign(opt, { enabled: !!sn.enabled, backup: !!(sn.backup_source && sn.backup_source.enabled), mode: (sn.backup_source && sn.backup_source.container_mode) || 'pause', auto: !!sn.auto_convert_new_apps, scrub: !!(sn.scrub && sn.scrub.enabled) });
+    Object.assign(opt, { enabled: !!sn.enabled, backup: !!(sn.backup_source && sn.backup_source.enabled), mode: (sn.backup_source && sn.backup_source.container_mode) || 'pause', auto: !!sn.auto_convert_new_apps });
   } catch (e) { error.value = `Could not read the snapshots: ${e.message || e}`; }
 }
 async function mutate(fn) {
@@ -266,7 +274,7 @@ async function mutate(fn) {
 async function saveOpts() {
   try {
     await mutate((sn) => {
-      sn.enabled = opt.enabled; sn.auto_convert_new_apps = opt.auto; sn.scrub = { ...(sn.scrub || {}), enabled: opt.scrub };
+      sn.enabled = opt.enabled; sn.auto_convert_new_apps = opt.auto;
       sn.backup_source = { ...(sn.backup_source || {}), enabled: opt.backup, container_mode: opt.mode };
     });
     optNote.value = { ok: true, text: 'Saved.' };
@@ -278,12 +286,6 @@ async function snapNow(p) {
   try { const r = await act({ type: 'snapshot_create', policy: p.id }, 'Snapshot'); notes.value = { ...notes.value, [p.id]: { ok: r.state === 'ok', text: r.message } }; } catch (e) { notes.value = { ...notes.value, [p.id]: { ok: false, text: String(e.message || e) } }; }
   busy.value = ''; load();
 }
-async function scrubNow(p) {
-  busy.value = `scrub${p.mount}`;
-  try { const r = await act({ type: 'snapshot_scrub' }, 'Disk check', 6 * 3600000); optNote.value = { ok: r.state === 'ok', text: r.message }; } catch (e) { optNote.value = { ok: false, text: String(e.message || e) }; }
-  busy.value = ''; load();
-}
-
 // ---- convert ----
 async function openConvert(path, policy) {
   Object.assign(conv, { open: true, path, loading: true, plan: null, policy, running: false, result: null });

@@ -131,6 +131,18 @@ describe('Restore page', () => {
   });
 });
 
+describe('Restore page: ticking the stop-apps box', () => {
+  it('does not change where the files go (a checkbox inside the radio group used to overwrite the choice)', async () => {
+    mountIt(Restore); await flushPromises(); await flushPromises();
+    await click(document.querySelectorAll('[data-test="snap"]')[1]); await flushPromises();
+    await click(document.querySelector('input[type="radio"][value="original"]')); await flushPromises();
+    await click(document.querySelector('[data-test="stop-apps"] input')); await flushPromises();
+    const box = document.querySelector('[data-test="confirm"] input'); box.value = 'RESTORE'; box.dispatchEvent(new Event('input')); await flushPromises();
+    await click(byText('button', 'Restore')); await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
+    expect(actionPosts().find((x) => x.type === 'restore')).toMatchObject({ mode: 'original', stop_apps: false });
+  });
+});
+
 describe('plugin shell and settings file', () => {
   it('has Status, Restore, Snapshots and Setup tabs; the destination button jumps to Restore', async () => {
     mountIt(Plugin); await flushPromises(); await flushPromises();

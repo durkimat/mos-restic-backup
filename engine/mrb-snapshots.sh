@@ -8,7 +8,6 @@
 #   ls <policy> <snapshot> <path>    JSON: folder contents inside a snapshot (path relative to the folder, "/" for the top)
 #   restore <policy> <snapshot> <custom|original> <target> <overwrite always|never> <dry 0|1> [--] <relative paths...>
 #   rollback <policy> <snapshot>     replace the whole folder with the snapshot (the current one is kept as .mrb-old-...)
-#   scrub                        btrfs scrub of the pools (the scheduled integrity job)
 # Policies come from settings.json: snapshots.policies[] = {id, path, enabled, every_hours, keep{hourly,daily,weekly,monthly}}.
 # Final line of the mutating commands: "OK: ..." or "FAILED: ..."; exit 0 / 1.
 HERE=$(dirname "$(readlink -f "$0")")
@@ -58,13 +57,20 @@ snaps_json() {   # snaps_json <policy id> <mount>
     jq -n --arg n "$n" --arg e "$(snap_epoch "$n")" '{name:$n, tag:($n|sub(".*_";"")), epoch:($e|tonumber), time:($e|tonumber|strflocaltime("%Y-%m-%dT%H:%M:%S"))}'
   done | jq -s .
 }
+POOLS_JSON=${MRB_POOLS_JSON:-/boot/config/pools.json}      # MOS's pool settings, including each pool's scrub schedule
 pool_json() {   # pool_json <mount>
-  local m=$1 st sum ds
+  local m=$1 st sum ds sd se dur sch
   st=$(btrfs scrub status "$m" 2>/dev/null); sum=$(echo "$st" | sed -n 's/^Error summary: *//p'); ds=$(btrfs device stats "$m" 2>/dev/null | awk '$2!=0{n++} END{print n+0}')
+  sd=$(echo "$st" | sed -n 's/^Scrub started: *//p'); se=""; [ -n "$sd" ] && se=$(date -d "$sd" +%s 2>/dev/null)
+  dur=$(echo "$st" | sed -n 's/^Duration: *//p')
+  # MOS keeps a cron text per pool (day names such as WED are turned into numbers so the page can read it)
+  sch=$(jq -c --arg n "$(basename "$m")" '[.[]?|select(.name==$n)][0].config.scrub // {}' "$POOLS_JSON" 2>/dev/null || echo '{}')
   jq -n --arg m "$m" --arg f "$(snap_fstype "$m")" --arg pr "$(snap_provider "$m")" --arg sz "$(df -B1 --output=size "$m" | tail -1)" --arg fr "$(df -B1 --output=avail "$m" | tail -1)" \
-        --arg ss "$(echo "$st" | sed -n 's/^Status: *//p')" --arg sd "$(echo "$st" | sed -n 's/^Scrub started: *//p')" --arg sm "$sum" --argjson de "${ds:-0}" '
+        --arg ss "$(echo "$st" | sed -n 's/^Status: *//p')" --arg sd "$sd" --arg se "$se" --arg du "$dur" --arg sm "$sum" --argjson de "${ds:-0}" --argjson sch "${sch:-{\}}" '
+    def dayno: ascii_upcase | gsub("SUN";"0") | gsub("MON";"1") | gsub("TUE";"2") | gsub("WED";"3") | gsub("THU";"4") | gsub("FRI";"5") | gsub("SAT";"6");
     {mount:$m, fstype:$f, provider:$pr, size:($sz|tonumber), free:($fr|tonumber), free_percent:((($fr|tonumber)*100/($sz|tonumber))|floor),
-     scrub:{status:($ss|if .=="" then "never" else . end), started:$sd, summary:$sm}, device_errors:$de}'
+     scrub:{status:($ss|if .=="" then "never" else . end), started:$sd, started_epoch:($se|if .=="" then null else tonumber end), duration:$du, summary:$sm,
+            mos_schedule:{enabled:($sch.enabled // false), cron:(($sch.schedule // "")|dayno)}}, device_errors:$de}'
 }
 list_json() {
   local mounts m pj='[]' pols='[]' orph='[]' p id path mm k
@@ -84,7 +90,7 @@ list_json() {
       orph=$(echo "$orph" | jq --arg id "$id" --arg m "$m" --argjson s "$(snaps_json "$id" "$m")" '. + [{id:$id, mount:$m, snapshots:$s, count:($s|length)}]')
     done
   done
-  jq -n --argjson pools "$pj" --argjson pols "$pols" --argjson orph "$orph" --argjson sv "$(bash "$HERE/mrb-subvol.sh" list)" --argjson cfg "$(jq -c '.snapshots | {enabled, auto_convert_new_apps, min_free_percent, backup_source, scrub}' "$MRB_CFG")" \
+  jq -n --argjson pools "$pj" --argjson pols "$pols" --argjson orph "$orph" --argjson sv "$(bash "$HERE/mrb-subvol.sh" list)" --argjson cfg "$(jq -c '.snapshots | {enabled, auto_convert_new_apps, min_free_percent, backup_source}' "$MRB_CFG")" \
     '{pools:$pools, policies:$pols, unmanaged:$orph, unconverted:$sv.unconverted, old_folders:$sv.old_folders, appdata:$sv.appdata, settings:$cfg}'
 }
 refresh_status() { status_set '.snapshots.summary=$s | .snapshots.checked=$t' --argjson s "$(list_json | jq -c '{pools:[.pools[]|{mount,free_percent,scrub,device_errors}], policies:[.policies[]|{id,path,enabled,is_subvolume,count,newest_epoch,every_hours}], unconverted:(.unconverted|length)}')" --arg t "$(date -Is)"; }
@@ -111,17 +117,6 @@ run_job() {
   [ $fail = 0 ] && mrb_alert_clear snapshots || mrb_alert snapshots "A scheduled snapshot failed (see the snapshots log)"
   bash "$HERE/mrb-subvol.sh" reconcile >>"$MRB_LOG" 2>&1
   refresh_status; log "run finished: $taken snapshot(s) taken"
-}
-
-# ---- scrub -------------------------------------------------------------------------------------------------------------
-scrub_job() {
-  cfg_true .snapshots.scrub.enabled || { log "scrub is off"; return 0; }
-  local m bad=0
-  for m in $(snap_pools); do
-    log "scrub $m"; status_set '.snapshots.scrub_running=$m' --arg m "$m"
-    if btrfs scrub start -B -c 3 "$m" >>"$MRB_LOG" 2>&1; then mrb_alert_clear "scrub_$(basename "$m")"; else bad=1; mrb_alert "scrub_$(basename "$m")" "btrfs scrub found problems on $m"; fi
-  done
-  status_set 'del(.snapshots.scrub_running)'; refresh_status; return $bad
 }
 
 # ---- restore files, roll back ----------------------------------------------------------------------------------------------
@@ -196,6 +191,5 @@ case "$CMD" in
   ls) ls_snapshot "$2" "$3" "${4:-/}" ;;
   restore) shift; restore_files "$@" ;;
   rollback) rollback "$2" "$3" ;;
-  scrub) scrub_job ;;
-  *) echo "usage: $0 run|create|delete|list|ls|restore|rollback|scrub" >&2; exit 1 ;;
+  *) echo "usage: $0 run|create|delete|list|ls|restore|rollback" >&2; exit 1 ;;
 esac

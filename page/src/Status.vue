@@ -71,6 +71,9 @@
       <div v-if="snap.rows.length" class="d-flex flex-wrap mt-2" style="gap: 4px 16px">
         <span v-for="r in snap.rows" :key="r.id" class="text-caption"><v-icon :color="levelColor[r.level]" size="x-small" class="mr-1">mdi-circle</v-icon>{{ r.name }}: {{ r.newest ? ago(r.newest, status.now) : 'none yet' }}</span>
       </div>
+      <div v-for="p in snapPools" :key="p.mount" class="text-caption mt-1" data-test="scrub-line">
+        <v-icon :color="levelColor[p.scrub.level]" size="x-small" class="mr-1">mdi-circle</v-icon>{{ p.mount }}: {{ p.scrub.text }}
+      </div>
       <div v-if="fromSnap" class="text-caption mt-2">Last backup was copied from a snapshot, so no app had to be stopped.</div>
     </v-card>
 
@@ -112,13 +115,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
+import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
 defineEmits(['restore', 'snapshots']);
 const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
+const snapPools = computed(() => ((status.value && status.value.snapshots && status.value.snapshots.summary && status.value.snapshots.summary.pools) || []).map((p) => ({ ...p, scrub: scrubInfo(p, status.value.now ? new Date(status.value.now).getTime() : Date.now()) })));
 const fromSnap = computed(() => !!(status.value && status.value.backup && status.value.backup.snapshot_source && status.value.backup.snapshot_source.used));
 const flash = computed(() => (status.value && status.value.flash) || {});
 const features = computed(() => (status.value && status.value.features) || {});
