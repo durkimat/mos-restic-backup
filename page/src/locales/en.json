@@ -1,0 +1,6 @@
+{
+  "plugin_mos_restic_backup": {
+    "title": "Restic Backup",
+    "description": "Restic backups (local + cloud), second boot flash and restore tooling"
+  }
+}

@@ -1,0 +1,61 @@
+// Shared status helpers for the plugin page and the dashboard widget.
+// The engine writes status.json; `mos-restic-backup --status` returns it with a few live facts.
+
+const TOKEN = () => { try { return localStorage.getItem('authToken'); } catch (e) { return null; } };
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN()}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// The query endpoint's response envelope is not documented; accept the common shapes.
+function unwrap(r) {
+  let v = r && (r.data ?? r.output ?? r.result ?? r.stdout ?? r);
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { /* leave as text */ } }
+  return v;
+}
+
+export async function fetchStatus() {
+  const r = await post('/api/v1/mos/plugins/query', {
+    plugin: 'mos-restic-backup', command: 'mos-restic-backup', args: ['--status'], timeout: 20, parse_json: true,
+  });
+  return unwrap(r);
+}
+
+export async function runAction(fn) {
+  return post('/api/v1/mos/plugins/executefunction', { plugin: 'mos-restic-backup', function: fn });
+}
+
+const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
+
+// level: ok | warn | bad, with the reasons shown to the user
+export function summarize(s) {
+  const reasons = [];
+  let level = 'ok';
+  const bump = (l, why) => { reasons.push(why); if (l === 'bad' || (l === 'warn' && level === 'ok')) level = l; };
+  if (!s) return { level: 'warn', reasons: ['No status yet'] };
+  if (!s.enabled) bump('warn', 'Backups are not enabled yet');
+  const stale = s.stale_hours || 36;
+  const f = s.features || {};
+  const b = s.backup || {};
+  if (s.enabled) {
+    if (f.local && (!b.local || b.local.result !== 'ok')) bump('bad', 'Local backup has not succeeded');
+    else if (f.local && ageHours(b.local.finished, s.now) > stale) bump('bad', `Local backup older than ${stale} h`);
+    if (f.cloud && (!b.cloud || b.cloud.result !== 'ok')) bump('bad', 'Cloud copy has not succeeded');
+    else if (f.cloud && ageHours(b.cloud.finished, s.now) > stale) bump('bad', `Cloud copy older than ${stale} h`);
+    if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'Second boot flash is not in sync');
+    if (!s.restore_verify || s.restore_verify.result !== 'ok') bump('warn', 'No successful restore test yet');
+  }
+  if (s.flash && s.flash.boot && s.flash.boot.running_from_backup) bump('bad', 'Running from the BACKUP boot flash');
+  Object.values(s.alerts || {}).forEach((a) => bump('bad', a.message));
+  return { level, reasons };
+}
+
+export const levelColor = { ok: 'success', warn: 'warning', bad: 'error' };
+export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
+export const fmtBytes = (n) => (n == null ? '-' : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);

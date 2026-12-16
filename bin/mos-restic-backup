@@ -1,0 +1,23 @@
+#!/bin/bash
+# mos-restic-backup - read-only helper the plugin UI calls through /mos/plugins/query (JSON output).
+#   --status    status.json written by the engine (plus a few live facts)
+#   --settings  merged settings (defaults + user), password file path included, no secrets
+#   --version   engine/plugin version
+ENGINE=/boot/optional/mos-restic-backup
+SETTINGS=/boot/config/mos-restic-backup/settings.json
+DEFAULTS=$ENGINE/settings.default.json
+merged() { if [ -r "$SETTINGS" ]; then jq -s '.[0] * .[1]' "$DEFAULTS" "$SETTINGS"; else cat "$DEFAULTS"; fi; }
+case "$1" in
+  --status)
+    LOG=$(merged | jq -r '.log_dir // empty'); [ -z "$LOG" ] && LOG=/tmp/mos-restic-backup
+    BASE='{}'; [ -s "$LOG/status.json" ] && BASE=$(cat "$LOG/status.json")
+    CFG=$(merged)
+    echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$CFG" '
+      . + {now:$now, enabled:($cfg.enabled // false),
+           stale_hours:($cfg.alerts.stale_hours // 36),
+           features:{local:($cfg.local_repo.enabled // false), cloud:($cfg.cloud_repo.enabled // false),
+                     second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false)}}' ;;
+  --settings) merged | jq 'del(.password_file)' ;;
+  --version) echo '{"engine":"'"$(ls -1 $ENGINE/mrb-lib.sh >/dev/null 2>&1 && echo present || echo missing)"'"}' ;;
+  *) echo '{"error":"usage: --status|--settings|--version"}'; exit 1 ;;
+esac

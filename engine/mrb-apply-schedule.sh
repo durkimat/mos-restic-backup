@@ -10,11 +10,13 @@ cp "$CRON" "$CRON.bak-mrb-$(date +%Y%m%d%H%M)"
 TMP=$(mktemp); mrb_atexit 'rm -f "$TMP"'; cp "$CRON" "$TMP"
 LEGACY='["mos-backup.sh","sync-backup-flash.sh","boot-device-check.sh"]'
 # job key | script | enabled-expression
+MASTER=$(cfg_true .enabled && echo true || echo false)
+[ "${MRB_REMOVE_ALL:-}" = 1 ] && MASTER=false   # used by the plugin uninstall
 JOBS=(
-  "backup|mrb-backup.sh|true"
-  "flash_sync|mrb-flash-sync.sh|$(cfg_true .second_flash.enabled && echo true || echo false)"
-  "flash_bundle|mrb-flash-bundle.sh|$(cfg_true .flash_bundle.enabled && echo true || echo false)"
-  "restore_verify|mrb-restore-verify.sh|$(cfg_true .restore_verify.enabled && echo true || echo false)"
+  "backup|mrb-backup.sh|$MASTER"
+  "flash_sync|mrb-flash-sync.sh|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && echo true || echo false)"
+  "flash_bundle|mrb-flash-bundle.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
+  "restore_verify|mrb-restore-verify.sh|$([ "$MASTER" = true ] && cfg_true .restore_verify.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"
   "boot_restore|mrb-auto-restore.sh|true"
 )

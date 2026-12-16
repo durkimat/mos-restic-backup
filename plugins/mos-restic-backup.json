@@ -1,0 +1,12 @@
+{
+  "name": "mos-restic-backup",
+  "description": "Restic backups (local + cloud), second boot flash and restore tooling",
+  "category": ["Backup", "System"],
+  "repository": "https://github.com/durkimat/mos-restic-backup",
+  "architecture": ["all"],
+  "driver": false,
+  "icon": "https://raw.githubusercontent.com/durkimat/mos-restic-backup/main/images/mos-restic-backup.png",
+  "author": "durkimat",
+  "homepage": "https://github.com/durkimat/mos-restic-backup",
+  "support": "https://github.com/durkimat/mos-restic-backup/issues"
+}

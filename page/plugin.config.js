@@ -1,0 +1,10 @@
+export default {
+  name: 'mos-restic-backup',
+  displayName: 'Restic Backup',
+  description: 'Restic backups (local + cloud), second boot flash and restore tooling',
+  version: '0.0.1',
+  icon: '',
+  author: 'durkimat',
+  homepage: 'https://github.com/durkimat/mos-restic-backup',
+  widget: true,
+};

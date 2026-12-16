@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "enabled": false,
   "password_file": "/boot/config/mos-restic-backup/restic.pass",
   "restic_binary": "/boot/optional/bin/restic",
   "log_dir": "",

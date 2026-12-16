@@ -1,0 +1,69 @@
+#!/bin/bash
+# mos-restic-backup plugin lifecycle and actions (sourced by MOS; see the MOS plugin development guide).
+#
+# Persistence rules: the engine scripts and the settings live on the boot flash outside the plugin
+# folder so recovery never depends on the plugin being installed:
+#   engine    /boot/optional/mos-restic-backup/
+#   settings  /boot/config/mos-restic-backup/settings.json   (authoritative)
+# The plugin folder's settings.json is only the mailbox the UI reads and writes through the MOS settings
+# API; apply_settings validates it and copies it to the authoritative file.
+
+PLG_DIR="/boot/optional/plugins/mos-restic-backup"
+ENGINE_DIR="/boot/optional/mos-restic-backup"
+CONF_DIR="/boot/config/mos-restic-backup"
+PKG_ENGINE="/usr/share/mos-restic-backup/engine"
+
+_sync_engine() {
+  mkdir -p "$ENGINE_DIR" "$CONF_DIR"
+  if [ -d "$PKG_ENGINE" ]; then
+    cp -f "$PKG_ENGINE"/mrb-*.sh "$ENGINE_DIR"/ 2>/dev/null
+    cp -f "$PKG_ENGINE"/settings.default.json "$ENGINE_DIR"/ 2>/dev/null
+  fi
+}
+
+# authoritative settings -> plugin mailbox (the UI shows what the engine really uses)
+_publish_settings() {
+  mkdir -p "$PLG_DIR"
+  [ -s "$CONF_DIR/settings.json" ] && cp -f "$CONF_DIR/settings.json" "$PLG_DIR/settings.json"
+}
+
+install() {
+  _sync_engine
+  [ -s "$CONF_DIR/settings.json" ] || echo '{ "version": 1, "enabled": false }' > "$CONF_DIR/settings.json"
+  _publish_settings
+  bash "$ENGINE_DIR/mrb-apply-schedule.sh" >/dev/null 2>&1
+}
+
+plugin_update() {
+  _sync_engine
+  _publish_settings            # the release's own settings.json must never replace the user's
+  bash "$ENGINE_DIR/mrb-apply-schedule.sh" >/dev/null 2>&1
+}
+
+mos_start() {
+  _sync_engine
+  _publish_settings
+}
+
+# Removing the plugin stops the schedules but KEEPS the engine, settings, password and repositories.
+uninstall() {
+  MRB_REMOVE_ALL=1 bash "$ENGINE_DIR/mrb-apply-schedule.sh" >/dev/null 2>&1
+}
+
+# ---- actions called from the UI (executefunction) -----------------------------------------------------
+# Long jobs run detached and report through status.json.
+_detach() { ( nohup "$@" >/dev/null 2>&1 & ); sleep 1; }
+run_backup()         { _detach bash "$ENGINE_DIR/mrb-backup.sh"; }
+run_backup_local()   { _detach bash "$ENGINE_DIR/mrb-backup.sh" --local; }
+run_flash_sync()     { _detach bash "$ENGINE_DIR/mrb-flash-sync.sh"; }
+run_flash_bundle()   { _detach bash "$ENGINE_DIR/mrb-flash-bundle.sh"; }
+run_restore_verify() { _detach bash "$ENGINE_DIR/mrb-restore-verify.sh"; }
+
+# Validate the mailbox settings.json, make it authoritative, apply schedules.
+apply_settings() {
+  local new="$PLG_DIR/settings.json"
+  jq -e . "$new" >/dev/null 2>&1 || { echo "settings.json is not valid JSON"; return 1; }
+  cp -f "$CONF_DIR/settings.json" "$CONF_DIR/settings.json.bak" 2>/dev/null
+  cp -f "$new" "$CONF_DIR/settings.json"
+  bash "$ENGINE_DIR/mrb-apply-schedule.sh"
+}
