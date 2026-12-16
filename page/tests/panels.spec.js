@@ -76,6 +76,17 @@ describe('what to back up on a narrow screen', () => {
     expect(rows.some((r) => r.text().includes('Not used by a running app'))).toBe(true);
   });
 });
+describe('what to back up: sizes of folders that are not backed up', () => {
+  it('shows a size, or the reason there is none, for every undecided folder; groups show what they match', async () => {
+    const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
+    const u = sp.uncovered[0];
+    expect(sp.sizeText(u.path)).toMatch(/not measured/);       // nothing measured for it yet: says what to do, never a blank
+    sp.ctx.sizes.items.push({ key: `uncovered:${u.path}`, path: u.path, bytes: 4.2e9 }); expect(sp.sizeText(u.path)).toBe('4.2 GB');
+    sp.ctx.sizes.items.push({ key: 'uncovered:/x', path: '/x', bytes: null, note: 'Cloud-backed or network storage (fuse.rclone): not measured, so it is never crawled' }); expect(sp.sizeText('/x')).toContain('never crawled');
+    const g = sp.groups.find((x) => x.id === 'builds'); g.examples = [{ path: '/mnt/p/node_modules', bytes: 5e8 }]; await flushPromises();
+    expect(document.body.textContent).toContain('node_modules');
+  });
+});
 describe('password', () => {
   it('shows the password on demand and changes it through the mailbox without exposing it in settings', async () => {
     const w = await setup(); const pp = w.findComponent(PasswordPanel).vm.$.setupState;

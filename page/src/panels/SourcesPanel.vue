@@ -45,7 +45,9 @@
     <div v-for="g in groups" :key="g.id" class="mb-1">
       <v-checkbox :model-value="groupState(g)" :indeterminate="groupState(g) === null" density="compact" hide-details
                   :label="`${g.title}: ${g.count ? fmt(g.bytes) + ' in ' + g.count + ' folder(s)' : 'none found'}`" @update:model-value="toggleGroup(g, $event)" />
-      <div class="text-caption ml-8">{{ g.reason }}</div>
+      <div class="text-caption ml-8">{{ g.reason }} Looks for folders named <code>{{ g.patterns.join(', ') }}</code> anywhere inside the folders being backed up.
+        <a v-if="g.examples && g.examples.length" href="#" data-test="show-matches" @click.prevent="showEx[g.id] = !showEx[g.id]">{{ showEx[g.id] ? 'Hide' : 'Show' }} the biggest matches</a></div>
+      <ul v-if="showEx[g.id]" class="text-caption ml-12 mb-1" data-test="matches"><li v-for="e in g.examples" :key="e.path" class="path">{{ e.path }} ({{ fmt(e.bytes) }})</li></ul>
     </div>
     <div v-if="!groups.length" class="text-caption">Measure sizes to see suggestions.</div>
 
@@ -70,7 +72,7 @@
           <div class="text-caption mb-2">Apps use these folders but they are not part of the backup. Choose what should happen to each.</div>
           <div v-for="u in uncovered" :key="u.path" class="mb-3">
             <div class="text-body-2"><code class="path">{{ u.path }}</code></div>
-            <div class="text-caption mb-1">Used by {{ u.apps.join(', ') }}. Size: <b>{{ fmt(sizeOfPath(u.path)) }}</b></div>
+            <div class="text-caption mb-1">Used by {{ u.apps.join(', ') }}. Size: <b data-test="unc-size">{{ sizeText(u.path) }}</b></div>
             <v-select :model-value="u.choice" density="compact" hide-details :items="choices" item-title="t" item-value="v" @update:model-value="decide(u.path, $event)" />
             <div v-if="u.hint" class="text-caption">{{ u.hint }}</div>
           </div>
@@ -101,6 +103,13 @@ const measuredAt = computed(() => ctx.sizes && ctx.sizes.measured);
 const items = computed(() => (ctx.sizes && ctx.sizes.items) || []);
 const sz = (key) => { const i = items.value.find((x) => x.key === key); return i ? i.bytes : null; };
 const sizeOfPath = (p) => { const i = items.value.find((x) => x.path === p); return i ? i.bytes : null; };
+// text for a folder that is not part of the backup: its size, or why there is none (never silently blank: the size decides the question)
+const sizeText = (p) => {
+  const i = items.value.find((x) => x.path === p);
+  if (!i) return measuredAt.value ? 'not measured: press "Measure again" at the top' : 'not measured yet: press "Measure sizes" at the top';
+  return i.bytes != null ? fmt(i.bytes) : (i.note || 'not measured');
+};
+const showEx = ref({});
 const extraSize = (p) => sizeOfPath(p);
 const containers = computed(() => ctx.containers || []);
 

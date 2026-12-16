@@ -246,4 +246,16 @@ t "list: MOS schedule has day names turned into numbers" "0 4 * * 3" "$(echo "$P
 t "list: MOS schedule enabled flag" true "$(echo "$PJ" | jq -r .mos_schedule.enabled)"
 t "list: no MOS entry means no schedule" false "$(MRB_POOLS_JSON=/nonexistent bash "$ENG/mrb-snapshots.sh" list | jq -r '.pools[0].scrub.mos_schedule.enabled')"
 
+
+# ---- sizes of folders the apps use that are not backed up; examples of what each exclusion group matches ----
+mkdir -p "$T/outside/data" "$AD/viaaction/node_modules/pkg" "$AD/viaaction/cache"; head -c 200000 /dev/zero > "$T/outside/data/blob"; head -c 50000 /dev/zero > "$AD/viaaction/node_modules/pkg/x.js"
+printf 'outc:%s\n' "$T/outside" >> "$DK_CONTAINERS"
+settings '{}' '[]'; bash "$ENG/mrb-sizes.sh" >/dev/null 2>&1
+SZ=$T/log/sizes.json
+t "sizes: a folder an app uses but the backup does not cover is measured" 200000 "$(jq -r --arg p "$T/outside" '[.items[]|select(.key=="uncovered:"+$p)|.bytes][0]' "$SZ" | awk '{print ($1>=200000 && $1<260000) ? 200000 : $1}')"
+t "sizes: covered folders are not listed as uncovered" 0 "$(jq -r --arg p "$AD" '[.items[]|select(.key|startswith("uncovered:"+$p))]|length' "$SZ")"
+t "sizes: a too-slow folder says so instead of being blank" "Too big to measure quickly" "$(MRB_SIZE_TIMEOUT=0.001 bash "$ENG/mrb-sizes.sh" >/dev/null 2>&1; jq -r --arg p "$T/outside" '[.items[]|select(.key=="uncovered:"+$p)|.note][0]' "$SZ")"
+bash "$ENG/mrb-sizes.sh" >/dev/null 2>&1
+t "sizes: the build-folder group lists the biggest matches" "$AD/viaaction/node_modules" "$(jq -r '[.groups[]|select(.id=="builds")|.examples[0].path][0]' "$SZ")"
+
 [ $fail = 0 ] && echo "ALL SNAPSHOT TESTS PASSED" || { echo "SOME SNAPSHOT TESTS FAILED"; exit 1; }
