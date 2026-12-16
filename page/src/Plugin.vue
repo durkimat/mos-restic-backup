@@ -15,8 +15,8 @@
           <div>Cloud repository: <b>{{ res(b.cloud) }}</b>, {{ time(b.cloud && b.cloud.finished) }}</div>
           <div>Last full run: {{ time(b.last_run) }}<span v-if="b.duration_seconds"> ({{ Math.round(b.duration_seconds / 60) }} min)</span></div>
           <div class="mt-3">
-            <v-btn class="mr-2" size="small" :loading="busy === 'run_backup'" @click="act('run_backup')">Back up now</v-btn>
-            <v-btn size="small" variant="outlined" :loading="busy === 'run_backup_local'" @click="act('run_backup_local')">Local only</v-btn>
+            <v-btn class="mr-2" size="small" :loading="busy === 'run_backup'" @click="act('run_backup', 'Restic backup')">Back up now</v-btn>
+            <v-btn size="small" variant="outlined" :loading="busy === 'run_backup_local'" @click="act('run_backup_local', 'Restic local backup')">Local only</v-btn>
           </div>
         </v-card>
       </v-col>
@@ -27,8 +27,8 @@
           <div>Second flash sync: <b>{{ res(flash.sync) }}</b>, {{ time(flash.sync && flash.sync.finished) }}</div>
           <div>Flash bundle (cloud): <b>{{ res(flash.bundle) }}</b>, {{ time(flash.bundle && flash.bundle.finished) }}</div>
           <div class="mt-3">
-            <v-btn class="mr-2" size="small" :loading="busy === 'run_flash_sync'" @click="act('run_flash_sync')">Sync second flash</v-btn>
-            <v-btn size="small" variant="outlined" :loading="busy === 'run_flash_bundle'" @click="act('run_flash_bundle')">Build bundle</v-btn>
+            <v-btn class="mr-2" size="small" :loading="busy === 'run_flash_sync'" @click="act('run_flash_sync', 'Boot flash sync')">Sync second flash</v-btn>
+            <v-btn size="small" variant="outlined" :loading="busy === 'run_flash_bundle'" @click="act('run_flash_bundle', 'Flash bundle')">Build bundle</v-btn>
           </div>
         </v-card>
       </v-col>
@@ -38,7 +38,7 @@
       <h3 class="mb-2">Restore test</h3>
       <div>Last result: <b>{{ res(status && status.restore_verify) }}</b>, {{ time(status && status.restore_verify && status.restore_verify.finished) }}
         <span v-if="status && status.restore_verify && status.restore_verify.identical != null"> ({{ status.restore_verify.identical }} files identical)</span></div>
-      <v-btn class="mt-3" size="small" :loading="busy === 'run_restore_verify'" @click="act('run_restore_verify')">Run restore test</v-btn>
+      <v-btn class="mt-3" size="small" :loading="busy === 'run_restore_verify'" @click="act('run_restore_verify', 'Restore test')">Run restore test</v-btn>
     </v-card>
 
     <p class="text-caption">Status as of {{ time(status && status.now) }}. Settings editing arrives in a later release; for now edit
@@ -63,7 +63,7 @@ const bytes = fmtBytes;
 const res = (o) => (o && o.result ? o.result : 'never run');
 let timer;
 async function load() { try { status.value = await fetchStatus(); error.value = ''; } catch (e) { error.value = String(e.message || e); } }
-async function act(fn) { busy.value = fn; try { await runAction(fn); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000); }
+async function act(fn, label) { busy.value = fn; try { await runAction(fn, label); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000); }
 onMounted(() => { load(); timer = setInterval(load, 15000); });
 onUnmounted(() => clearInterval(timer));
 </script>

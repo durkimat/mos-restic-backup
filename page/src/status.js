@@ -20,15 +20,22 @@ function unwrap(r) {
   return v;
 }
 
-export async function fetchStatus() {
+// POST /mos/plugins/query answers { success, output, exit_code, duration_ms, timed_out }; with parse_json the
+// output is already an object. A failed command returns its error text in output.
+export async function queryHelper(args, timeout = 20) {
   const r = await post('/api/v1/mos/plugins/query', {
-    plugin: 'mos-restic-backup', command: 'mos-restic-backup', args: ['--status'], timeout: 20, parse_json: true,
+    command: 'mos-restic-backup', args, timeout, parse_json: true,
   });
+  if (r && r.success === false) throw new Error(typeof r.output === 'string' ? r.output : 'command failed');
   return unwrap(r);
 }
 
-export async function runAction(fn) {
-  return post('/api/v1/mos/plugins/executefunction', { plugin: 'mos-restic-backup', function: fn });
+export const fetchStatus = () => queryHelper(['--status']);
+
+// POST /mos/plugins/executefunction starts the function and answers { status: 'started' } at once.
+// `name` makes MOS show start/finish notifications.
+export async function runAction(fn, name) {
+  return post('/api/v1/mos/plugins/executefunction', { plugin: 'mos-restic-backup', function: fn, name: name || fn });
 }
 
 const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
