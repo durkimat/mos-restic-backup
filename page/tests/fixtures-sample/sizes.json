@@ -1,0 +1,170 @@
+{
+  "measured": "2026-12-16T16:41:55+00:00",
+  "items": [
+    {
+      "key": "boot",
+      "path": "/boot",
+      "bytes": 869649493
+    },
+    {
+      "key": "docker_state",
+      "path": "/var/lib/docker/mos",
+      "bytes": 4663
+    },
+    {
+      "key": "appdata:compose_AllegroScore",
+      "path": "/mnt/fast/appdata/compose_AllegroScore",
+      "bytes": 889
+    },
+    {
+      "key": "appdata:compose_Tailscale",
+      "path": "/mnt/fast/appdata/compose_Tailscale",
+      "bytes": 688
+    },
+    {
+      "key": "appdata:compose_android-build",
+      "path": "/mnt/fast/appdata/compose_android-build",
+      "bytes": 8865
+    },
+    {
+      "key": "appdata:compose_arrs-stack",
+      "path": "/mnt/fast/appdata/compose_arrs-stack",
+      "bytes": 3893
+    },
+    {
+      "key": "appdata:compose_freellmapi",
+      "path": "/mnt/fast/appdata/compose_freellmapi",
+      "bytes": 1040
+    },
+    {
+      "key": "appdata:compose_uptime-kuma",
+      "path": "/mnt/fast/appdata/compose_uptime-kuma",
+      "bytes": 448
+    },
+    {
+      "key": "appdata:freellmapi",
+      "path": "/mnt/fast/appdata/freellmapi",
+      "bytes": 38874856
+    },
+    {
+      "key": "appdata:gluetun",
+      "path": "/mnt/fast/appdata/gluetun",
+      "bytes": 7845796
+    },
+    {
+      "key": "appdata:holyarrs",
+      "path": "/mnt/fast/appdata/holyarrs",
+      "bytes": 13792938263
+    },
+    {
+      "key": "appdata:jellyfin",
+      "path": "/mnt/fast/appdata/jellyfin",
+      "bytes": 6581585878
+    },
+    {
+      "key": "appdata:media-mover",
+      "path": "/mnt/fast/appdata/media-mover",
+      "bytes": 20519
+    },
+    {
+      "key": "appdata:prowlarr",
+      "path": "/mnt/fast/appdata/prowlarr",
+      "bytes": 57633536
+    },
+    {
+      "key": "appdata:qbittorrent",
+      "path": "/mnt/fast/appdata/qbittorrent",
+      "bytes": 9369745
+    },
+    {
+      "key": "appdata:tailscale",
+      "path": "/mnt/fast/appdata/tailscale",
+      "bytes": 23386
+    },
+    {
+      "key": "appdata:uptime-kuma",
+      "path": "/mnt/fast/appdata/uptime-kuma",
+      "bytes": 286876
+    },
+    {
+      "key": "extra:/mnt/fast/projects/Projects/nas-admin",
+      "path": "/mnt/fast/projects/Projects/nas-admin",
+      "bytes": 12991844
+    },
+    {
+      "key": "extra:/mnt/fast/projects/Projects",
+      "path": "/mnt/fast/projects/Projects",
+      "bytes": 11517191950
+    },
+    {
+      "key": "extra:/mnt/fast/projects/esphome",
+      "path": "/mnt/fast/projects/esphome",
+      "bytes": 723368377
+    },
+    {
+      "key": "extra:/mnt/fast/projects/.secrets",
+      "path": "/mnt/fast/projects/.secrets",
+      "bytes": 9385642
+    },
+    {
+      "key": "extra:/mnt/fast/projects/.claude",
+      "path": "/mnt/fast/projects/.claude",
+      "bytes": 672476296
+    },
+    {
+      "key": "extra:/mnt/fast/projects/.config",
+      "path": "/mnt/fast/projects/.config",
+      "bytes": 71427535
+    }
+  ],
+  "groups": [
+    {
+      "id": "caches",
+      "title": "Caches and temporary files",
+      "reason": "Rebuilt automatically when the program runs again.",
+      "count": 54,
+      "bytes": 88822419,
+      "patterns": [
+        "cache",
+        ".cache",
+        "tmp",
+        ".tmp"
+      ]
+    },
+    {
+      "id": "builds",
+      "title": "Developer build and package folders",
+      "reason": "Downloaded or built again with npm, gradle or pip.",
+      "count": 165,
+      "bytes": 1506865304,
+      "patterns": [
+        "node_modules",
+        ".gradle",
+        "__pycache__",
+        ".venv"
+      ]
+    },
+    {
+      "id": "logs",
+      "title": "Log folders",
+      "reason": "Only useful for troubleshooting, not needed to restore.",
+      "count": 54,
+      "bytes": 53395782,
+      "patterns": [
+        "log",
+        "logs"
+      ]
+    },
+    {
+      "id": "transcodes",
+      "title": "Video thumbnails and transcoding",
+      "reason": "Created again by the media server when needed.",
+      "count": 2,
+      "bytes": 0,
+      "patterns": [
+        "transcodes",
+        "trickplay"
+      ]
+    }
+  ]
+}

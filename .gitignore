@@ -8,3 +8,6 @@ restic.pass
 status.json
 node_modules/
 dist/
+
+# real captures from a NAS (personal data): generate locally, never commit
+page/tests/fixtures/

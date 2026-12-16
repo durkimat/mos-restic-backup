@@ -1,0 +1,1 @@
+{"disks": [{"path": "/dev/sda", "size": 15552479232, "model": "Ultra Fit", "serial": "SERIAL-BOOT-1", "labels": ["MOS"], "mounted": true, "is_boot": true}, {"path": "/dev/sde", "size": 15552479232, "model": "Ultra Fit", "serial": "SERIAL-SPARE-2", "labels": ["MOS_BACKUP"], "mounted": false, "is_boot": false}], "boot_used_bytes": 869649687}

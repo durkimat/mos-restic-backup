@@ -1,0 +1,126 @@
+{
+  "containers": [
+    {
+      "name": "qbittorrent",
+      "image": "lscr.io/linuxserver/qbittorrent:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/qbittorrent",
+        "/mnt/media-virtual-pool"
+      ],
+      "uncovered": [
+        "/mnt/media-virtual-pool"
+      ]
+    },
+    {
+      "name": "flaresolverr",
+      "image": "ghcr.io/flaresolverr/flaresolverr:latest",
+      "running": true,
+      "binds": [],
+      "uncovered": []
+    },
+    {
+      "name": "prowlarr",
+      "image": "lscr.io/linuxserver/prowlarr:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/prowlarr"
+      ],
+      "uncovered": []
+    },
+    {
+      "name": "gluetun",
+      "image": "qmcgaw/gluetun:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/gluetun"
+      ],
+      "uncovered": []
+    },
+    {
+      "name": "holyarrs",
+      "image": "holyarrs/holyarrs:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/holyarrs",
+        "/mnt/media-virtual-pool"
+      ],
+      "uncovered": [
+        "/mnt/media-virtual-pool"
+      ]
+    },
+    {
+      "name": "android-build",
+      "image": "android-build:ubuntu2204",
+      "running": true,
+      "binds": [
+        "/mnt/bulk/android/artifacts",
+        "/mnt/fast/android/ccache",
+        "/mnt/fast/android/out",
+        "/mnt/fast/android/src",
+        "/mnt/fast/android/home"
+      ],
+      "uncovered": [
+        "/mnt/bulk/android/artifacts",
+        "/mnt/fast/android/ccache",
+        "/mnt/fast/android/out",
+        "/mnt/fast/android/src",
+        "/mnt/fast/android/home"
+      ]
+    },
+    {
+      "name": "claude-workstation",
+      "image": "claude-workstation:ubuntu2204",
+      "running": true,
+      "binds": [
+        "/mnt/bulk/workstation/archive",
+        "/mnt/bulk/android/artifacts",
+        "/mnt/fast/projects"
+      ],
+      "uncovered": [
+        "/mnt/bulk/workstation/archive",
+        "/mnt/bulk/android/artifacts",
+        "/mnt/fast/projects"
+      ]
+    },
+    {
+      "name": "jellyfin",
+      "image": "lscr.io/linuxserver/jellyfin:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/jellyfin",
+        "/mnt/media-virtual-pool"
+      ],
+      "uncovered": [
+        "/mnt/media-virtual-pool"
+      ]
+    },
+    {
+      "name": "uptime-kuma",
+      "image": "louislam/uptime-kuma:2",
+      "running": false,
+      "binds": [
+        "/mnt/fast/appdata/uptime-kuma"
+      ],
+      "uncovered": []
+    },
+    {
+      "name": "allegroscore",
+      "image": "node:22-bookworm-slim",
+      "running": true,
+      "binds": [
+        "/mnt/fast/projects/Projects/AllegroScore"
+      ],
+      "uncovered": []
+    },
+    {
+      "name": "freellmapi",
+      "image": "ghcr.io/tashfeenahmed/freellmapi:latest",
+      "running": true,
+      "binds": [
+        "/mnt/fast/appdata/freellmapi"
+      ],
+      "uncovered": []
+    }
+  ]
+}

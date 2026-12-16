@@ -32,17 +32,7 @@ cfg_true() { [ "$(jq -r "$1 // false" "$MRB_CFG")" = true ]; }
 # settings.json v2 lists destinations; v1 (local_repo + cloud_repo) is converted in memory so old files keep working.
 #   { id, name, role: local|offsite, type: folder|rclone, enabled,
 #     path (folder) | remote, dir (rclone), bandwidth_limit, transactions_per_second, retention {daily,weekly,monthly} }
-jq '
-  .rclone.binary = (.cloud_repo.rclone_binary // .rclone.binary)
-  | .rclone.config = (.cloud_repo.rclone_config // .rclone.config)
-  | if ((.destinations // []) | length) > 0 then .
-    else .destinations = (
-      [ (select(.local_repo.enabled == true) | {id:"local", name:"Local copy", role:"local", type:"folder", enabled:true,
-            path:.local_repo.path, retention:.retention.local}),
-        (select(.cloud_repo.enabled == true) | {id:"cloud", name:"Off-site copy", role:"offsite", type:"rclone", enabled:true,
-            remote:.cloud_repo.remote, dir:.cloud_repo.dir, bandwidth_limit:.cloud_repo.bandwidth_limit,
-            transactions_per_second:.cloud_repo.transactions_per_second, retention:.retention.cloud}) ] )
-    end' "$MRB_CFG" > "$MRB_CFG.n" && mv "$MRB_CFG.n" "$MRB_CFG"
+jq -f "$MRB_HOME/mrb-normalize.jq" "$MRB_CFG" > "$MRB_CFG.n" && mv "$MRB_CFG.n" "$MRB_CFG"
 
 LOG_DIR=$(cfg .log_dir); [ -z "$LOG_DIR" ] && LOG_DIR=/tmp/mos-restic-backup
 STATE_DIR=$(cfg .state_dir); [ -z "$STATE_DIR" ] && STATE_DIR=$LOG_DIR/state
@@ -148,4 +138,14 @@ dest_size() {  # size in bytes of <sub>/<name>
 dest_delete() {  # delete <sub>/<name>
   local tgt; tgt=$(dest_fpath "$1" "$2")
   if [ "${D_TYPE[$1]}" = folder ]; then rm -f "$tgt/$3"; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" deletefile "$tgt/$3" --tpslimit 5 >/dev/null 2>&1; fi
+}
+
+# ---- settings update (used by actions): apply a jq filter to the authoritative settings.json and the UI mailbox ----------
+MRB_MAILBOX=${MRB_MAILBOX:-/boot/optional/plugins/mos-restic-backup/settings.json}
+settings_update() {
+  local f
+  for f in "$MRB_SETTINGS" "$MRB_MAILBOX"; do
+    [ -f "$f" ] || continue
+    jq "$1" "$f" > "$f.tmp" 2>/dev/null && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
+  done
 }

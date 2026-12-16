@@ -1,0 +1,25 @@
+{
+  "pools": [
+    {
+      "mount": "/mnt/fast",
+      "name": "fast",
+      "fstype": "btrfs",
+      "size": 1000203091968,
+      "free": 434866950144
+    },
+    {
+      "mount": "/mnt/bulk",
+      "name": "bulk",
+      "fstype": "btrfs",
+      "size": 8001561821184,
+      "free": 7794831728640
+    },
+    {
+      "mount": "/mnt/media-virtual-pool",
+      "name": "media-virtual-pool",
+      "fstype": "fuse.mergerfs",
+      "size": 10200585076736,
+      "free": 10555958824960
+    }
+  ]
+}

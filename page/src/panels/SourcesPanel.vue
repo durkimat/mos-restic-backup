@@ -1,0 +1,168 @@
+<template>
+  <div>
+    <p class="text-body-2 mb-3">
+      Choose what is protected. The settings of this NAS and all your app data are included by default; new apps are added automatically.
+      Sizes are measured in the background.
+    </p>
+    <v-alert type="info" variant="tonal" density="compact" class="mb-3">
+      <b>About {{ fmt(total) }}</b> will be backed up<span v-if="excludedTotal"> and about {{ fmt(excludedTotal) }} is left out on purpose</span>.
+      After the first full backup only changes are stored, so later backups are much smaller.
+      <span v-if="measuredAt" class="text-caption"> Sizes measured {{ new Date(measuredAt).toLocaleString() }}.</span>
+      <v-btn size="x-small" class="ml-2" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
+    </v-alert>
+
+    <h4 class="mb-1">This NAS</h4>
+    <v-row dense>
+      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /><div class="text-caption ml-8">Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div></v-col>
+      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /><div class="text-caption ml-8">Which containers belong to which stack.</div></v-col>
+    </v-row>
+
+    <h4 class="mt-4 mb-1">App data <span class="text-caption">(folder: {{ appdata || 'not found' }})</span></h4>
+    <v-table density="compact">
+      <thead><tr><th style="width:60px">Back up</th><th>Folder</th><th>Size</th><th>Used by</th><th>Stop the app while copying?</th></tr></thead>
+      <tbody>
+        <tr v-for="r in appRows" :key="r.name">
+          <td><v-checkbox :model-value="r.included" density="compact" hide-details @update:model-value="setIncluded(r.name, $event)" /></td>
+          <td>{{ r.name }}</td><td>{{ fmt(r.bytes) }}</td>
+          <td class="text-caption">{{ r.apps.join(', ') || '-' }}</td>
+          <td><v-checkbox v-if="r.apps.length" :model-value="r.stop" density="compact" hide-details label="Yes (databases)" @update:model-value="setStop(r, $event)" /></td>
+        </tr>
+        <tr v-if="!appRows.length"><td colspan="5" class="text-caption">No app folders found yet.</td></tr>
+      </tbody>
+    </v-table>
+    <div class="text-caption mt-1">Tick "stop the app" for apps that keep a database (Jellyfin, Prowlarr…): they pause for a few minutes while the local copy is taken, so the copy is consistent.</div>
+
+    <h4 class="mt-5 mb-1">Other folders</h4>
+    <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center mb-1">
+      <code class="flex-grow-1">{{ p }}</code><span class="mr-3">{{ fmt(extraSize(p)) }}</span>
+      <v-btn size="x-small" variant="text" color="error" @click="s.sources.extra_paths.splice(i, 1)">Remove</v-btn>
+    </div>
+    <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
+
+    <h4 class="mt-5 mb-1">Left out on purpose <span v-if="excludedTotal" class="text-caption">(about {{ fmt(excludedTotal) }})</span></h4>
+    <p class="text-caption mb-2">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</p>
+    <div v-for="g in groups" :key="g.id" class="mb-1">
+      <v-checkbox :model-value="groupState(g)" :indeterminate="groupState(g) === null" density="compact" hide-details
+                  :label="`${g.title}: ${g.count ? fmt(g.bytes) + ' in ' + g.count + ' folder(s)' : 'none found'}`" @update:model-value="toggleGroup(g, $event)" />
+      <div class="text-caption ml-8">{{ g.reason }}</div>
+    </div>
+    <div v-if="!groups.length" class="text-caption">Measure sizes to see suggestions.</div>
+
+    <h5 class="mt-3 mb-1">Your own exclusions</h5>
+    <div v-for="(e, i) in customExcludes" :key="e.pattern + i" class="d-flex align-center mb-1">
+      <code class="mr-3">{{ e.pattern }}</code>
+      <v-text-field v-model="e.reason" density="compact" hide-details label="Why is it left out? *" :error="!e.reason" class="flex-grow-1 mr-2" />
+      <v-btn size="x-small" variant="text" color="error" @click="removeExclude(e)">Remove</v-btn>
+    </div>
+    <div class="d-flex align-center mt-2">
+      <v-text-field v-model="newPattern" density="compact" hide-details label="A folder or file name pattern, e.g. **/downloads" class="mr-2" />
+      <v-btn size="small" variant="outlined" class="mr-2" :disabled="!newPattern.trim()" @click="addPattern">Add</v-btn>
+      <v-btn size="small" variant="outlined" @click="openPicker('exclude')">Pick a folder…</v-btn>
+    </div>
+    <div class="text-caption mt-1">Anything left out is not protected, so please note why. The reason is saved with the setting.</div>
+
+    <h4 class="mt-5 mb-1">Folders your apps use that are not backed up</h4>
+    <div v-if="!uncovered.length" class="text-body-2">Nothing: every folder your apps use is backed up or left out on purpose.</div>
+    <v-expansion-panels v-else variant="accordion">
+      <v-expansion-panel :title="`${uncovered.length} folder(s) need a decision`">
+        <v-expansion-panel-text>
+          <div class="text-caption mb-2">Apps use these folders but they are not part of the backup. Choose what should happen to each.</div>
+          <div v-for="u in uncovered" :key="u.path" class="mb-3">
+            <div class="text-body-2"><code>{{ u.path }}</code> <span class="text-caption">used by {{ u.apps.join(', ') }}</span> <b>{{ fmt(sizeOfPath(u.path)) }}</b></div>
+            <v-select :model-value="u.choice" density="compact" hide-details :items="choices" item-title="t" item-value="v" @update:model-value="decide(u.path, $event)" />
+            <div v-if="u.hint" class="text-caption">{{ u.hint }}</div>
+          </div>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
+
+    <FolderPicker v-model="pickerOpen" start="/mnt" :title="pickerMode === 'extra' ? 'Choose a folder to back up' : 'Choose a folder to leave out'" @select="picked" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, inject } from 'vue';
+import FolderPicker from './FolderPicker.vue';
+import { runAction, fetchSizes } from '../status.js';
+import { fmtBytes } from '../lib/format.js';
+import { normaliseExcludes } from '../lib/model.js';
+
+const props = defineProps({ settings: Object });
+const s = props.settings; const ctx = inject('ctx');
+s.sources.excludes = normaliseExcludes(s.sources.excludes);
+s.sources.appdata_skip = s.sources.appdata_skip || [];
+s.sources.ignore_uncovered = s.sources.ignore_uncovered || [];
+const fmt = fmtBytes;
+const measuring = ref(false); const pickerOpen = ref(false); const pickerMode = ref('extra'); const newPattern = ref('');
+const appdata = computed(() => ctx.appdata);
+const measuredAt = computed(() => ctx.sizes && ctx.sizes.measured);
+const items = computed(() => (ctx.sizes && ctx.sizes.items) || []);
+const sz = (key) => { const i = items.value.find((x) => x.key === key); return i ? i.bytes : null; };
+const sizeOfPath = (p) => { const i = items.value.find((x) => x.path === p); return i ? i.bytes : null; };
+const extraSize = (p) => sizeOfPath(p);
+const containers = computed(() => ctx.containers || []);
+
+const appRows = computed(() => {
+  const names = new Set([...(ctx.appdataDirs || []), ...items.value.filter((i) => i.key.startsWith('appdata:')).map((i) => i.key.slice(8))]);
+  return [...names].sort().map((name) => {
+    const path = `${appdata.value}/${name}`;
+    const apps = containers.value.filter((c) => (c.binds || []).some((b) => b === path || b.startsWith(`${path}/`))).map((c) => c.name);
+    return { name, path, bytes: sz(`appdata:${name}`), apps, included: !s.sources.appdata_skip.includes(name), stop: apps.length > 0 && apps.every((a) => s.stop_containers.includes(a)) };
+  });
+});
+const setIncluded = (name, on) => { const l = s.sources.appdata_skip; const i = l.indexOf(name); if (on && i >= 0) l.splice(i, 1); if (!on && i < 0) l.push(name); };
+const setStop = (r, on) => { r.apps.forEach((a) => { const i = s.stop_containers.indexOf(a); if (on && i < 0) s.stop_containers.push(a); if (!on && i >= 0) s.stop_containers.splice(i, 1); }); };
+
+const groups = computed(() => (ctx.sizes && ctx.sizes.groups) || []);
+const pat = (name) => `**/${name}`;
+const hasPat = (name) => s.sources.excludes.some((e) => e.pattern === pat(name) || e.pattern === name);
+const groupState = (g) => { const n = g.patterns.filter(hasPat).length; return n === g.patterns.length ? true : n === 0 ? false : null; };
+function toggleGroup(g, on) {
+  g.patterns.forEach((n) => {
+    const i = s.sources.excludes.findIndex((e) => e.pattern === pat(n) || e.pattern === n);
+    if (on && i < 0) s.sources.excludes.push({ pattern: pat(n), reason: g.reason });
+    if (!on && i >= 0) s.sources.excludes.splice(i, 1);
+  });
+}
+const groupPatterns = computed(() => new Set(groups.value.flatMap((g) => g.patterns.flatMap((n) => [pat(n), n]))));
+const customExcludes = computed(() => s.sources.excludes.filter((e) => !groupPatterns.value.has(e.pattern)));
+const removeExclude = (e) => { const i = s.sources.excludes.indexOf(e); if (i >= 0) s.sources.excludes.splice(i, 1); };
+function addPattern() { const p = newPattern.value.trim(); if (p && !s.sources.excludes.some((e) => e.pattern === p)) s.sources.excludes.push({ pattern: p, reason: '' }); newPattern.value = ''; }
+const excludedTotal = computed(() => groups.value.filter((g) => groupState(g) === true).reduce((a, g) => a + (g.bytes || 0), 0));
+
+const total = computed(() => {
+  let t = 0;
+  if (s.sources.include_boot) t += sz('boot') || 0;
+  if (s.sources.include_docker_state) t += sz('docker_state') || 0;
+  appRows.value.filter((r) => r.included).forEach((r) => { t += r.bytes || 0; });
+  s.sources.extra_paths.forEach((p) => { t += sizeOfPath(p) || 0; });
+  return t;
+});
+
+const choices = [{ v: 'later', t: 'Decide later' }, { v: 'backup', t: 'Back it up' }, { v: 'ignore', t: 'Leave it out on purpose' }];
+const uncovered = computed(() => {
+  const out = new Map();
+  containers.value.forEach((c) => (c.uncovered || []).forEach((p) => {
+    if (s.sources.extra_paths.some((x) => p === x || p.startsWith(`${x}/`))) return;
+    const e = out.get(p) || { path: p, apps: [] }; e.apps.push(c.name); out.set(p, e);
+  }));
+  return [...out.values()].map((u) => ({ ...u, choice: s.sources.ignore_uncovered.includes(u.path) ? 'ignore' : 'later', hint: /media|download|movies|tv|music|torrent/i.test(u.path) ? 'Suggested: leave it out. Media and downloads are large and can be fetched again.' : '' }))
+    .filter((u) => u.choice !== 'ignore' || true);
+});
+function decide(path, v) {
+  const ex = s.sources.extra_paths; const ig = s.sources.ignore_uncovered;
+  const ie = ex.indexOf(path); if (ie >= 0) ex.splice(ie, 1); const ii = ig.indexOf(path); if (ii >= 0) ig.splice(ii, 1);
+  if (v === 'backup') ex.push(path); if (v === 'ignore') ig.push(path);
+}
+
+function openPicker(mode) { pickerMode.value = mode; pickerOpen.value = true; }
+function picked(p) {
+  if (pickerMode.value === 'extra') { if (!s.sources.extra_paths.includes(p)) s.sources.extra_paths.push(p); }
+  else if (!s.sources.excludes.some((e) => e.pattern === p)) s.sources.excludes.push({ pattern: p, reason: '' });
+}
+async function measure() {
+  measuring.value = true;
+  try { await runAction('measure_sizes', 'Measuring backup sizes'); for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 3000)); const z = await fetchSizes(); if (z.measured && z.measured !== measuredAt.value) { ctx.sizes = z; break; } } } catch (e) { /* ignore */ }
+  measuring.value = false;
+}
+</script>

@@ -90,5 +90,6 @@
     "binary": "/usr/bin/rcloneorig",
     "config": "/boot/optional/plugins/rclone/rclone.conf"
   },
-  "destinations": []
+  "destinations": [],
+  "restic_version": ""
 }

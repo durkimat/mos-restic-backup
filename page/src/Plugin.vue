@@ -3,9 +3,9 @@
     <h2 class="mb-4">Restic Backup</h2>
     <v-tabs v-model="tab" class="mb-4">
       <v-tab value="status">Status</v-tab>
-      <v-tab value="settings">Settings</v-tab>
+      <v-tab value="settings">Setup</v-tab>
     </v-tabs>
-    <Settings v-if="tab === 'settings'" />
+    <Setup v-if="tab === 'settings'" />
     <div v-show="tab === 'status'">
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">Could not read the backup status: {{ error }}</v-alert>
     <v-alert :type="alertType" variant="tonal" class="mb-4" :title="titles[sum.level]">
@@ -17,8 +17,8 @@
       <v-col cols="12" md="6">
         <v-card class="pa-4 mb-4">
           <h3 class="mb-2">Backups</h3>
-          <div>Local repository: <b>{{ res(b.local) }}</b>, {{ time(b.local && b.local.finished) }} <span v-if="b.local && b.local.bytes_added != null">({{ bytes(b.local.bytes_added) }} added)</span></div>
-          <div>Cloud repository: <b>{{ res(b.cloud) }}</b>, {{ time(b.cloud && b.cloud.finished) }}</div>
+          <div v-for="x in dests" :key="x.key">{{ x.name }} ({{ x.role === 'local' ? 'local' : 'off-site' }}): <b>{{ res(x) }}</b>, {{ time(x.finished) }} <span v-if="x.bytes_added != null">({{ bytes(x.bytes_added) }} added)</span></div>
+          <div v-if="!dests.length" class="text-caption">No backup has run yet.</div>
           <div>Last full run: {{ time(b.last_run) }}<span v-if="b.duration_seconds"> ({{ Math.round(b.duration_seconds / 60) }} min)</span></div>
           <div class="mt-3">
             <v-btn class="mr-2" size="small" :loading="busy === 'run_backup'" @click="act('run_backup', 'Restic backup')">Back up now</v-btn>
@@ -55,7 +55,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchStatus, runAction, summarize, fmtTime, fmtBytes } from './status.js';
-import Settings from './Settings.vue';
+import Setup from './Setup.vue';
 
 const tab = ref('status');
 const status = ref(null);
@@ -63,6 +63,7 @@ const error = ref('');
 const busy = ref('');
 const sum = computed(() => summarize(status.value));
 const b = computed(() => (status.value && status.value.backup) || {});
+const dests = computed(() => Object.entries(b.value.destinations || {}).map(([key, v]) => ({ key, name: v.name || key, role: v.role || 'local', ...v })));
 const flash = computed(() => (status.value && status.value.flash) || {});
 const alertType = computed(() => ({ ok: 'success', warn: 'warning', bad: 'error' }[sum.value.level]));
 const titles = { ok: 'Healthy', warn: 'Needs attention', bad: 'Problem' };

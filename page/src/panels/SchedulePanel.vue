@@ -1,0 +1,56 @@
+<template>
+  <div>
+    <p class="text-body-2 mb-3">Choose when each job runs. Pick how often and the time; the technical (cron) text is shown underneath for reference. Jobs run one after another, so leave some time between them.</p>
+    <v-card v-for="j in jobs" :key="j.key" variant="outlined" class="pa-4 mb-3">
+      <h4>{{ j.title }}</h4>
+      <div class="text-caption mb-2">{{ j.help }}</div>
+      <v-row dense>
+        <v-col cols="12" md="4"><v-select :model-value="spec(j.key).freq" density="compact" label="How often" :items="FREQUENCIES" item-title="t" item-value="v" @update:model-value="setFreq(j.key, $event)" /></v-col>
+        <v-col v-if="needsTime(j.key)" cols="12" md="3"><v-text-field :model-value="time(j.key)" type="time" density="compact" label="At what time" @update:model-value="setTime(j.key, $event)" /></v-col>
+        <v-col v-if="spec(j.key).freq === 'monthly'" cols="12" md="3"><v-select :model-value="spec(j.key).dom" density="compact" label="Day of the month" :items="doms" @update:model-value="patch(j.key, { dom: $event })" /></v-col>
+        <v-col v-if="spec(j.key).freq === 'hours'" cols="12" md="3"><v-select :model-value="spec(j.key).every" density="compact" label="Every" :items="everys" item-title="t" item-value="v" @update:model-value="patch(j.key, { every: $event })" /></v-col>
+      </v-row>
+      <div v-if="spec(j.key).freq === 'weekdays'" class="d-flex flex-wrap">
+        <v-checkbox v-for="w in WEEKDAYS" :key="w.v" :model-value="(spec(j.key).days || []).includes(w.v)" density="compact" hide-details :label="w.t" class="mr-2" @update:model-value="toggleDay(j.key, w.v, $event)" />
+      </div>
+      <v-text-field v-if="spec(j.key).freq === 'custom'" :model-value="spec(j.key).cron" density="compact" label="Cron text (minute hour day month weekday)" :error-messages="validCron(spec(j.key).cron) ? [] : ['Not a valid schedule']" @update:model-value="patch(j.key, { cron: $event })" />
+      <div class="text-body-2"><b>{{ describe(spec(j.key)) }}</b></div>
+      <div class="text-caption">Cron: <code>{{ s.schedule[j.key] }}</code><span v-if="next(j.key).length"> &middot; next: {{ next(j.key).map((d) => d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).join('; ') }}</span></div>
+    </v-card>
+    <v-alert v-if="!jobs.length" type="info" variant="tonal">Turn on a feature (boot flash protection, restore test) to schedule it here.</v-alert>
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue';
+import { FREQUENCIES, WEEKDAYS, fromCron, toCron, describe, validCron, nextRuns } from '../lib/schedule.js';
+
+const props = defineProps({ settings: Object });
+const s = props.settings;
+s.schedule = s.schedule || {};
+const jobs = computed(() => [
+  { key: 'backup', title: 'Backup', help: 'Takes the backup and copies it to your other locations. Some apps pause briefly.' },
+  ...(s.second_flash && s.second_flash.enabled ? [{ key: 'flash_sync', title: 'Second boot flash update', help: 'Keeps the spare boot flash identical to the main one.' }] : []),
+  ...(s.flash_bundle && s.flash_bundle.enabled ? [{ key: 'flash_bundle', title: 'Boot flash bundle', help: 'Stores an encrypted copy of the boot flash off-site (about 1 GB each time).' }] : []),
+  ...(s.restore_verify && s.restore_verify.enabled ? [{ key: 'restore_verify', title: 'Restore test', help: 'Proves backups work by restoring a few files and comparing them.' }] : []),
+]);
+const doms = Array.from({ length: 28 }, (_, i) => i + 1);
+const everys = [1, 2, 3, 4, 6, 8, 12].map((v) => ({ v, t: `${v} hour${v > 1 ? 's' : ''}` }));
+const cache = {};
+const spec = (k) => { const c = s.schedule[k] || ''; if (!cache[k] || cache[k].cron !== c) cache[k] = { spec: fromCron(c), cron: c }; return cache[k].spec; };
+const set = (k, sp) => { s.schedule[k] = toCron(sp); delete cache[k]; };
+const patch = (k, p) => set(k, { ...spec(k), ...p });
+const needsTime = (k) => ['daily', 'weekdays', 'monthly'].includes(spec(k).freq);
+const time = (k) => `${String(spec(k).hour ?? 3).padStart(2, '0')}:${String(spec(k).minute ?? 0).padStart(2, '0')}`;
+const setTime = (k, v) => { const [h, m] = (v || '03:00').split(':').map(Number); patch(k, { hour: h, minute: m }); };
+function setFreq(k, f) {
+  const cur = spec(k); const base = { hour: cur.hour ?? 3, minute: cur.minute ?? 30 };
+  if (f === 'daily') set(k, { freq: 'daily', ...base });
+  else if (f === 'weekdays') set(k, { freq: 'weekdays', ...base, days: cur.days || [0] });
+  else if (f === 'monthly') set(k, { freq: 'monthly', ...base, dom: cur.dom || 1 });
+  else if (f === 'hours') set(k, { freq: 'hours', minute: cur.minute ?? 0, every: cur.every || 6 });
+  else set(k, { freq: 'custom', cron: s.schedule[k] || '30 3 * * *' });
+}
+function toggleDay(k, d, on) { const days = new Set(spec(k).days || []); if (on) days.add(d); else days.delete(d); patch(k, { days: [...days] }); }
+const next = (k) => nextRuns(s.schedule[k] || '', 3);
+</script>

@@ -1,0 +1,124 @@
+<template>
+  <div>
+    <p class="text-body-2 mb-3">
+      A <b>local copy</b> lives on a disk you own, so restoring is fast. An <b>off-site copy</b> lives somewhere else (a cloud service, another
+      NAS, an external disk you keep elsewhere) and protects you from fire, theft or a power surge. Having both is best. Backups are
+      encrypted before they leave this NAS.
+    </p>
+
+    <v-card v-for="(d, i) in s.destinations" :key="d.id" variant="outlined" class="pa-4 mb-4">
+      <div class="d-flex align-center mb-2">
+        <v-chip :color="d.role === 'local' ? 'primary' : 'secondary'" size="small" class="mr-2">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
+        <h4 class="flex-grow-1">{{ d.name || 'Unnamed' }}</h4>
+        <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="mr-2" />
+        <v-btn size="small" variant="text" color="error" @click="remove(i)">Remove</v-btn>
+      </div>
+      <v-row dense>
+        <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" persistent-hint /></v-col>
+        <v-col cols="12" md="6">
+          <v-select v-model="d.role" density="compact" label="What is this copy for? *" :items="roles" item-title="t" item-value="v" hint="The first local copy is where the backup is made; the others are copies of it." persistent-hint />
+        </v-col>
+        <v-col cols="12">
+          <v-select v-model="d.type" density="compact" label="Where is it stored? *" :items="types" item-title="t" item-value="v" />
+        </v-col>
+      </v-row>
+
+      <template v-if="d.type === 'folder'">
+        <v-row dense>
+          <v-col cols="12" md="5">
+            <v-select :model-value="poolOf(d.path)" density="compact" label="Disk or pool" :items="poolItems" item-title="t" item-value="v" clearable
+                      hint="Pick where the folder is, then type a folder name; or use Browse for any folder." persistent-hint @update:model-value="setPool(d, $event)" />
+          </v-col>
+          <v-col cols="12" md="4"><v-text-field :model-value="subOf(d.path)" density="compact" label="Folder name *" @update:model-value="setSub(d, $event)" /></v-col>
+          <v-col cols="12" md="3" class="d-flex align-center"><v-btn size="small" variant="outlined" @click="browse(d)">Browse…</v-btn></v-col>
+        </v-row>
+        <div class="text-body-2 mb-1">Folder used: <code>{{ d.path || '(not chosen)' }}</code></div>
+        <v-alert v-if="d.role === 'local' && sameAsApps(d.path)" type="warning" variant="tonal" density="compact" class="mb-2">
+          This is on the same disk as your apps. If that disk fails you would lose the apps <b>and</b> their backup. Choose a different disk.
+        </v-alert>
+      </template>
+
+      <template v-else>
+        <v-row dense>
+          <v-col cols="12" md="6">
+            <v-select v-model="d.remote" density="compact" label="Cloud or remote connection *" :items="ctx.remotes" :no-data-text="'No connections found. Add one in the MOS rclone plugin first.'"
+                      hint="These come from the MOS rclone plugin (OneDrive, Google Drive, Dropbox, S3, WebDAV, SFTP and many more)." persistent-hint />
+          </v-col>
+          <v-col cols="12" md="6"><v-text-field v-model="d.dir" density="compact" label="Folder name on it *" hint="Created automatically. Backups go in a sub-folder named repo." persistent-hint /></v-col>
+          <v-col cols="12" md="6">
+            <v-select v-model="d.bandwidth_limit" density="compact" label="Upload speed limit" :items="rates" item-title="t" item-value="v" hint="Keeps your internet usable while it uploads." persistent-hint />
+          </v-col>
+        </v-row>
+      </template>
+
+      <div class="my-2">
+        <v-btn size="small" variant="tonal" :loading="tests[d.id] && tests[d.id].busy" @click="test(d)">Test this location</v-btn>
+        <span v-if="tests[d.id] && tests[d.id].result" class="ml-3 text-body-2">
+          <v-icon :color="tests[d.id].result.ok ? 'success' : 'error'" size="small">{{ tests[d.id].result.ok ? 'mdi-check-circle' : 'mdi-alert-circle' }}</v-icon>
+          {{ tests[d.id].result.ok ? `Works. ${tests[d.id].result.free_bytes != null ? fmtBytes(tests[d.id].result.free_bytes) + ' free.' : ''}` : tests[d.id].result.error }}
+        </span>
+      </div>
+
+      <h5 class="mt-3 mb-1">How long to keep old backups</h5>
+      <v-select :model-value="presetOf(d.retention)" density="compact" label="Keep" :items="presetItems" item-title="t" item-value="id" @update:model-value="applyPreset(d, $event)" />
+      <v-row dense>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.daily" type="number" min="0" density="compact" label="Daily copies" /></v-col>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.weekly" type="number" min="0" density="compact" label="Weekly copies" /></v-col>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly copies" /></v-col>
+      </v-row>
+      <div class="text-caption">Example: 14 daily, 8 weekly, 6 monthly keeps the last 14 days, then one per week for 8 weeks, then one per month for 6 months. Older copies are removed to save space.</div>
+    </v-card>
+
+    <v-btn size="small" class="mr-2" @click="add('local')">Add a local copy</v-btn>
+    <v-btn size="small" variant="outlined" @click="add('offsite')">Add an off-site copy</v-btn>
+
+    <h4 class="mt-6 mb-1">Working space</h4>
+    <p class="text-body-2 mb-2">Where this plugin keeps its logs, status and temporary files (about 2 GB free is needed). Use a data pool, <b>not</b> the boot flash, which wears out.</p>
+    <v-row dense>
+      <v-col cols="12" md="5"><v-select :model-value="poolOf(s.log_dir)" density="compact" label="Disk or pool *" :items="poolItems" item-title="t" item-value="v" clearable @update:model-value="setWork($event, subOf(s.log_dir) || 'restic-backup-logs')" /></v-col>
+      <v-col cols="12" md="5"><v-text-field :model-value="subOf(s.log_dir)" density="compact" label="Folder name *" @update:model-value="setWork(poolOf(s.log_dir), $event)" /></v-col>
+    </v-row>
+    <div class="text-body-2">Logs and status: <code>{{ s.log_dir || '(not chosen)' }}</code> &middot; working files: <code>{{ s.cache_dir || '(not chosen)' }}</code></div>
+
+    <FolderPicker v-model="pickerOpen" :start="pickerStart" title="Choose the backup folder" @select="picked" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, inject } from 'vue';
+import FolderPicker from './FolderPicker.vue';
+import { testFolder, testRclone } from '../status.js';
+import { RETENTION_PRESETS, presetOf, RATE_LIMITS, newDestination } from '../lib/model.js';
+import { fmtBytes } from '../lib/format.js';
+
+const props = defineProps({ settings: Object });
+const s = props.settings;
+const ctx = inject('ctx');
+const roles = [{ v: 'local', t: 'A local copy: on a disk I own (fast to restore)' }, { v: 'offsite', t: 'An off-site copy: stored somewhere else' }];
+const types = [{ v: 'folder', t: 'A folder (a disk, a USB drive, a network share, another NAS)' }, { v: 'rclone', t: 'A cloud or remote service (through the MOS rclone plugin)' }];
+const rates = RATE_LIMITS; const presetItems = [...RETENTION_PRESETS, { id: 'custom', t: 'Custom' }];
+const tests = ref({}); const pickerOpen = ref(false); const pickerStart = ref('/mnt'); let pickerFor = null;
+
+const poolItems = computed(() => (ctx.pools || []).map((p) => ({ v: p.mount, t: `${p.name} (${fmtBytes(p.free)} free${p.fstype.startsWith('fuse') ? ', virtual pool' : ''})` })));
+const poolOf = (path) => { const m = (ctx.pools || []).find((p) => path && (path === p.mount || path.startsWith(`${p.mount}/`))); return m ? m.mount : null; };
+const subOf = (path) => { const m = poolOf(path); return m && path ? path.slice(m.length).replace(/^\//, '') : (path || ''); };
+const setPool = (d, mount) => { d.path = mount ? `${mount}/${subOf(d.path) || 'restic-backups'}` : ''; };
+const setSub = (d, sub) => { const m = poolOf(d.path); d.path = m ? `${m}/${(sub || '').replace(/^\/+/, '')}` : sub; };
+const setWork = (mount, sub) => {
+  if (!mount) { s.log_dir = ''; s.cache_dir = ''; return; }
+  const base = `${mount}/${(sub || '').replace(/^\/+|\/+$/g, '')}`; s.log_dir = base; s.cache_dir = `${base}/cache`;
+};
+const sameAsApps = (path) => ctx.appdata && poolOf(path) && poolOf(path) === poolOf(ctx.appdata);
+function browse(d) { pickerFor = d; pickerStart.value = poolOf(d.path) || '/mnt'; pickerOpen.value = true; }
+function picked(p) { if (pickerFor) pickerFor.path = p; }
+function applyPreset(d, id) { const p = RETENTION_PRESETS.find((x) => x.id === id); if (p) d.retention = { ...p.v }; }
+function add(role) { s.destinations.push(newDestination(role, s.destinations)); }
+function remove(i) { if (window.confirm('Remove this backup location from the settings? Backups already stored there are not deleted.')) s.destinations.splice(i, 1); }
+async function test(d) {
+  tests.value = { ...tests.value, [d.id]: { busy: true } };
+  let result;
+  try { result = d.type === 'folder' ? await testFolder(d.path || '') : await testRclone(d.remote || '', d.dir || ''); }
+  catch (e) { result = { ok: false, error: String(e.message || e) }; }
+  tests.value = { ...tests.value, [d.id]: { busy: false, result } };
+}
+</script>

@@ -17,7 +17,7 @@ _sync_engine() {
   mkdir -p "$ENGINE_DIR" "$CONF_DIR"
   if [ -d "$PKG_ENGINE" ]; then
     cp -f "$PKG_ENGINE"/mrb-*.sh "$ENGINE_DIR"/ 2>/dev/null
-    cp -f "$PKG_ENGINE"/settings.default.json "$ENGINE_DIR"/ 2>/dev/null
+    cp -f "$PKG_ENGINE"/settings.default.json "$PKG_ENGINE"/mrb-normalize.jq "$ENGINE_DIR"/ 2>/dev/null
   fi
 }
 
@@ -59,11 +59,14 @@ run_flash_sync()     { _detach bash "$ENGINE_DIR/mrb-flash-sync.sh"; }
 run_flash_bundle()   { _detach bash "$ENGINE_DIR/mrb-flash-bundle.sh"; }
 run_restore_verify() { _detach bash "$ENGINE_DIR/mrb-restore-verify.sh"; }
 
+run_action()         { _detach bash "$ENGINE_DIR/mrb-action.sh" "$PLG_DIR/settings.json"; }
+measure_sizes()      { _detach bash "$ENGINE_DIR/mrb-sizes.sh"; }
+
 # Validate the mailbox settings.json, make it authoritative, apply schedules.
 apply_settings() {
   local new="$PLG_DIR/settings.json"
   jq -e . "$new" >/dev/null 2>&1 || { echo "settings.json is not valid JSON"; return 1; }
   cp -f "$CONF_DIR/settings.json" "$CONF_DIR/settings.json.bak" 2>/dev/null
-  cp -f "$new" "$CONF_DIR/settings.json"
+  jq 'del(._action)' "$new" > "$CONF_DIR/settings.json"      # actions never become part of the settings
   bash "$ENGINE_DIR/mrb-apply-schedule.sh"
 }

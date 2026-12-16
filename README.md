@@ -42,13 +42,28 @@ Then follow the printed steps. Nothing runs until you create the password file a
 
 ## Plugin
 Add `https://github.com/durkimat/mos-restic-backup` under MOS Settings > MOS Hub Settings, refresh, and install **Restic Backup**.
-The page has a Status tab (results, run-now buttons) and a Settings tab (locations, cloud remote, containers to stop,
-retention, schedules, second boot flash, with a coverage check that flags container folders that are not backed up).
-A dashboard widget shows overall health.
+- **Status**: results for every backup location, run-now buttons, restore-test result, boot flash state.
+- **Setup** (plain-language, with required fields marked and validation):
+  1. *Where backups are kept*: any number of **local** and **off-site** locations. A location is a **folder** (a disk or pool, a USB drive,
+     a mounted network share, another NAS) or a **cloud/remote** service through the MOS rclone plugin (OneDrive, Google Drive, Dropbox, S3, WebDAV, SFTP, ...).
+     Pool and folder pickers, a **Test** button, retention presets (editable), and working-space choice.
+  2. *Encryption password*: set, view and change it in the page (the plugin re-keys every repository safely).
+  3. *What to back up*: boot flash, MOS state, every app-data folder with its size, extra folders, a "stop the app while copying" option,
+     exclusions with sizes and a reason for each, and a list of folders your apps use that are **not** backed up with a decision for each.
+  4. *When*: friendly schedule picker (daily, chosen weekdays, monthly, every few hours) with the next run times; cron text shown, custom cron allowed.
+  5. *Boot flash protection*: create and maintain a second internal boot flash (USB picker, size check, typed confirmation, safe removal),
+     encrypted flash bundle off-site, regular restore test, published restore guide.
+- A **dashboard widget** shows overall health.
+
+Everything is configured in the page; nothing instance-specific is built in. Settings live in `/boot/config/mos-restic-backup/settings.json`.
+
+## Development
+`cd page && npm install && npm test` runs the component tests (jsdom + Vuetify) against sample data; `node tests/lib.test.mjs` tests the schedule and validation code.
+Real captures from a NAS can be placed in `page/tests/fixtures/` (git-ignored) to test against real data.
 
 ## Roadmap
 1. Engine on real hardware (in progress), rehearsed rebuilds
-2. Plugin: status, settings, widget (alpha); restore page, flash page, generated restore guide (next)
+2. Plugin: status, setup, widget (alpha, installed on one system); a restore page and a generated generic restore guide are next
 
 ## Licence
 GPL-3.0, see `LICENSE`. Contributions welcome; please do not include personal data in issues.

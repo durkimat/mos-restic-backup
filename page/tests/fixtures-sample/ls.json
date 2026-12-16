@@ -1,0 +1,21 @@
+{
+  "path": "/mnt/fast/appdata",
+  "parent": "/mnt/fast",
+  "dirs": [
+    "compose_AllegroScore",
+    "compose_Tailscale",
+    "compose_android-build",
+    "compose_arrs-stack",
+    "compose_freellmapi",
+    "compose_uptime-kuma",
+    "freellmapi",
+    "gluetun",
+    "holyarrs",
+    "jellyfin",
+    "media-mover",
+    "prowlarr",
+    "qbittorrent",
+    "tailscale",
+    "uptime-kuma"
+  ]
+}

@@ -36,18 +36,46 @@ export const fetchRemotes = () => queryHelper(['--remotes'], 30);
 export const fetchContainers = () => queryHelper(['--containers'], 30);
 export const fetchDisks = () => queryHelper(['--disks']);
 export const fetchAppdata = () => queryHelper(['--appdata']);
-
-// Saving = write the plugin's settings mailbox through the MOS settings API, then ask the plugin to validate
-// and apply it (copies it to the authoritative file on the boot flash and refreshes the cron jobs).
-export async function saveSettings(settings) {
-  await post('/api/v1/mos/plugins/settings/mos-restic-backup', settings);
-  return runAction('apply_settings', 'Restic backup settings');
-}
+export const fetchPools = () => queryHelper(['--pools']);
+export const fetchSizes = () => queryHelper(['--sizes']);
+export const listFolder = (path) => queryHelper(['--ls', path]);
+export const passwordStatus = () => queryHelper(['--password-status']);
+export const passwordShow = () => queryHelper(['--password-show']);
+export const resticInfo = () => queryHelper(['--restic-info']);
+export const testFolder = (path) => queryHelper(['--test-folder', path], 30);
+export const testRclone = (remote, dir) => queryHelper(['--test-rclone', remote, dir || ''], 50);
 
 // POST /mos/plugins/executefunction starts the function and answers { status: 'started' } at once.
 // `name` makes MOS show start/finish notifications.
 export async function runAction(fn, name) {
   return post('/api/v1/mos/plugins/executefunction', { plugin: 'mos-restic-backup', function: fn, name: name || fn });
+}
+
+// Saving = write the plugin's settings mailbox through the MOS settings API, then ask the plugin to validate
+// and apply it (copies it to the authoritative file on the boot flash and refreshes the cron jobs).
+export async function saveSettings(settings) {
+  const payload = JSON.parse(JSON.stringify(settings));
+  delete payload._action;
+  await post('/api/v1/mos/plugins/settings/mos-restic-backup', payload);
+  return runAction('apply_settings', 'Restic backup settings');
+}
+
+// Actions that need arguments (passwords, devices) cannot travel on a command line: they go into the settings
+// mailbox as "_action", which the plugin removes immediately and performs. Resolves with the action's outcome.
+export async function doAction(settings, action, label, timeoutMs = 600000) {
+  const started = Date.now();
+  const payload = JSON.parse(JSON.stringify(settings));
+  payload._action = action;
+  await post('/api/v1/mos/plugins/settings/mos-restic-backup', payload);
+  await runAction('run_action', label || action.type);
+  await new Promise((r) => setTimeout(r, 1500));
+  while (Date.now() - started < timeoutMs) {
+    const st = await fetchStatus();
+    const a = st && st.actions && st.actions[action.type];
+    if (a && a.finished && new Date(a.finished).getTime() >= started - 2000 && a.state !== 'running') return a;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return { state: 'failed', message: 'Timed out waiting for the result. Check the log on the NAS.' };
 }
 
 const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
