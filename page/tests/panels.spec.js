@@ -67,6 +67,15 @@ describe('what to back up', () => {
     sp.setIncluded(row.name, false); expect(s.sources.appdata_skip).toContain(row.name); sp.setIncluded(row.name, true); expect(s.sources.appdata_skip).not.toContain(row.name);
   });
 });
+describe('what to back up on a narrow screen', () => {
+  it('lists app folders as stacked rows (no table), each with its name, size, users and a stop option', async () => {
+    const w = await setup(); const sp = w.findComponent(SourcesPanel);
+    expect(sp.find('table').exists()).toBe(false);
+    const rows = sp.findAll('[data-test="app-row"]'); expect(rows.length).toBe(sp.vm.$.setupState.appRows.length); expect(rows.length).toBeGreaterThan(3);
+    const withApp = rows.find((r) => r.text().includes('Used by')); expect(withApp.text()).toContain('Stop it while copying');
+    expect(rows.some((r) => r.text().includes('Not used by a running app'))).toBe(true);
+  });
+});
 describe('password', () => {
   it('shows the password on demand and changes it through the mailbox without exposing it in settings', async () => {
     const w = await setup(); const pp = w.findComponent(PasswordPanel).vm.$.setupState;

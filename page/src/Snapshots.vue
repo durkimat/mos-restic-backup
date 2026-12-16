@@ -18,6 +18,7 @@
       <v-switch v-model="opt.backup" color="primary" density="compact" hide-details label="Back up from a snapshot instead of stopping my apps" data-test="opt-backup" @update:model-value="saveOpts" />
       <div class="text-caption ml-12 mb-2">The nightly backup copies from a frozen snapshot, so apps keep running. Folders that cannot be snapshotted are backed up the old way.</div>
       <v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" />
+      <div v-if="opt.backup" class="text-caption ml-12 mb-2">Paused: frozen for the second the snapshot takes, then they carry on. Left running: the copy is as if the power had failed, which databases cope with. Stopped: stopped for the whole backup.</div>
       <v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" />
       <div class="text-caption ml-12 mb-2">The hourly snapshot job looks for new app folders, so a new app is picked up within the hour, not straight away. Its folder is converted (that app restarts once) and gets the standard snapshot schedule. If a backup is running at that moment it waits for the next hour.</div>
       <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
@@ -75,13 +76,12 @@
     <h3 class="text-subtitle-1 mt-4 mb-2">App folders without snapshots</h3>
     <v-card class="pa-2 mb-2">
       <div v-if="list && list.unconverted.length && opt.auto" class="pa-3 pb-0 text-body-2" data-test="auto-note">Automatic protection is on: these are converted by the hourly job within the hour (waiting for the next run).</div>
-      <v-list v-if="list && list.unconverted.length" density="compact">
-        <v-list-item v-for="u in list.unconverted" :key="u" data-test="unconverted">
-          <v-list-item-title>{{ u.split('/').pop() }}</v-list-item-title>
-          <v-list-item-subtitle>{{ u }}</v-list-item-subtitle>
-          <template #append><v-btn size="small" variant="outlined" data-test="convert" @click="openConvert(u, true)">Protect it...</v-btn></template>
-        </v-list-item>
-      </v-list>
+      <div v-if="list && list.unconverted.length">
+        <div v-for="u in list.unconverted" :key="u" class="row-item" data-test="unconverted">
+          <div class="row-text"><strong>{{ u.split('/').pop() }}</strong><div class="text-caption path">{{ u }}</div></div>
+          <v-btn size="small" variant="outlined" data-test="convert" @click="openConvert(u, true)">Protect it...</v-btn>
+        </div>
+      </div>
       <div v-else class="pa-3 text-body-2">Every folder in your app data folder already has snapshots.</div>
     </v-card>
     <v-btn size="small" variant="outlined" prepend-icon="mdi-folder-plus-outline" @click="addPicker = true">Add another folder...</v-btn>
@@ -91,12 +91,10 @@
       <h3 class="text-subtitle-1 mt-6 mb-2">Left over from a conversion or rollback</h3>
       <v-alert type="info" variant="tonal" density="compact" class="mb-2">These are the folders as they were before. Keep them until you have checked that your apps work, then remove them to free the space.</v-alert>
       <v-card class="pa-2">
-        <v-list density="compact">
-          <v-list-item v-for="o in list.old_folders" :key="o" data-test="old-folder">
-            <v-list-item-title style="word-break: break-all">{{ o }}</v-list-item-title>
-            <template #append><v-btn size="small" color="error" variant="text" @click="oldDlg = { path: o, ok: false, result: null }">Remove...</v-btn></template>
-          </v-list-item>
-        </v-list>
+        <div v-for="o in list.old_folders" :key="o" class="row-item" data-test="old-folder">
+          <div class="row-text text-body-2 path">{{ o }}</div>
+          <v-btn size="small" color="error" variant="text" @click="oldDlg = { path: o, ok: false, result: null }">Remove...</v-btn>
+        </div>
       </v-card>
     </template>
     <template v-if="list && list.unmanaged.length">
@@ -107,7 +105,7 @@
     <FolderPicker v-model="addPicker" start="/mnt" title="Choose a folder to protect with snapshots" @select="addFolder" />
 
     <!-- convert dialog -->
-    <v-dialog v-model="conv.open" max-width="640" persistent>
+    <v-dialog v-model="conv.open" max-width="640" persistent :fullscreen="xs">
       <v-card class="pa-4" data-test="convert-dialog">
         <h3 class="mb-2">Protect {{ conv.path.split('/').pop() }} with snapshots</h3>
         <v-progress-linear v-if="conv.loading" indeterminate class="mb-2" />
@@ -132,7 +130,7 @@
     </v-dialog>
 
     <!-- remove old folder -->
-    <v-dialog :model-value="!!oldDlg" max-width="520" persistent>
+    <v-dialog :model-value="!!oldDlg" max-width="520" persistent :fullscreen="xs">
       <v-card v-if="oldDlg" class="pa-4">
         <h3 class="mb-2">Remove the old folder</h3>
         <p class="text-body-2 mb-2" style="word-break: break-all">{{ oldDlg.path }}</p>
@@ -146,7 +144,7 @@
     </v-dialog>
 
     <!-- policy dialog -->
-    <v-dialog :model-value="!!pd" max-width="560" persistent>
+    <v-dialog :model-value="!!pd" max-width="560" persistent :fullscreen="xs">
       <v-card v-if="pd" class="pa-4" data-test="policy-dialog">
         <h3 class="mb-2">Snapshots of {{ pd.name }}</h3>
         <v-switch v-model="pd.enabled" color="primary" density="compact" hide-details label="Take snapshots on a schedule" />
@@ -169,7 +167,7 @@
     </v-dialog>
 
     <!-- restore / rollback dialog -->
-    <v-dialog :model-value="!!rd" max-width="860" persistent scrollable>
+    <v-dialog :model-value="!!rd" max-width="860" persistent :fullscreen="xs">
       <v-card v-if="rd" class="pa-4" data-test="restore-dialog">
         <h3 class="mb-2">Get files back: {{ rd.policy.name }}</h3>
         <div class="text-caption mb-1">1. Choose a snapshot</div>
@@ -181,7 +179,7 @@
           <v-list-item v-if="!rd.policy.snapshots.length" title="No snapshots yet" />
         </v-list>
         <template v-if="rd.snap">
-          <v-tabs v-model="rd.tab" density="compact" class="mb-2"><v-tab value="files">Get some files back</v-tab><v-tab value="whole">Roll the whole folder back</v-tab></v-tabs>
+          <v-tabs v-model="rd.tab" density="compact" class="mb-2"><v-tab value="files">Some files</v-tab><v-tab value="whole">Whole folder</v-tab></v-tabs>
           <div v-if="rd.tab === 'files'">
             <div class="text-caption mb-1">2. Tick what you need (tick nothing for everything)</div>
             <v-breadcrumbs :items="crumbs" density="compact" class="pa-0 mb-1"><template #item="{ item }"><a href="#" class="text-primary" @click.prevent="browse(item.path)">{{ item.title }}</a></template></v-breadcrumbs>
@@ -200,7 +198,7 @@
               <v-radio value="custom" label="Into a separate folder (safe)" />
               <v-radio value="original" label="Back where they were (replaces the live files)" />
             </v-radio-group>
-            <v-text-field v-if="rd.mode === 'custom'" v-model="rd.target" density="compact" hide-details label="Restore into this folder" class="ml-8 mb-1" style="max-width: 560px" />
+            <div v-if="rd.mode === 'custom'" class="ml-8 mb-1" style="max-width: 560px"><v-text-field v-model="rd.target" density="compact" hide-details label="Restore into this folder" /></div>
             <div v-if="rd.mode === 'original'" class="ml-8">
               <v-select v-model="rd.overwrite" :items="[{ value: 'always', title: 'Replace files that exist' }, { value: 'never', title: 'Keep files that exist, restore only what is missing' }]" density="compact" hide-details style="max-width: 460px" class="mb-1" />
               <v-checkbox v-model="rd.stop" density="compact" hide-details label="Stop the apps that use this folder while restoring (recommended)" data-test="stop-apps" />
@@ -229,6 +227,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
+import { useDisplay } from 'vuetify';
 import FolderPicker from './panels/FolderPicker.vue';
 import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor, scrubInfo } from './status.js';
 
@@ -236,11 +235,12 @@ const list = ref(null); const settings = ref(null); const error = ref(''); const
 const opt = reactive({ enabled: false, backup: false, mode: 'pause', auto: false });
 const addPicker = ref(false); const oldDlg = ref(null); const pd = ref(null); const rd = ref(null);
 const conv = reactive({ open: false, path: '', loading: false, plan: null, policy: true, running: false, result: null });
+const { xs } = useDisplay();
 const bytes = fmtBytes;
 const modeItems = [
-  { value: 'pause', title: 'Paused for about a second while the snapshot is taken (recommended)' },
-  { value: 'live', title: 'Left running (the copy is as if the power failed)' },
-  { value: 'stop', title: 'Stopped for the whole backup (the old way)' },
+  { value: 'pause', title: 'Pause for about a second (recommended)' },
+  { value: 'live', title: 'Leave running' },
+  { value: 'stop', title: 'Stop for the whole backup (old way)' },
 ];
 const everyItems = [1, 2, 3, 6, 12, 24].map((h) => ({ value: h, title: h === 1 ? 'hour' : h === 24 ? 'day' : `${h} hours` }));
 const keepKeys = [{ key: 'hourly', label: 'Latest hours' }, { key: 'daily', label: 'Days' }, { key: 'weekly', label: 'Weeks' }, { key: 'monthly', label: 'Months' }];
@@ -379,3 +379,10 @@ async function delSnap(sn) {
 onMounted(() => { load(); timer = setInterval(() => { if (!rd.value && !pd.value && !conv.open && !oldDlg.value) load(); }, 30000); });
 onUnmounted(() => clearInterval(timer));
 </script>
+
+<style scoped>
+.path { white-space: normal; word-break: break-all; }
+.row-item { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
+.row-item:first-child { border-top: 0; }
+.row-text { flex: 1 1 14rem; min-width: 0; }
+</style>

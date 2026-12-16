@@ -49,12 +49,12 @@
         </v-expansion-panel>
       </v-expansion-panels>
 
-      <v-sheet class="pa-3 d-flex align-center" elevation="4" rounded style="position: sticky; bottom: 8px; z-index: 5">
-        <span class="text-body-2 flex-grow-1">
+      <v-sheet class="pa-3 d-flex align-center flex-wrap" elevation="4" rounded style="position: sticky; bottom: 8px; z-index: 5; gap: 4px 8px">
+        <span class="text-body-2 flex-grow-1" style="min-width: 11rem">
           <v-icon :color="dirty ? 'warning' : 'success'" size="small">{{ dirty ? 'mdi-circle-edit-outline' : 'mdi-check-circle-outline' }}</v-icon>
           {{ dirty ? 'You have unsaved changes' : 'All changes saved' }}
         </span>
-        <v-btn variant="text" :disabled="!dirty" class="mr-2" @click="load">Discard changes</v-btn>
+        <v-btn variant="text" :disabled="!dirty" @click="load">Discard changes</v-btn>
         <v-btn color="primary" :disabled="check.errors.length > 0 || !dirty" :loading="saving" @click="save">Save and apply</v-btn>
       </v-sheet>
       <v-snackbar v-model="snack" timeout="7000">{{ snackText }}</v-snackbar>

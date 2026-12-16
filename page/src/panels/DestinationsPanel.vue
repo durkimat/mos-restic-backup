@@ -7,11 +7,11 @@
     </p>
 
     <v-card v-for="(d, i) in s.destinations" :key="d.id" variant="outlined" class="pa-4 mb-4">
-      <div class="d-flex align-center mb-2">
-        <v-chip :color="d.role === 'local' ? 'primary' : 'secondary'" size="small" class="mr-2">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
-        <h4 class="flex-grow-1">{{ d.name || 'Unnamed' }}</h4>
-        <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="mr-2" />
-        <v-btn size="small" variant="text" color="error" @click="remove(i)">Remove</v-btn>
+      <div class="d-flex align-center flex-wrap mb-2" style="gap: 4px 8px">
+        <v-chip :color="d.role === 'local' ? 'primary' : 'secondary'" size="small" style="flex: 0 0 auto">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
+        <h4 class="flex-grow-1" style="min-width: 8rem; overflow-wrap: anywhere">{{ d.name || 'Unnamed' }}</h4>
+        <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="nowrap-label" style="flex: 0 0 auto" />
+        <v-btn size="small" variant="text" color="error" style="flex: 0 0 auto" @click="remove(i)">Remove</v-btn>
       </div>
       <v-row dense>
         <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" persistent-hint /></v-col>
@@ -122,3 +122,8 @@ async function test(d) {
   tests.value = { ...tests.value, [d.id]: { busy: false, result } };
 }
 </script>
+
+<style scoped>
+.nowrap-label :deep(.v-label) { white-space: nowrap; }
+.v-card code { white-space: normal; word-break: break-all; }
+</style>

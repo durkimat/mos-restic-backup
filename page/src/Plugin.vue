@@ -1,11 +1,12 @@
 <template>
   <div>
     <h2 class="mb-4">Restic Backup</h2>
-    <v-tabs v-model="tab" class="mb-4">
-      <v-tab value="status" prepend-icon="mdi-heart-pulse">Status</v-tab>
-      <v-tab value="restore" prepend-icon="mdi-backup-restore">Restore</v-tab>
-      <v-tab value="snapshots" prepend-icon="mdi-camera-timer">Snapshots</v-tab>
-      <v-tab value="settings" prepend-icon="mdi-cog-outline">Setup</v-tab>
+    <!-- on a phone the icons are dropped and the tabs may scroll, so all four stay reachable -->
+    <v-tabs v-model="tab" class="mb-4" show-arrows density="comfortable">
+      <v-tab value="status" :prepend-icon="xs ? undefined : 'mdi-heart-pulse'">Status</v-tab>
+      <v-tab value="restore" :prepend-icon="xs ? undefined : 'mdi-backup-restore'">Restore</v-tab>
+      <v-tab value="snapshots" :prepend-icon="xs ? undefined : 'mdi-camera-timer'">Snapshots</v-tab>
+      <v-tab value="settings" :prepend-icon="xs ? undefined : 'mdi-cog-outline'">Setup</v-tab>
     </v-tabs>
     <Status v-show="tab === 'status'" @restore="openRestore" @snapshots="tab = 'snapshots'" />
     <Restore v-if="tab === 'restore'" :initial-dest="restoreDest" />
@@ -16,11 +17,13 @@
 
 <script setup>
 import { ref } from 'vue';
+import { useDisplay } from 'vuetify';
 import Status from './Status.vue';
 import Restore from './Restore.vue';
 import Setup from './Setup.vue';
 import Snapshots from './Snapshots.vue';
 
+const { xs } = useDisplay();
 const tab = ref('status');
 const restoreDest = ref('');
 function openRestore(id) { restoreDest.value = id; tab.value = 'restore'; }

@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="sources">
     <p class="text-body-2 mb-3">
       Choose what is protected. The settings of this NAS and all your app data are included by default; new apps are added automatically.
       Sizes are measured in the background.
@@ -8,7 +8,7 @@
       <b>About {{ fmt(total) }}</b> will be backed up<span v-if="excludedTotal"> and about {{ fmt(excludedTotal) }} is left out on purpose</span>.
       After the first full backup only changes are stored, so later backups are much smaller.
       <span v-if="measuredAt" class="text-caption"> Sizes measured {{ new Date(measuredAt).toLocaleString() }}.</span>
-      <v-btn size="x-small" class="ml-2" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
+      <v-btn size="x-small" class="ml-2 mt-1" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
     </v-alert>
 
     <h4 class="mb-1">This NAS</h4>
@@ -17,24 +17,25 @@
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /><div class="text-caption ml-8">Which containers belong to which stack.</div></v-col>
     </v-row>
 
-    <h4 class="mt-4 mb-1">App data <span class="text-caption">(folder: {{ appdata || 'not found' }})</span></h4>
-    <v-table density="compact">
-      <thead><tr><th style="width:60px">Back up</th><th>Folder</th><th>Size</th><th>Used by</th><th>Stop the app while copying?</th></tr></thead>
-      <tbody>
-        <tr v-for="r in appRows" :key="r.name">
-          <td><v-checkbox :model-value="r.included" density="compact" hide-details @update:model-value="setIncluded(r.name, $event)" /></td>
-          <td>{{ r.name }}</td><td>{{ fmt(r.bytes) }}</td>
-          <td class="text-caption">{{ r.apps.join(', ') || '-' }}</td>
-          <td><v-checkbox v-if="r.apps.length" :model-value="r.stop" density="compact" hide-details label="Yes (databases)" @update:model-value="setStop(r, $event)" /></td>
-        </tr>
-        <tr v-if="!appRows.length"><td colspan="5" class="text-caption">No app folders found yet.</td></tr>
-      </tbody>
-    </v-table>
+    <h4 class="mt-4 mb-1">App data</h4>
+    <div class="text-caption mb-1 path">Folder: {{ appdata || 'not found' }}</div>
+    <!-- one row per folder: a grid on wide screens, stacked lines on narrow ones (container query, so it follows the width of this page, not the screen) -->
+    <div class="app-list" data-test="app-list">
+      <div class="app-row app-head" aria-hidden="true"><span>Folder</span><span>Size</span><span>Used by</span><span>Stop the app while copying?</span></div>
+      <div v-for="r in appRows" :key="r.name" class="app-row" data-test="app-row">
+        <v-checkbox class="app-name" :model-value="r.included" density="compact" hide-details :label="r.name" @update:model-value="setIncluded(r.name, $event)" />
+        <span class="app-size">{{ fmt(r.bytes) }}</span>
+        <span class="app-used text-caption">{{ r.apps.length ? `Used by ${r.apps.join(', ')}` : 'Not used by a running app' }}</span>
+        <v-checkbox v-if="r.apps.length" class="app-stop" :model-value="r.stop" density="compact" hide-details label="Stop it while copying (databases)" @update:model-value="setStop(r, $event)" />
+        <span v-else class="app-stop" />
+      </div>
+      <div v-if="!appRows.length" class="text-caption pa-2">No app folders found yet.</div>
+    </div>
     <div class="text-caption mt-1">Tick this for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. If you turn on "Back up from a snapshot" (Snapshots tab) they are only paused for about a second and keep running.</div>
 
     <h4 class="mt-5 mb-1">Other folders</h4>
-    <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center mb-1">
-      <code class="flex-grow-1">{{ p }}</code><span class="mr-3">{{ fmt(extraSize(p)) }}</span>
+    <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center flex-wrap mb-1" style="gap: 2px 12px">
+      <code class="flex-grow-1 path">{{ p }}</code><span>{{ fmt(extraSize(p)) }}</span>
       <v-btn size="x-small" variant="text" color="error" @click="s.sources.extra_paths.splice(i, 1)">Remove</v-btn>
     </div>
     <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
@@ -49,14 +50,14 @@
     <div v-if="!groups.length" class="text-caption">Measure sizes to see suggestions.</div>
 
     <h5 class="mt-3 mb-1">Your own exclusions</h5>
-    <div v-for="(e, i) in customExcludes" :key="e.pattern + i" class="d-flex align-center mb-1">
-      <code class="mr-3">{{ e.pattern }}</code>
-      <v-text-field v-model="e.reason" density="compact" hide-details label="Why is it left out? *" :error="!e.reason" class="flex-grow-1 mr-2" />
-      <v-btn size="x-small" variant="text" color="error" @click="removeExclude(e)">Remove</v-btn>
+    <div v-for="(e, i) in customExcludes" :key="e.pattern + i" class="mb-3">
+      <div class="d-flex align-center flex-wrap" style="gap: 2px 12px"><code class="flex-grow-1 path">{{ e.pattern }}</code>
+        <v-btn size="x-small" variant="text" color="error" @click="removeExclude(e)">Remove</v-btn></div>
+      <v-text-field v-model="e.reason" density="compact" hide-details label="Why is it left out? *" :error="!e.reason" />
     </div>
-    <div class="d-flex align-center mt-2">
-      <v-text-field v-model="newPattern" density="compact" hide-details label="A folder or file name pattern, e.g. **/downloads" class="mr-2" />
-      <v-btn size="small" variant="outlined" class="mr-2" :disabled="!newPattern.trim()" @click="addPattern">Add</v-btn>
+    <v-text-field v-model="newPattern" density="compact" hide-details label="A folder or file name pattern, e.g. **/downloads" class="mt-2" />
+    <div class="d-flex flex-wrap mt-2" style="gap: 8px">
+      <v-btn size="small" variant="outlined" :disabled="!newPattern.trim()" @click="addPattern">Add</v-btn>
       <v-btn size="small" variant="outlined" @click="openPicker('exclude')">Pick a folder…</v-btn>
     </div>
     <div class="text-caption mt-1">Anything left out is not protected, so please note why. The reason is saved with the setting.</div>
@@ -68,7 +69,8 @@
         <v-expansion-panel-text>
           <div class="text-caption mb-2">Apps use these folders but they are not part of the backup. Choose what should happen to each.</div>
           <div v-for="u in uncovered" :key="u.path" class="mb-3">
-            <div class="text-body-2"><code>{{ u.path }}</code> <span class="text-caption">used by {{ u.apps.join(', ') }}</span> <b>{{ fmt(sizeOfPath(u.path)) }}</b></div>
+            <div class="text-body-2"><code class="path">{{ u.path }}</code></div>
+            <div class="text-caption mb-1">Used by {{ u.apps.join(', ') }}. Size: <b>{{ fmt(sizeOfPath(u.path)) }}</b></div>
             <v-select :model-value="u.choice" density="compact" hide-details :items="choices" item-title="t" item-value="v" @update:model-value="decide(u.path, $event)" />
             <div v-if="u.hint" class="text-caption">{{ u.hint }}</div>
           </div>
@@ -166,3 +168,24 @@ async function measure() {
   measuring.value = false;
 }
 </script>
+
+<style scoped>
+.sources { max-width: 100%; overflow-wrap: anywhere; }
+.sources :deep(.v-label) { white-space: normal; opacity: 1; }
+.path { white-space: normal; word-break: break-all; }
+.app-list { container-type: inline-size; border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 6px; }
+.app-row { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 4px 10px; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
+.app-row:first-of-type { border-top: 0; }
+.app-head { display: none; font-size: 0.75rem; opacity: 0.7; }
+.app-head span:nth-child(2) { text-align: right; }
+.app-size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-used { grid-column: 1 / -1; padding-left: 38px; }
+.app-stop { grid-column: 1 / -1; padding-left: 14px; }
+.app-stop:empty { display: none; }
+@container (min-width: 680px) {
+  .app-row { grid-template-columns: minmax(170px, 1.2fr) 90px minmax(120px, 1fr) minmax(230px, 1.1fr); }
+  .app-head { display: grid; }
+  .app-used, .app-stop { grid-column: auto; padding-left: 0; }
+  .app-stop:empty { display: block; }
+}
+</style>

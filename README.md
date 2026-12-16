@@ -84,6 +84,7 @@ Everything is configured in the page; nothing instance-specific is built in. Set
 ## Development
 `cd page && npm install && npm test` runs the component tests (jsdom + Vuetify) against sample data; `node tests/lib.test.mjs` tests the schedule and validation code.
 Real captures from a NAS can be placed in `page/tests/fixtures/` (git-ignored) to test against real data.
+`page/.harness/` (git-ignored) is a dev-only page that mounts the real plugin with canned data, to screenshot the layout at any width in headless Chrome; build it with `HARNESS_OUT=/some/dir npx vite build --config .harness/vite.config.js` and open `?view=status|restore|snapshots|setup`.
 
 ## Roadmap
 1. Engine on real hardware (in progress), rehearsed rebuilds

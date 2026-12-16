@@ -184,7 +184,7 @@ describe('Snapshots tab', () => {
   it('rolling the whole folder back needs ROLLBACK typed', async () => {
     await open(); await click(document.querySelector('[data-test="open-restore"]')); await flushPromises();
     await click(document.querySelectorAll('[data-test="snapshot"]')[1]); await flushPromises();
-    await click(byText('.v-tab', 'Roll the whole folder back')); await flushPromises();
+    await click(byText('.v-tab', 'Whole folder')); await flushPromises();
     expect(text()).toContain('kept (hidden) until you remove it');
     expect(document.querySelector('[data-test="rollback-go"]').disabled).toBe(true);
     await typeInto(document.querySelector('[data-test="rollback-confirm"] input'), 'ROLLBACK');
@@ -211,8 +211,8 @@ describe('Snapshots tab: switching between the two restore tabs', () => {
   it('keeps the destination choice, so a preview after switching back still has a mode', async () => {
     await open(); await click(document.querySelector('[data-test="open-restore"]')); await flushPromises();
     await click(document.querySelectorAll('[data-test="snapshot"]')[0]); await flushPromises();
-    await click(byText('.v-tab', 'Roll the whole folder back')); await flushPromises();
-    await click(byText('.v-tab', 'Get some files back')); await flushPromises();
+    await click(byText('.v-tab', 'Whole folder')); await flushPromises();
+    await click(byText('.v-tab', 'Some files')); await flushPromises();
     await click(byText('button', 'Preview')); await waitAction();
     expect(actionPosts().find((x) => x.type === 'snapshot_restore')).toMatchObject({ mode: 'custom', dry_run: true });
   });
