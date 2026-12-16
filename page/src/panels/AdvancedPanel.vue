@@ -24,6 +24,13 @@
     <h4 class="mt-4 mb-1">Docker app data</h4>
     <v-text-field v-model="s.sources.appdata_dir" density="compact" :label="`Folder (empty = MOS setting: ${ctx.appdata || '?'})`" hint="Every folder inside it is backed up automatically." persistent-hint />
 
+    <h4 class="mt-4 mb-1">Settings file</h4>
+    <div class="text-caption mb-2">Save your choices to a file, or load them on another NAS. The file has no passwords or cloud logins. Loading a file only fills in this page: nothing changes until you press Save and apply.</div>
+    <v-btn size="small" variant="outlined" class="mr-2" prepend-icon="mdi-download-outline" data-test="export" @click="exportFile">Save settings to a file</v-btn>
+    <v-btn size="small" variant="outlined" prepend-icon="mdi-upload-outline" data-test="import" @click="fileInput.click()">Load settings from a file</v-btn>
+    <input ref="fileInput" type="file" accept=".json,application/json" style="display: none" data-test="file" @change="onFile" />
+    <v-alert v-if="fileMsg" :type="fileOk ? 'success' : 'error'" variant="tonal" density="compact" class="mt-2"><div>{{ fileMsg }}</div><ul v-if="fileNotes.length" class="pl-4"><li v-for="n in fileNotes" :key="n">{{ n }}</li></ul></v-alert>
+
     <h4 class="mt-4 mb-1">Other jobs</h4>
     <v-text-field v-model="s.wait_for_lock.file" density="compact" label="Wait for another job to finish first (its lock file, optional)" />
     <v-text-field v-model.number="s.wait_for_lock.seconds" type="number" min="0" density="compact" label="Longest wait (seconds)" />
@@ -35,11 +42,26 @@
 <script setup>
 import { ref, inject } from 'vue';
 import { doAction, resticInfo } from '../status.js';
+import { exportSettings, parseSettingsFile } from '../lib/model.js';
 
 const props = defineProps({ settings: Object });
+const emit = defineEmits(['import-settings']);
+const fileInput = ref(null); const fileMsg = ref(''); const fileOk = ref(true); const fileNotes = ref([]);
 const s = props.settings; const ctx = inject('ctx');
 const busy = ref(false); const msg = ref(''); const msgType = ref('success');
 const weekdays = [{ t: 'Monday', v: 1 }, { t: 'Tuesday', v: 2 }, { t: 'Wednesday', v: 3 }, { t: 'Thursday', v: 4 }, { t: 'Friday', v: 5 }, { t: 'Saturday', v: 6 }, { t: 'Sunday', v: 7 }];
+function exportFile() {
+  const blob = new Blob([JSON.stringify(exportSettings(s), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mos-restic-backup-settings.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function onFile(ev) {
+  const f = ev.target.files && ev.target.files[0]; if (!f) return;
+  const r = parseSettingsFile(await f.text()); ev.target.value = '';
+  fileOk.value = r.ok; fileNotes.value = r.notes || [];
+  if (!r.ok) { fileMsg.value = r.error; return; }
+  emit('import-settings', r.settings); fileMsg.value = 'Loaded. Look through the other sections, then press Save and apply.';
+}
 async function install() {
   busy.value = true; msg.value = '';
   const r = await doAction(s, { type: 'install_restic' }, 'Install restic', 300000);

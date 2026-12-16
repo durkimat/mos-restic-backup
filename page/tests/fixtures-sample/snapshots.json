@@ -1,0 +1,4 @@
+{ "destination": "local", "snapshots": [
+  { "id": "aaaa1111aaaa1111", "short_id": "aaaa1111", "time": "2026-12-16T03:30:05Z", "hostname": "NAS", "tags": ["nightly"], "paths": ["/boot", "/mnt/fast/appdata/app1"], "files": 269438, "bytes": 21432000000, "added": 150000000 },
+  { "id": "bbbb2222bbbb2222", "short_id": "bbbb2222", "time": "2026-12-15T03:30:04Z", "hostname": "NAS", "tags": ["nightly"], "paths": ["/boot", "/mnt/fast/appdata/app1"], "files": 269000, "bytes": 21300000000, "added": 90000000 }
+] }

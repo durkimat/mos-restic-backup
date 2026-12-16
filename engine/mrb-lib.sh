@@ -113,6 +113,14 @@ dest_first() { local k; for k in "${!D_ID[@]}"; do [ "${D_ROLE[$k]}" = "$1" ] &&
 # dest_find <name|id|local|cloud|offsite>
 dest_find() { local k; case "$1" in local) dest_first local; return ;; cloud|offsite) dest_first offsite; return ;; esac; for k in "${!D_ID[@]}"; do [ "${D_ID[$k]}" = "$1" ] && { echo "$k"; return; }; done; }
 
+# record_stats <k>: snapshot count and stored size of destination k -> status.json (shown on the Status page)
+record_stats() {
+  local n sz
+  n=$(dest_restic "$1" snapshots --json --no-lock 2>/dev/null | jq 'length') || return 1
+  sz=$(dest_restic "$1" stats --mode raw-data --json --no-lock 2>/dev/null | jq '.total_size // null'); [ -n "$sz" ] || sz=null
+  status_set ".backup.destinations[\"${D_ID[$1]}\"].stats={\"snapshots\":${n:-0},\"size_bytes\":$sz,\"measured\":\"$(date -Is)\"}"
+}
+
 # ---- file operations on a destination's side folder (flash bundles, published guide) ---------------------
 # folder type: <path>/<sub>; rclone type: <remote>:<dir>/<sub>
 dest_fpath() { local i=${D_IDX[$1]}; if [ "${D_TYPE[$1]}" = folder ]; then echo "$(jq -r ".destinations[$i].path" "$MRB_CFG")/$2"; else echo "$(jq -r ".destinations[$i].remote" "$MRB_CFG"):$(jq -r ".destinations[$i].dir" "$MRB_CFG")/$2"; fi; }

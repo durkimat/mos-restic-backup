@@ -1,6 +1,8 @@
 #!/bin/bash
 # mos-restic-backup - read-only helper the plugin UI calls through /mos/plugins/query (JSON output).
 #   --status      status.json written by the engine, plus a few live facts
+#   --snapshots <destination>        restore points in a destination (see mrb-browse.sh)
+#   --snapshot-ls <destination> <snapshot> <path>   folder contents inside a restore point
 #   --settings    merged settings (shipped defaults + user settings)
 #   --remotes     rclone remotes available for the cloud repository
 #   --containers  Docker containers with their bind mounts and whether each is covered by the backup
@@ -27,12 +29,15 @@ case "$1" in
     LOG=$(merged | jq -r '.log_dir // empty'); [ -z "$LOG" ] && LOG=/tmp/mos-restic-backup
     BASE='{}'; [ -s "$LOG/status.json" ] && BASE=$(cat "$LOG/status.json")
     echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$(merged)" '
-      . + {now:$now, enabled:($cfg.enabled // false),
+      . + {now:$now, enabled:($cfg.enabled // false), schedule:($cfg.schedule // {}),
+           destinations:[$cfg.destinations[]? | select(.enabled != false) | {id, name, role, type}],
            stale_hours:($cfg.alerts.stale_hours // 36),
            features:{local:([$cfg.destinations[]? | select(.enabled != false and .role=="local")] | length > 0),
                      cloud:([$cfg.destinations[]? | select(.enabled != false and .role=="offsite")] | length > 0),
-                     second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false)}}' ;;
+                     second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false), restore_verify:($cfg.restore_verify.enabled // false)}}' ;;
   --settings) merged ;;
+  --snapshots) bash "$ENGINE/mrb-browse.sh" snapshots "$2" ;;
+  --snapshot-ls) bash "$ENGINE/mrb-browse.sh" ls "$2" "$3" "${4:-/}" ;;
   --appdata) jq -n --arg a "$(appdata)" '{appdata:$a}' ;;
   --remotes)
     RB=$(merged | jq -r '.cloud_repo.rclone_binary'); RC=$(merged | jq -r '.cloud_repo.rclone_config')

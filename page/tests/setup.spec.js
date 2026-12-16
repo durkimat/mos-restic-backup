@@ -29,7 +29,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { document.body.innerHTML = ''; });
-const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) { if (t.getAttribute('aria-expanded') !== 'true') t.click(); } await flushPromises(); await flushPromises(); };
+const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) { if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await flushPromises(); } } await flushPromises(); };
 const vuetify = createVuetify({ components, directives });
 const mountIt = (C) => mount(C, { global: { plugins: [vuetify] }, attachTo: document.body });
 const noWarn = () => { const w = vi.spyOn(console, 'warn').mockImplementation(() => {}); const e = vi.spyOn(console, 'error').mockImplementation(() => {}); return () => { const calls = [...w.mock.calls, ...e.mock.calls].map((c) => String(c[0]).slice(0, 200)); w.mockRestore(); e.mockRestore(); return calls; }; };

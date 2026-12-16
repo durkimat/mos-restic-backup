@@ -45,9 +45,13 @@ dest_ensure() {      # dest_ensure <k> [from-primary]: make sure the repository 
     dest_restic "$1" init --from-repo "${D_REPO[$P]}" --from-password-file "$RESTIC_PASSWORD_FILE" --copy-chunker-params >>"$MRB_LOG" 2>&1
   else dest_restic "$1" init >>"$MRB_LOG" 2>&1; fi
 }
-dest_status() { status_set ".backup.destinations[\"${D_ID[$1]}\"]={\"name\":$(jq -Rn --arg n "${D_NAME[$1]}" '$n'),\"role\":\"${D_ROLE[$1]}\",\"result\":\"$2\",\"finished\":\"$(date -Is)\"$3}"; \
-  [ "${D_ROLE[$1]}" = local ] && status_set ".backup.local=.backup.destinations[\"${D_ID[$1]}\"]"; \
-  [ "${D_ROLE[$1]}" = offsite ] && status_set ".backup.cloud=.backup.destinations[\"${D_ID[$1]}\"]"; }
+dest_status() {      # dest_status <k> <result> [extra json fields]: merged into the destination's record (keeps stats and checks)
+  local o; o="{\"name\":$(jq -Rn --arg n "${D_NAME[$1]}" '$n'),\"role\":\"${D_ROLE[$1]}\",\"result\":\"$2\",\"finished\":\"$(date -Is)\"$3}"
+  status_set ".backup.destinations[\"${D_ID[$1]}\"] = ((.backup.destinations[\"${D_ID[$1]}\"] // {}) + $o + (if $o.result==\"ok\" then {last_ok:$o.finished} else {} end))"
+  [ "${D_ROLE[$1]}" = local ] && status_set ".backup.local=.backup.destinations[\"${D_ID[$1]}\"]"
+  [ "${D_ROLE[$1]}" = offsite ] && status_set ".backup.cloud=.backup.destinations[\"${D_ID[$1]}\"]"
+  return 0
+}
 maintain() {         # maintain <k> <check percent or ''>: retention, weekly prune and integrity check
   dest_restic "$1" forget --keep-daily "$(dest_retention "$1" daily)" --keep-weekly "$(dest_retention "$1" weekly)" --keep-monthly "$(dest_retention "$1" monthly)" >>"$MRB_LOG" 2>&1
   if [ "$(date +%u)" = "$(cfg .maintenance_weekday)" ]; then
@@ -56,7 +60,10 @@ maintain() {         # maintain <k> <check percent or ''>: retention, weekly pru
     if dest_restic "$1" check "${ck[@]}" >>"$MRB_LOG" 2>&1; then log "weekly check OK: ${D_NAME[$1]}"; mrb_alert_clear "check_${D_ID[$1]}"
     else log "FAILED: weekly check ${D_NAME[$1]}"; mrb_alert "check_${D_ID[$1]}" "Weekly integrity check FAILED for ${D_NAME[$1]}"; fi
   fi
+  record_stats "$1"
 }
+
+[ "$MODE" = dry ] || { status_set ".backup.running={\"started\":\"$(date -Is)\",\"mode\":\"$MODE\"}"; mrb_atexit 'status_set "del(.backup.running)"'; }
 
 # ---- preflight ----------------------------------------------------------------------------------
 cfg_true .sources.include_boot && ! mountpoint -q /boot && { log "ABORT: /boot not mounted"; mrb_alert backup "Backup aborted: /boot not mounted"; exit 1; }

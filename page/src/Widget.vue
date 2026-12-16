@@ -1,31 +1,34 @@
 <template>
-  <v-card variant="tonal" :color="color" class="pa-3">
+  <v-card variant="tonal" :color="color" class="pa-3" data-test="widget">
     <div class="d-flex align-center mb-1">
       <v-icon class="mr-2">{{ icon }}</v-icon>
       <strong>{{ headline }}</strong>
     </div>
     <div v-if="error" class="text-caption">Status unavailable</div>
     <template v-else>
-      <div class="text-body-2">{{ sum.reasons.length ? sum.reasons[0] : 'All backups healthy' }}</div>
-      <div class="text-caption mt-1">
-        Local: {{ time(status && status.backup && status.backup.local && status.backup.local.finished) }}<br />
-        Cloud: {{ time(status && status.backup && status.backup.cloud && status.backup.cloud.finished) }}
+      <div class="text-body-2">{{ sum.running ? 'A backup is running now' : sum.reasons.length ? sum.reasons[0] : 'Everything is backed up' }}</div>
+      <div v-for="d in rows" :key="d.id" class="text-caption d-flex align-center mt-1">
+        <v-icon :color="levelColor[d.level]" size="x-small" class="mr-1">mdi-circle</v-icon>
+        <span class="flex-grow-1">{{ d.name }}</span><span>{{ d.lastOk ? ago(d.lastOk, status.now) : 'never' }}</span>
       </div>
+      <div v-if="next" class="text-caption mt-1">Next backup: {{ next.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</div>
     </template>
   </v-card>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { fetchStatus, summarize, levelColor, fmtTime } from './status.js';
+import { fetchStatus, summarize, destinationRows, nextBackup, ago, levelColor } from './status.js';
 
 const status = ref(null);
 const error = ref(false);
 const sum = computed(() => summarize(status.value));
-const headline = computed(() => ({ ok: 'Healthy', warn: 'Needs attention', bad: 'Problem' }[sum.value.level]));
-const color = computed(() => levelColor[sum.value.level]);
-const icon = computed(() => (sum.value.level === 'ok' ? 'mdi-shield-check' : sum.value.level === 'warn' ? 'mdi-shield-alert-outline' : 'mdi-shield-off'));
-const time = fmtTime;
+const rows = computed(() => destinationRows(status.value));
+const next = computed(() => nextBackup(status.value));
+const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
+const headline = computed(() => ({ ok: 'Protected', warn: 'Needs attention', bad: 'Problem', run: 'Backing up' }[lvl.value]));
+const color = computed(() => levelColor[lvl.value]);
+const icon = computed(() => ({ ok: 'mdi-shield-check', warn: 'mdi-shield-alert-outline', bad: 'mdi-shield-off-outline', run: 'mdi-cloud-sync-outline' }[lvl.value]));
 let timer;
 async function load() { try { status.value = await fetchStatus(); error.value = false; } catch (e) { error.value = true; } }
 onMounted(() => { load(); timer = setInterval(load, 60000); });

@@ -38,6 +38,8 @@ export const fetchDisks = () => queryHelper(['--disks']);
 export const fetchAppdata = () => queryHelper(['--appdata']);
 export const fetchPools = () => queryHelper(['--pools']);
 export const fetchSizes = () => queryHelper(['--sizes']);
+export const fetchSnapshots = (dest) => queryHelper(['--snapshots', dest], 120);
+export const snapshotLs = (dest, snap, path) => queryHelper(['--snapshot-ls', dest, snap, path || '/'], 120);
 export const listFolder = (path) => queryHelper(['--ls', path]);
 export const passwordStatus = () => queryHelper(['--password-status']);
 export const passwordShow = () => queryHelper(['--password-show']);
@@ -78,33 +80,74 @@ export async function doAction(settings, action, label, timeoutMs = 600000) {
   return { state: 'failed', message: 'Timed out waiting for the result. Check the log on the NAS.' };
 }
 
+import { nextRuns } from './lib/schedule.js';
+
 const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
 
-// level: ok | warn | bad, with the reasons shown to the user
+export function ago(iso, now) {
+  if (!iso) return 'never';
+  const h = ageHours(iso, now);
+  if (h < 0.02) return 'just now';
+  if (h < 1) return `${Math.round(h * 60)} min ago`;
+  if (h < 48) return `${Math.round(h)} h ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+// One row per configured destination, with a health level and a plain-English line.
+//   level: ok | warn | bad | none (never run) ; text: what the user reads
+export function destinationRows(s) {
+  if (!s) return [];
+  const stale = s.stale_hours || 36;
+  const recs = (s.backup && s.backup.destinations) || {};
+  let list = s.destinations;
+  if (!list) {   // an older helper: derive the two classic destinations from the status itself
+    list = [];
+    if (s.features && s.features.local) list.push({ id: 'local', name: 'Local backup', role: 'local' });
+    if (s.features && s.features.cloud) list.push({ id: 'cloud', name: 'Cloud copy', role: 'offsite' });
+  }
+  const running = !!(s.backup && s.backup.running);
+  return list.map((d) => {
+    const rec = recs[d.id] || (d.id === 'local' ? s.backup && s.backup.local : d.id === 'cloud' ? s.backup && s.backup.cloud : null) || null;
+    const row = { ...d, rec, stats: rec && rec.stats, check: rec && rec.check, lastOk: rec && (rec.last_ok || (rec.result === 'ok' ? rec.finished : null)) };
+    const label = d.role === 'local' ? 'local backup' : 'copy';
+    if (!rec || !rec.result) { row.level = 'none'; row.text = running ? 'The first backup is running now' : 'No backup yet. The first one runs on schedule.'; return row; }
+    const age = ageHours(row.lastOk, s.now);
+    if (rec.result === 'ok') {
+      if (age > stale) { row.level = 'bad'; row.text = `Last successful ${label} is ${ago(row.lastOk, s.now)}`; } else { row.level = 'ok'; row.text = `Backed up ${ago(row.lastOk, s.now)}`; }
+    } else if (d.role === 'local') { row.level = 'bad'; row.text = `The last ${label} failed${row.lastOk ? ` (last good one ${ago(row.lastOk, s.now)})` : ''}`; }
+    else if (age > stale) { row.level = 'bad'; row.text = `${d.name} has not been updated for ${Math.round(age)} hours`; }
+    else { row.level = 'warn'; row.text = `The last copy to ${d.name} failed. Your local backup is fine, it will retry on the next run.`; }
+    if (row.check && row.check.result === 'failed') { row.level = 'bad'; row.text = `${d.name} failed its integrity check`; }
+    return row;
+  });
+}
+
+export function nextBackup(s, from) {
+  const c = s && s.schedule && s.schedule.backup;
+  if (!c || !s.enabled) return null;
+  const r = nextRuns(c, 1, from || new Date(s.now || Date.now()));
+  return r.length ? r[0] : null;
+}
+
+// level: ok | warn | bad, with the reasons shown to the user; running = a backup is in progress now
 export function summarize(s) {
   const reasons = [];
   let level = 'ok';
   const bump = (l, why) => { reasons.push(why); if (l === 'bad' || (l === 'warn' && level === 'ok')) level = l; };
-  if (!s) return { level: 'warn', reasons: ['No status yet'] };
-  if (!s.enabled) bump('warn', 'Backups are not enabled yet');
-  const stale = s.stale_hours || 36;
+  if (!s) return { level: 'warn', reasons: ['No status yet'], running: false };
+  const running = !!(s.backup && s.backup.running);
+  if (!s.enabled) bump('warn', 'Backups are not turned on yet (Setup tab)');
   const f = s.features || {};
-  const b = s.backup || {};
   if (s.enabled) {
-    if (f.local && !b.local) bump('warn', 'No local backup yet (the first one runs on schedule)');
-    else if (f.local && b.local.result !== 'ok') bump('bad', 'The last local backup failed');
-    else if (f.local && ageHours(b.local.finished, s.now) > stale) bump('bad', `Local backup older than ${stale} h`);
-    if (f.cloud && !b.cloud) bump('warn', 'No cloud copy yet');
-    else if (f.cloud && b.cloud.result !== 'ok') bump('bad', 'The last cloud copy failed');
-    else if (f.cloud && ageHours(b.cloud.finished, s.now) > stale) bump('bad', `Cloud copy older than ${stale} h`);
-    if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'Second boot flash is not in sync');
-    if (!s.restore_verify || s.restore_verify.result !== 'ok') bump('warn', 'No successful restore test yet');
+    destinationRows(s).forEach((r) => { if (r.level === 'bad') bump('bad', r.text); else if (r.level === 'warn') bump('warn', r.text); else if (r.level === 'none' && !running) bump('warn', `${r.name}: ${r.text}`); });
+    if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'The second boot flash is not in sync');
+    if (f.restore_verify && (!s.restore_verify || s.restore_verify.result !== 'ok')) bump('warn', 'No successful restore test yet');
   }
-  if (s.flash && s.flash.boot && s.flash.boot.running_from_backup) bump('bad', 'Running from the BACKUP boot flash');
+  if (s.flash && s.flash.boot && s.flash.boot.running_from_backup) bump('bad', 'The NAS is running from the BACKUP boot flash');
   Object.values(s.alerts || {}).forEach((a) => bump('bad', a.message));
-  return { level, reasons };
+  return { level, reasons, running };
 }
 
-export const levelColor = { ok: 'success', warn: 'warning', bad: 'error' };
-export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
-export const fmtBytes = (n) => (n == null ? '-' : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
+export const levelColor = { ok: 'success', warn: 'warning', bad: 'error', none: 'grey', run: 'info' };
+export const levelWord = { ok: 'Healthy', warn: 'Warning', bad: 'Problem', none: 'Not run yet', run: 'In progress' };
+export { fmtTime, fmtBytes } from './lib/format.js';

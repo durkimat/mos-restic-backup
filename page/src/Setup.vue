@@ -16,7 +16,13 @@
 
       <v-switch v-model="s.enabled" color="primary" density="comfortable" hide-details label="Run backups automatically on the schedule below" class="mb-2" />
 
-      <v-expansion-panels multiple :model-value="[0, 1]" class="mb-4">
+      <div class="d-flex flex-wrap mb-3" style="gap: 8px" data-test="steps">
+        <v-chip v-for="st in steps" :key="st.i" :color="st.done ? 'success' : st.optional ? undefined : 'warning'" :variant="st.done ? 'tonal' : 'outlined'" size="small" :prepend-icon="st.done ? 'mdi-check-circle-outline' : st.optional ? 'mdi-circle-outline' : 'mdi-alert-circle-outline'" @click="openStep(st.i)">
+          {{ st.i + 1 }}. {{ st.t }}<span v-if="st.optional && !st.done">&nbsp;(optional)</span>
+        </v-chip>
+      </div>
+
+      <v-expansion-panels v-model="open" multiple class="mb-4">
         <v-expansion-panel>
           <v-expansion-panel-title><v-icon class="mr-3">mdi-database-outline</v-icon>1. Where backups are kept</v-expansion-panel-title>
           <v-expansion-panel-text><DestinationsPanel :settings="s" /></v-expansion-panel-text>
@@ -39,7 +45,7 @@
         </v-expansion-panel>
         <v-expansion-panel>
           <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced</v-expansion-panel-title>
-          <v-expansion-panel-text><AdvancedPanel :settings="s" /></v-expansion-panel-text>
+          <v-expansion-panel-text><AdvancedPanel :settings="s" @import-settings="applyImport" /></v-expansion-panel-text>
         </v-expansion-panel>
       </v-expansion-panels>
 
@@ -76,6 +82,24 @@ const ctx = reactive({
 });
 provide('ctx', ctx);
 
+const open = ref([0, 1]);
+const steps = computed(() => {
+  const v = s.value; if (!v) return [];
+  const dests = (v.destinations || []).filter((d) => d.enabled !== false);
+  const placed = dests.length > 0 && dests.every((d) => (d.type === 'folder' ? d.path : d.remote));
+  return [
+    { i: 0, t: 'Where', done: placed },
+    { i: 1, t: 'Password', done: !!(ctx.password && ctx.password.exists) },
+    { i: 2, t: 'What', done: !!(v.sources && (v.sources.include_boot || v.sources.appdata_dir || ctx.appdata || (v.sources.extra_paths || []).length)) },
+    { i: 3, t: 'When', done: !!v.enabled && !!(v.schedule && v.schedule.backup) },
+    { i: 4, t: 'Boot flash', done: !!((v.second_flash && v.second_flash.enabled) || (v.flash_bundle && v.flash_bundle.enabled)), optional: true },
+  ];
+});
+function openStep(i) { if (!open.value.includes(i)) open.value = [...open.value, i]; }
+function applyImport(obj) {   // fill the form in place so every panel keeps its reference
+  const v = shape(obj); Object.keys(s.value).forEach((k) => delete s.value[k]); Object.assign(s.value, v);
+  if (!s.value.version) s.value.version = 2;
+}
 const check = computed(() => runCheck(s.value, { passwordExists: ctx.password ? ctx.password.exists : undefined }));
 const dirty = computed(() => s.value && JSON.stringify(s.value) !== original.value);
 

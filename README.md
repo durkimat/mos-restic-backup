@@ -20,9 +20,19 @@ that a short, mostly automatic process.
 | `mrb-boot-check.sh` | Alert when MOS booted from the backup flash |
 | `mrb-apply-schedule.sh` | Create the MOS cron jobs from `settings.json` |
 | `mrb-restic.sh` | Run restic against the local or cloud repository |
+| `mrb-browse.sh` | Read-only look inside a repository for the Restore page: restore points and the files in each |
+| `mrb-action.sh` | Actions from the page: restore (staging folder or in place, with dry run), integrity check, unlock, refresh sizes, password, second flash |
 
 Everything is driven by one `settings.json` merged over `engine/settings.default.json`; nothing instance-specific is
 hardcoded. Status for a UI or widget is written to `status.json`; alerts use MOS notifications.
+
+## The plugin pages
+- **Status**: one health banner (protected / needs attention / problem / backing up now), a tile per backup location (last backup, restore points,
+  space used, last integrity check, maintenance menu), boot flash and restore-test tiles, next scheduled run. A failed cloud copy is a *warning* while the local backup is fine.
+- **Restore**: pick a restore point, browse and tick what you need, restore into a separate staging folder (the default) or back over the live files
+  (needs `RESTORE` typed; apps using those files are stopped and restarted; choose what happens to existing files), preview first.
+- **Setup**: step-by-step sections with a progress strip; settings can be saved to / loaded from a file (no secrets in it).
+- **Dashboard widget**: the same health, one line per backup location, next run.
 
 ## Design principles
 - Every app folder under the Docker appdata path is included automatically, so new containers are covered.

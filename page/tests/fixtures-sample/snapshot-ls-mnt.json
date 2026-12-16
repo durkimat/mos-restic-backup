@@ -1,0 +1,1 @@
+{ "path": "/mnt", "items": [ { "name": "fast", "type": "dir", "path": "/mnt/fast", "size": null }, { "name": "notes.txt", "type": "file", "path": "/mnt/notes.txt", "size": 2048 } ] }

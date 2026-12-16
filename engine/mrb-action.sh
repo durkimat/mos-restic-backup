@@ -5,7 +5,9 @@
 # .actions.<type> = { state: running|ok|failed, message, finished }.
 #
 # Types: set_password {password} | install_restic | create_second_flash {serial, confirm} |
-#        remove_second_flash {mode: stop|erase, serial, confirm}
+#        remove_second_flash {mode: stop|erase, serial, confirm} |
+#        restore {dest, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
+#        check {dest, read_percent} | unlock {dest} | refresh_stats {dest}
 # MRB_ACTION_DRY=1 checks everything and prints what it would do without changing anything.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
@@ -105,5 +107,78 @@ remove_second_flash)
            ok "second flash erased and removed from the settings" ;;
     *) fail "unknown mode" ;;
   esac ;;
+restore)
+  mrb_restic_prep || fail "backup settings are incomplete (see the log)"
+  k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
+  SNAP=$(arg snapshot); [[ "$SNAP" =~ ^[0-9a-f]{6,64}$|^latest$ ]] || fail "choose a restore point first"
+  RMODE=$(arg mode); OW=$(arg overwrite); OW=${OW:-never}
+  case "$OW" in always|if-changed|if-newer|never) ;; *) fail "unknown overwrite choice: $OW" ;; esac
+  INC=(); while read -r p; do [ -z "$p" ] && continue; case "$p" in /*) INC+=("$p") ;; *) fail "paths must be absolute: $p" ;; esac; done < <(echo "$ACT" | jq -r '.includes[]? // empty')
+  case "$RMODE" in
+    original) TARGET=/
+      [ "$(arg confirm)" = RESTORE ] || fail "to restore over the live files type RESTORE to confirm" ;;
+    custom) TARGET=$(arg target); TARGET=${TARGET%/}
+      case "$TARGET" in /*) ;; *) fail "choose a folder to restore into" ;; esac
+      case "$TARGET" in ""|/|/boot|/boot/*|/proc*|/sys*|/dev*|/bin*|/sbin*|/lib*|/usr*|/etc*|/var*|/root*|/run*) fail "refusing to restore into $TARGET: choose a folder on one of your pools" ;; esac
+      PAR=$(dirname "$TARGET"); [ -d "$PAR" ] || fail "the parent folder $PAR does not exist"
+      for r in "${D_REPO[@]}"; do case "$TARGET/" in "$r"/*) fail "the target is inside a backup repository" ;; esac; done ;;
+    *) fail "unknown restore mode" ;;
+  esac
+  ARGS=(restore "$SNAP" --target "${TARGET:-/}" --overwrite "$OW" --json)
+  for p in "${INC[@]}"; do ARGS+=(--include "$p"); done
+  [ ${#INC[@]} -eq 0 ] && [ "$RMODE" = original ] && log "restoring the whole restore point over the live files"
+  if [ -n "$DRY" ] || [ "$(arg dry_run)" = true ]; then
+    ARGS+=(--dry-run)
+    out=$(dest_restic "$k" "${ARGS[@]}" 2>>"$MRB_LOG" | tail -50) ; rc=$?
+    sum=$(echo "$out" | grep '"message_type":"summary"' | tail -1)
+    n=$(echo "$sum" | jq -r '.total_files // .files_restored // 0'); b=$(echo "$sum" | jq -r '.total_bytes // .bytes_restored // 0')
+    ok "dry run: would restore $n items ($((b/1000000)) MB) into ${TARGET:-/} and overwrite: $OW. Nothing was written."
+  fi
+  # apps that use the files being replaced are stopped during an in-place restore and restarted afterwards
+  STOPPED=(); restart_all() { local c; for c in "${STOPPED[@]}"; do docker start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
+  mrb_atexit 'restart_all'
+  if [ "$RMODE" = original ] && [ "$(arg stop_apps)" != false ]; then
+    if [ ${#INC[@]} -eq 0 ]; then mapfile -t INC_SCOPE < <(dest_restic "$k" snapshots --json --no-lock "$SNAP" 2>/dev/null | jq -r '.[0].paths[]?'); else INC_SCOPE=("${INC[@]}"); fi
+    for c in $(docker ps --format '{{.Names}}' 2>/dev/null); do
+      hit=$(docker inspect "$c" 2>/dev/null | jq -r --argjson sc "$(printf '%s\n' "${INC_SCOPE[@]}" | jq -R . | jq -s .)" \
+        '.[0].Mounts[]?|select(.Type=="bind")|.Source as $b|select([$sc[] as $p|($p==$b or ($p|startswith($b+"/")) or ($b|startswith($p+"/")))]|any)|.Source' | head -1)
+      [ -n "$hit" ] && docker stop -t 60 "$c" >/dev/null 2>&1 && { STOPPED+=("$c"); log "stopped $c (uses $hit)"; }
+    done
+  fi
+  log "restoring $SNAP from ${D_NAME[$k]} into ${TARGET:-/} (overwrite: $OW${INC[*]:+, only: ${INC[*]}})"
+  state running "restoring..."
+  ARGS+=(--verify)
+  out=$(dest_restic "$k" "${ARGS[@]}" 2>>"$MRB_LOG" | tail -50); rc=$?
+  sum=$(echo "$out" | grep '"message_type":"summary"' | tail -1)
+  n=$(echo "$sum" | jq -r '.files_restored // .total_files // 0'); b=$(echo "$sum" | jq -r '.bytes_restored // .total_bytes // 0')
+  [ $rc -eq 0 ] || fail "restic could not finish the restore (exit $rc, see the log). Some files may have been restored."
+  status_set ".last_restore={\"snapshot\":\"$SNAP\",\"target\":\"${TARGET:-/}\",\"files\":${n:-0},\"finished\":\"$(date -Is)\"}"
+  ok "restored $n items ($((b/1000000)) MB) into ${TARGET:-/}, and verified them against the backup${STOPPED:+; apps restarted}"
+  ;;
+check)
+  mrb_restic_prep || fail "backup settings are incomplete (see the log)"
+  k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
+  PCT=$(arg read_percent); PCT=${PCT:-0}; [[ "$PCT" =~ ^[0-9]+$ ]] && [ "$PCT" -le 100 ] || fail "read_percent must be 0 to 100"
+  CK=(check); [ "$PCT" -gt 0 ] && CK+=("--read-data-subset=${PCT}%")
+  [ -n "$DRY" ] && ok "dry run: would check ${D_NAME[$k]} (read ${PCT}% of the data)"
+  state running "checking ${D_NAME[$k]}..."
+  if dest_restic "$k" "${CK[@]}" >>"$MRB_LOG" 2>&1; then
+    status_set ".backup.destinations[\"${D_ID[$k]}\"].check={\"result\":\"ok\",\"read_percent\":$PCT,\"finished\":\"$(date -Is)\"}"; mrb_alert_clear "check_${D_ID[$k]}"
+    ok "${D_NAME[$k]} is healthy (read $PCT% of the data)"
+  else
+    status_set ".backup.destinations[\"${D_ID[$k]}\"].check={\"result\":\"failed\",\"read_percent\":$PCT,\"finished\":\"$(date -Is)\"}"; mrb_alert "check_${D_ID[$k]}" "Integrity check FAILED for ${D_NAME[$k]}"
+    fail "the check found problems in ${D_NAME[$k]} (see the log)"
+  fi ;;
+unlock)
+  mrb_restic_prep || fail "backup settings are incomplete (see the log)"
+  k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
+  [ -n "$DRY" ] && ok "dry run: would remove stale locks on ${D_NAME[$k]}"
+  dest_restic "$k" unlock >>"$MRB_LOG" 2>&1 || fail "could not unlock ${D_NAME[$k]} (see the log)"
+  ok "stale locks removed on ${D_NAME[$k]} (a running backup keeps its own lock)" ;;
+refresh_stats)
+  mrb_restic_prep || fail "backup settings are incomplete (see the log)"
+  k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
+  record_stats "$k" || fail "could not read ${D_NAME[$k]}"
+  ok "size and snapshot count of ${D_NAME[$k]} refreshed" ;;
 *) fail "unknown action: $TYPE" ;;
 esac

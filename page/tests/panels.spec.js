@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = ''; });
 const vuetify = createVuetify({ components, directives });
 const opt = { global: { plugins: [vuetify] }, attachTo: document.body };
-const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) if (t.getAttribute('aria-expanded') !== 'true') t.click(); await flushPromises(); await flushPromises(); };
+const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await flushPromises(); } await flushPromises(); };
 const setup = async () => { const w = mount(Setup, opt); await flushPromises(); await flushPromises(); await openAll(); return w; };
 const btn = (txt) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().includes(txt));
 

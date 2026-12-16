@@ -26,3 +26,23 @@ export function newDestination(role, existing) {
 export function normaliseExcludes(list) {
   return (list || []).map((e) => (typeof e === 'string' ? { pattern: e, reason: '' } : { pattern: e.pattern, reason: e.reason || '' })).filter((e) => e.pattern);
 }
+
+// ---- settings file (move a setup to another NAS): no passwords are ever in it ------------------------------------
+export const SETTINGS_FILE_KIND = 'mos-restic-backup-settings';
+export function exportSettings(s) {
+  const o = JSON.parse(JSON.stringify(s)); delete o._action;
+  if (o.second_flash) { o.second_flash.serial = ''; o.second_flash.enabled = false; }   // a flash belongs to one NAS
+  return { _kind: SETTINGS_FILE_KIND, _note: 'Settings only. The encryption password and cloud logins are NOT included.', settings: o };
+}
+// text -> { ok, settings, error, notes }
+export function parseSettingsFile(text) {
+  let j;
+  try { j = JSON.parse(text); } catch (e) { return { ok: false, error: 'This is not a settings file (it is not valid JSON).' }; }
+  const o = j && j._kind === SETTINGS_FILE_KIND ? j.settings : j;
+  if (!o || typeof o !== 'object' || Array.isArray(o) || !(Array.isArray(o.destinations) || o.local_repo || o.cloud_repo || o.schedule)) return { ok: false, error: 'This file does not look like settings from this plugin.' };
+  delete o._action;
+  const notes = [];
+  (o.destinations || []).forEach((d) => { if (d.type === 'rclone') notes.push(`"${d.name || d.id}" uses the cloud connection "${d.remote}": make sure it exists on this NAS.`); if (d.type === 'folder' && d.path) notes.push(`"${d.name || d.id}" keeps backups in ${d.path}: check that this folder exists here.`); });
+  if (o.second_flash) { o.second_flash.serial = ''; o.second_flash.enabled = false; notes.push('The second boot flash was switched off: choose the flash again on this NAS.'); }
+  return { ok: true, settings: o, notes };
+}

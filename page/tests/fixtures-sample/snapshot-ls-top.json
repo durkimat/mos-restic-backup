@@ -1,0 +1,1 @@
+{ "path": "/", "items": [ { "name": "boot", "type": "dir", "path": "/boot", "size": null }, { "name": "mnt", "type": "dir", "path": "/mnt", "size": null } ] }

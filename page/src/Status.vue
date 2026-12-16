@@ -1,0 +1,142 @@
+<template>
+  <div>
+    <v-alert v-if="error" type="error" variant="tonal" class="mb-4">Could not read the backup status: {{ error }}</v-alert>
+
+    <!-- overall health -->
+    <v-card :color="heroColor" variant="tonal" class="pa-5 mb-4" data-test="hero">
+      <div class="d-flex align-center flex-wrap" style="gap: 16px">
+        <v-icon size="56">{{ heroIcon }}</v-icon>
+        <div class="flex-grow-1">
+          <div class="text-h5">{{ heroTitle }}</div>
+          <div v-if="sum.running" class="text-body-1">A backup is running now (started {{ ago(status.backup.running.started, status.now) }}).</div>
+          <ul v-else-if="sum.reasons.length" class="pl-4 text-body-1"><li v-for="r in sum.reasons" :key="r">{{ r }}</li></ul>
+          <div v-else class="text-body-1">Everything the plugin checks looks healthy.</div>
+          <div class="text-body-2 mt-1">
+            <span v-if="newest">Last backup {{ ago(newest, status && status.now) }}. </span>
+            <span v-if="next">Next backup {{ nextText }}.</span>
+            <span v-else-if="status && !status.enabled">Automatic backups are off.</span>
+          </div>
+        </div>
+        <div class="d-flex flex-column" style="gap: 8px">
+          <v-btn color="primary" :loading="busy === 'run_backup'" :disabled="sum.running" prepend-icon="mdi-cloud-upload-outline" @click="act('run_backup', 'Restic backup')">Back up now</v-btn>
+          <v-btn variant="text" size="small" :loading="busy === 'run_backup_local'" :disabled="sum.running" @click="act('run_backup_local', 'Restic local backup')">Local copy only</v-btn>
+        </div>
+      </div>
+    </v-card>
+
+    <!-- one tile per place backups are kept -->
+    <h3 class="text-subtitle-1 mb-2">Where your backups are kept</h3>
+    <v-row>
+      <v-col v-for="d in rows" :key="d.id" cols="12" md="6">
+        <v-card class="pa-4 h-100" data-test="dest">
+          <div class="d-flex align-center mb-2">
+            <v-icon :color="levelColor[d.level]" class="mr-2" size="small">mdi-circle</v-icon>
+            <strong class="mr-2">{{ d.name }}</strong>
+            <v-chip size="x-small" variant="tonal">{{ d.role === 'local' ? 'in this NAS' : 'off-site' }}</v-chip>
+            <v-spacer />
+            <span class="text-caption">{{ levelWord[d.level] }}</span>
+          </div>
+          <div class="text-body-2 mb-2">{{ d.text }}</div>
+          <div class="d-flex flex-wrap text-caption mb-2" style="gap: 4px 20px">
+            <span>Restore points: <b>{{ d.stats ? d.stats.snapshots : '-' }}</b></span>
+            <span>Space used: <b>{{ d.stats ? bytes(d.stats.size_bytes) : '-' }}</b></span>
+            <span>Last backup added: <b>{{ d.rec && d.rec.bytes_added != null ? bytes(d.rec.bytes_added) : '-' }}</b></span>
+            <span>Last check: <b>{{ d.check ? `${d.check.result === 'ok' ? 'OK' : 'FAILED'}, ${ago(d.check.finished, status.now)}` : 'not run' }}</b></span>
+          </div>
+          <div v-if="actionNote[d.id]" class="text-caption mb-2" :class="actionNote[d.id].ok ? 'text-success' : 'text-error'">{{ actionNote[d.id].text }}</div>
+          <v-menu>
+            <template #activator="{ props }"><v-btn v-bind="props" size="small" variant="outlined" prepend-icon="mdi-wrench-outline" :loading="busy === 'm' + d.id">Maintenance</v-btn></template>
+            <v-list density="compact">
+              <v-list-item title="Quick check" subtitle="Checks the structure (fast)" @click="maint(d, { type: 'check', read_percent: 0 }, 'Checking')" />
+              <v-list-item title="Deep check (reads 5% of the data)" subtitle="Slower, catches damaged files" @click="maint(d, { type: 'check', read_percent: 5 }, 'Deep check')" />
+              <v-list-item title="Remove stale locks" subtitle="Use when a backup says the repository is locked" @click="maint(d, { type: 'unlock' }, 'Unlocking')" />
+              <v-list-item title="Refresh size and count" subtitle="Re-reads the repository" @click="maint(d, { type: 'refresh_stats' }, 'Refreshing')" />
+            </v-list>
+          </v-menu>
+          <v-btn size="small" variant="text" class="ml-1" prepend-icon="mdi-backup-restore" @click="$emit('restore', d.id)">Restore from here</v-btn>
+        </v-card>
+      </v-col>
+      <v-col v-if="!rows.length" cols="12"><v-alert type="info" variant="tonal">No backup location is set up yet. Open the Setup tab, step 1.</v-alert></v-col>
+    </v-row>
+
+    <!-- boot flash and restore test -->
+    <h3 class="text-subtitle-1 mt-4 mb-2">Protecting the NAS itself</h3>
+    <v-row>
+      <v-col cols="12" md="4">
+        <v-card class="pa-4 h-100" data-test="flash">
+          <div class="d-flex align-center mb-1"><v-icon :color="levelColor[flashLevel]" class="mr-2" size="small">mdi-circle</v-icon><strong>Boot flash</strong></div>
+          <div class="text-body-2">Running from <b>{{ flash.boot ? flash.boot.label : 'unknown' }}</b><span v-if="flash.boot && flash.boot.running_from_backup" class="text-error"> (the BACKUP flash)</span></div>
+          <div class="text-body-2">Second flash: <b>{{ features.second_flash ? res(flash.sync) : 'not used' }}</b><span v-if="flash.sync && flash.sync.finished">, {{ ago(flash.sync.finished, status.now) }}</span></div>
+          <div class="text-body-2">Rebuild bundle: <b>{{ features.flash_bundle ? res(flash.bundle) : 'off' }}</b><span v-if="flash.bundle && flash.bundle.finished">, {{ ago(flash.bundle.finished, status.now) }}</span></div>
+          <div class="mt-3">
+            <v-btn size="small" variant="outlined" class="mr-1" :loading="busy === 'run_flash_sync'" @click="act('run_flash_sync', 'Boot flash sync')">Sync flash</v-btn>
+            <v-btn size="small" variant="outlined" :loading="busy === 'run_flash_bundle'" @click="act('run_flash_bundle', 'Flash bundle')">Build bundle</v-btn>
+          </div>
+        </v-card>
+      </v-col>
+      <v-col cols="12" md="4">
+        <v-card class="pa-4 h-100" data-test="verify">
+          <div class="d-flex align-center mb-1"><v-icon :color="levelColor[verifyLevel]" class="mr-2" size="small">mdi-circle</v-icon><strong>Restore test</strong></div>
+          <div class="text-body-2">Proves the backup can really be restored: it restores a sample of files and compares them with the originals.</div>
+          <div class="text-body-2 mt-1">Last result: <b>{{ res(status && status.restore_verify) }}</b><span v-if="rv && rv.finished">, {{ ago(rv.finished, status.now) }}</span><span v-if="rv && rv.identical != null"> ({{ rv.identical }} files identical)</span></div>
+          <v-btn class="mt-3" size="small" variant="outlined" :loading="busy === 'run_restore_verify'" @click="act('run_restore_verify', 'Restore test')">Run restore test</v-btn>
+        </v-card>
+      </v-col>
+      <v-col cols="12" md="4">
+        <v-card class="pa-4 h-100" data-test="lastrestore">
+          <div class="d-flex align-center mb-1"><v-icon color="grey" class="mr-2" size="small">mdi-circle</v-icon><strong>Last restore</strong></div>
+          <div v-if="status && status.last_restore" class="text-body-2">{{ status.last_restore.files }} items restored into <code>{{ status.last_restore.target }}</code>, {{ ago(status.last_restore.finished, status.now) }}.</div>
+          <div v-else class="text-body-2">Nothing has been restored from here yet. Use the Restore tab when you need something back.</div>
+        </v-card>
+      </v-col>
+    </v-row>
+
+    <p class="text-caption mt-4">Status as of {{ time(status && status.now) }}.</p>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { fetchStatus, fetchSettings, runAction, doAction, summarize, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
+
+defineEmits(['restore']);
+const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
+const sum = computed(() => summarize(status.value));
+const rows = computed(() => destinationRows(status.value));
+const flash = computed(() => (status.value && status.value.flash) || {});
+const features = computed(() => (status.value && status.value.features) || {});
+const rv = computed(() => status.value && status.value.restore_verify);
+const next = computed(() => nextBackup(status.value));
+const newest = computed(() => rows.value.map((r) => r.lastOk).filter(Boolean).sort().pop());
+const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
+const heroColor = computed(() => levelColor[lvl.value]);
+const heroIcon = computed(() => ({ ok: 'mdi-shield-check', warn: 'mdi-shield-alert-outline', bad: 'mdi-shield-off-outline', run: 'mdi-cloud-sync-outline' }[lvl.value]));
+const heroTitle = computed(() => ({ ok: 'Your data is protected', warn: 'Protected, but needs attention', bad: 'There is a problem', run: 'Backing up now' }[lvl.value]));
+const flashLevel = computed(() => {
+  if (flash.value.boot && flash.value.boot.running_from_backup) return 'bad';
+  if (!features.value.second_flash) return 'none';
+  return flash.value.sync && flash.value.sync.result === 'ok' ? 'ok' : 'warn';
+});
+const verifyLevel = computed(() => (!rv.value || !rv.value.result ? 'none' : rv.value.result === 'ok' ? 'ok' : 'bad'));
+const nextText = computed(() => {
+  const d = next.value; if (!d) return '';
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())) / 864e5);
+  return days === 0 ? `today at ${t}` : days === 1 ? `tomorrow at ${t}` : `${d.toLocaleDateString([], { weekday: 'long' })} at ${t}`;
+});
+const bytes = fmtBytes; const time = fmtTime;
+const res = (o) => (o && o.result ? o.result : 'never run');
+let timer;
+async function load() { try { status.value = await fetchStatus(); error.value = ''; } catch (e) { error.value = String(e.message || e); } }
+async function act(fn, label) { busy.value = fn; try { await runAction(fn, label); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000); }
+async function maint(d, action, label) {
+  busy.value = `m${d.id}`; actionNote.value = { ...actionNote.value, [d.id]: { ok: true, text: `${label}... this can take a while for off-site locations.` } };
+  try {
+    const r = await doAction(await fetchSettings(), { ...action, dest: d.id }, `${label} ${d.name}`, 3600000);
+    actionNote.value = { ...actionNote.value, [d.id]: { ok: r.state === 'ok', text: r.message } };
+  } catch (e) { actionNote.value = { ...actionNote.value, [d.id]: { ok: false, text: String(e.message || e) } }; }
+  busy.value = ''; load();
+}
+onMounted(() => { load(); timer = setInterval(load, 15000); });
+onUnmounted(() => clearInterval(timer));
+</script>

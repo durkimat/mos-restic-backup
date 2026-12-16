@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createVuetify } from 'vuetify';
+import * as components from 'vuetify/components';
+import * as directives from 'vuetify/directives';
+import { readFileSync } from 'node:fs';
+import Plugin from '../src/Plugin.vue';
+import Status from '../src/Status.vue';
+import Restore from '../src/Restore.vue';
+import Widget from '../src/Widget.vue';
+import AdvancedPanel from '../src/panels/AdvancedPanel.vue';
+import { exportSettings } from '../src/lib/model.js';
+
+const sample = (n) => JSON.parse(readFileSync(`tests/fixtures-sample/${n}.json`, 'utf8'));
+const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
+let posts; let status; let actionResult;
+const makeStatus = () => ({
+  now: new Date().toISOString(), enabled: true, stale_hours: 36, schedule: { backup: '30 3 * * *' },
+  features: { local: true, cloud: true, second_flash: true, flash_bundle: true, restore_verify: true },
+  destinations: [{ id: 'local-1', name: 'Disk', role: 'local', type: 'folder' }, { id: 'cloud-1', name: 'OneDrive', role: 'offsite', type: 'rclone' }],
+  backup: { last_run: hrs(8), destinations: {
+    'local-1': { result: 'ok', finished: hrs(8), last_ok: hrs(8), bytes_added: 1.5e8, stats: { snapshots: 14, size_bytes: 13e9 }, check: { result: 'ok', read_percent: 5, finished: hrs(30) } },
+    'cloud-1': { result: 'ok', finished: hrs(7), last_ok: hrs(7), stats: { snapshots: 14, size_bytes: 13e9 } } } },
+  flash: { boot: { label: 'MOS', running_from_backup: false }, sync: { result: 'ok', finished: hrs(6) }, bundle: { result: 'ok', finished: hrs(30) } },
+  restore_verify: { result: 'ok', finished: hrs(100), identical: 20 },
+});
+beforeEach(() => {
+  posts = []; status = makeStatus(); actionResult = { state: 'ok', message: 'all good', finished: new Date(Date.now() + 60000).toISOString() };
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  const vv = { width: 1024, height: 768, offsetLeft: 0, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} }; global.visualViewport = vv; window.visualViewport = vv;
+  global.fetch = vi.fn(async (url, opts = {}) => {
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (url.endsWith('/plugins/query')) {
+      const a = body.args; let out;
+      if (a[0] === '--status') out = { ...status, actions: { restore: actionResult, check: actionResult, unlock: actionResult, refresh_stats: actionResult } };
+      else if (a[0] === '--settings') out = sample('settings');
+      else if (a[0] === '--snapshots') out = sample('snapshots');
+      else if (a[0] === '--snapshot-ls') out = sample(a[3] === '/' ? 'snapshot-ls-top' : 'snapshot-ls-mnt');
+      else if (a[0] === '--test-folder') out = { ok: true, writable: true, free_bytes: 5e12 };
+      else if (a[0] === '--ls') out = sample('ls');
+      else return { ok: true, json: async () => ({ success: false, output: 'unknown helper' }) };
+      return { ok: true, json: async () => ({ success: true, output: out }) };
+    }
+    posts.push({ url, body });
+    return { ok: true, json: async () => ({ status: 'started' }) };
+  });
+});
+afterEach(() => { document.body.innerHTML = ''; });
+const vuetify = createVuetify({ components, directives });
+const mountIt = (C, props) => mount(C, { props, global: { plugins: [vuetify] }, attachTo: document.body });
+const text = () => document.body.textContent.replace(/\s+/g, ' ');
+const click = async (el) => { el.click(); await flushPromises(); };
+const byText = (sel, t) => [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(t));
+const actionPosts = () => posts.filter((p) => p.body && p.body._action).map((p) => p.body._action);
+
+describe('Status page', () => {
+  it('shows a healthy hero, one tile per destination with size and counts, and the next run', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    const t = text();
+    expect(t).toContain('Your data is protected');
+    expect(document.querySelectorAll('[data-test="dest"]').length).toBe(2);
+    expect(t).toContain('Disk'); expect(t).toContain('OneDrive'); expect(t).toContain('Restore points: 14'); expect(t).toMatch(/Space used: 13\.0 GB/);
+    expect(t).toMatch(/Next backup (today|tomorrow|\w+day) at/);
+    expect(t).toContain('Last check: OK');
+  });
+  it('turns amber when only the cloud copy failed, and red when the local backup failed', async () => {
+    status.backup.destinations['cloud-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(20) };
+    let w = mountIt(Status); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Protected, but needs attention'); expect(text()).toContain('Your local backup is fine');
+    w.unmount(); document.body.innerHTML = '';
+    status.backup.destinations['local-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(30) };
+    w = mountIt(Status); await flushPromises(); await flushPromises();
+    expect(text()).toContain('There is a problem');
+  });
+  it('shows a running backup and disables the buttons', async () => {
+    status.backup.running = { started: hrs(0.05), mode: 'full' };
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Backing up now');
+    expect(byText('button', 'Back up now').disabled).toBe(true);
+  });
+  it('runs a quick check on one destination through the action mailbox', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    await click(document.querySelectorAll('[data-test="dest"] button')[0]);   // Maintenance menu of the first tile
+    await click(byText('.v-list-item', 'Quick check'));
+    await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
+    expect(actionPosts()).toContainEqual({ type: 'check', read_percent: 0, dest: 'local-1' });
+    expect(text()).toContain('all good');
+  });
+  it('the widget shows the same health with one line per destination', async () => {
+    mountIt(Widget); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Protected'); expect(text()).toContain('Disk'); expect(text()).toContain('OneDrive'); expect(text()).toContain('Next backup');
+  });
+});
+
+describe('Restore page', () => {
+  const open = async () => { mountIt(Restore); await flushPromises(); await flushPromises(); };
+  it('lists restore points, then browses a snapshot and shows the preview target', async () => {
+    await open();
+    expect(document.querySelectorAll('[data-test="snap"]').length).toBe(2);
+    expect(document.querySelector('[data-test="step-what"]')).toBeNull();
+    await click(document.querySelectorAll('[data-test="snap"]')[0]); await flushPromises();
+    expect(text()).toContain('Choose what to restore'); expect(text()).toContain('boot'); expect(text()).toContain('mnt');
+    await click(byText('a', 'mnt')); await flushPromises();
+    expect(text()).toContain('notes.txt'); expect(text()).toContain('2 kB');
+  });
+  it('restores selected items into a staging folder; the preview changes nothing and is sent as a dry run', async () => {
+    await open();
+    await click(document.querySelectorAll('[data-test="snap"]')[0]); await flushPromises();
+    await click(document.querySelectorAll('[data-test="entry"] input[type="checkbox"]')[0]); await flushPromises();
+    expect(text()).toContain('1 chosen item');
+    await click(byText('button', 'Preview'));
+    await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
+    const a = actionPosts().find((x) => x.type === 'restore');
+    expect(a).toMatchObject({ dest: 'local-1', snapshot: 'aaaa1111', includes: ['/boot'], mode: 'custom', dry_run: true, overwrite: 'never' });
+    expect(a.target).toMatch(/^\/mnt\/.+\/restore-\d{8}-\d{4}$/);
+    expect(document.querySelector('[data-test="result"]').textContent).toContain('all good');
+  });
+  it('restoring over the live files needs RESTORE typed, and offers to stop the apps', async () => {
+    await open();
+    await click(document.querySelectorAll('[data-test="snap"]')[1]); await flushPromises();
+    await click(document.querySelector('input[type="radio"][value="original"]')); await flushPromises();
+    const go = byText('button', 'Restore');
+    expect(text()).toContain('replaces the live files'); expect(text()).toContain('Stop the apps');
+    expect(go.disabled).toBe(true);
+    const box = document.querySelector('[data-test="confirm"] input'); box.value = 'RESTORE'; box.dispatchEvent(new Event('input')); await flushPromises();
+    expect(byText('button', 'Restore').disabled).toBe(false);
+    await click(byText('button', 'Restore'));
+    await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
+    const a = actionPosts().find((x) => x.type === 'restore');
+    expect(a).toMatchObject({ mode: 'original', snapshot: 'bbbb2222', confirm: 'RESTORE', stop_apps: true, dry_run: false, includes: [], overwrite: 'always' });
+  });
+});
+
+describe('plugin shell and settings file', () => {
+  it('has Status, Restore and Setup tabs; the destination button jumps to Restore', async () => {
+    mountIt(Plugin); await flushPromises(); await flushPromises();
+    const tabs = [...document.querySelectorAll('.v-tab')].map((x) => x.textContent.trim());
+    expect(tabs).toEqual(['Status', 'Restore', 'Setup']);
+    await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Choose a restore point');
+  });
+  it('exports settings without secrets and loads them back into the form', async () => {
+    const s = JSON.parse(JSON.stringify(sample('settings')));
+    s.second_flash = { enabled: true, serial: 'SECRETSERIAL' };
+    const w = mount(AdvancedPanel, { props: { settings: Object.assign(s, { rclone: { binary: '', config: '' }, alerts: { notify: true, stale_hours: 36 }, sources: { ...s.sources }, wait_for_lock: { file: '', seconds: 0 } }) }, global: { plugins: [vuetify], provide: { ctx: { restic: null, appdata: '' } } }, attachTo: document.body });
+    await flushPromises();
+    expect(JSON.stringify(exportSettings(s))).not.toContain('SECRETSERIAL');
+    const input = w.find('[data-test="file"]').element;
+    const file = new File([JSON.stringify(exportSettings(s))], 's.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change')); await flushPromises(); await flushPromises();
+    expect(w.emitted('import-settings')).toBeTruthy(); expect(w.emitted('import-settings')[0][0].second_flash.serial).toBe('');
+    expect(text()).toContain('Loaded.');
+  });
+});
