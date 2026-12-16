@@ -1,0 +1,10 @@
+# never commit secrets or instance data
+settings.json
+*.pass
+restic.pass
+*.enc
+*.tar.gz
+*.log
+status.json
+node_modules/
+dist/

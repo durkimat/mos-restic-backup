@@ -1,0 +1,37 @@
+#!/bin/bash
+# mrb-apply-schedule.sh - make the MOS cron jobs match settings.json (schedule.*, feature switches).
+# Called by the plugin after settings are saved. Entries it owns are named "MOS Restic Backup: <job>".
+# Usage: mrb-apply-schedule.sh [--remove-legacy]   (legacy = the pre-plugin script names)
+HERE=$(dirname "$(readlink -f "$0")")
+. "$HERE/mrb-lib.sh" || exit 1
+CRON=${MRB_CRON_JSON:-/boot/config/system/cron.json}   # override for testing
+[ -f "$CRON" ] || { echo "no $CRON" >&2; exit 1; }
+cp "$CRON" "$CRON.bak-mrb-$(date +%Y%m%d%H%M)"
+TMP=$(mktemp); mrb_atexit 'rm -f "$TMP"'; cp "$CRON" "$TMP"
+LEGACY='["mos-backup.sh","sync-backup-flash.sh","boot-device-check.sh"]'
+# job key | script | enabled-expression
+JOBS=(
+  "backup|mrb-backup.sh|true"
+  "flash_sync|mrb-flash-sync.sh|$(cfg_true .second_flash.enabled && echo true || echo false)"
+  "flash_bundle|mrb-flash-bundle.sh|$(cfg_true .flash_bundle.enabled && echo true || echo false)"
+  "restore_verify|mrb-restore-verify.sh|$(cfg_true .restore_verify.enabled && echo true || echo false)"
+  "boot_check|mrb-boot-check.sh|true"
+  "boot_restore|mrb-auto-restore.sh|true"
+)
+# drop our previous entries (and legacy ones when asked), then add the current ones
+FILT='map(select((.name|startswith("MOS Restic Backup:"))|not))'
+[ "${1:-}" = "--remove-legacy" ] && FILT="$FILT | map(select((.scriptPath // \"\") as \$s | ($LEGACY | map(. as \$l | \$s|endswith(\$l)) | any) | not))"
+jq "$FILT" "$TMP" > "$TMP.1" && mv "$TMP.1" "$TMP"
+i=0
+for j in "${JOBS[@]}"; do
+  IFS='|' read -r key script en <<<"$j"
+  sched=$(cfg ".schedule.$key"); [ "$key" = boot_restore ] && sched="@reboot"
+  [ -z "$sched" ] && continue
+  i=$((i+1))
+  jq --arg n "MOS Restic Backup: $key" --arg s "$sched" --arg p "$MRB_HOME/$script" --argjson e "$en" --arg id "$(date +%s)$i" \
+    '. + [{"id":$id,"name":$n,"schedule":$s,"command":("/bin/bash "+$p+" > /dev/null 2>&1"),"enabled":$e,"scriptPath":$p,"status":"stopped"}]' "$TMP" > "$TMP.1" && mv "$TMP.1" "$TMP"
+done
+jq . "$TMP" >/dev/null || { echo "generated cron.json invalid, not applied" >&2; exit 1; }
+cat "$TMP" > "$CRON"
+[ -z "${MRB_CRON_JSON:-}" ] && /usr/local/bin/mos-cron_update
+echo "cron updated: $(jq -r '[.[]|select(.name|startswith("MOS Restic Backup:"))|.name]|length' "$CRON") managed entries"
