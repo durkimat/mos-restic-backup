@@ -1,12 +1,12 @@
 #!/bin/bash
-# mrb-backup.sh - nightly backup: stop listed containers -> restic backup to the LOCAL repo ->
-# restart them -> copy new snapshots to the CLOUD repo -> retention -> publish the restore guide.
-# Containers are stopped only while the local copy is taken, never during the upload.
+# mrb-backup.sh - nightly backup: stop listed containers -> restic backup to the PRIMARY destination (the first
+# "local" destination, normally a disk in this NAS) -> restart them -> copy the new snapshots to every other
+# destination (off-site rclone remotes, folders) -> retention -> publish the restore guide.
+# Containers are stopped only while the primary copy is taken, never during uploads.
 #
 # Usage: mrb-backup.sh [--dry-run | --local]
 #   --dry-run  show what would be backed up; stops nothing, writes nothing
-#   --local    local repository only (no cloud copy)
-#
+#   --local    primary destination only (no copies to other destinations)
 # All behaviour comes from settings.json (see settings.default.json).
 
 HERE=$(dirname "$(readlink -f "$0")")
@@ -27,34 +27,69 @@ if [ -n "$WLOCK" ] && [ "${WSEC:-0}" -gt 0 ]; then
   flock -w "$WSEC" 8 || { log "ABORT: lock $WLOCK still held after ${WSEC}s"; mrb_alert backup "Backup skipped: $WLOCK busy for ${WSEC}s"; exit 1; }
 fi
 
-mrb_restic_prep || { log "ABORT: cannot prepare restic"; mrb_alert backup "Backup aborted: restic or password file missing"; exit 1; }
+mrb_restic_prep || { log "ABORT: cannot prepare restic (see message above)"; mrb_alert backup "Backup aborted: restic, password file or a destination setting is missing"; exit 1; }
+[ ${#D_ID[@]} -gt 0 ] || { log "ABORT: no backup destination is enabled"; mrb_alert backup "Backup aborted: no destination configured"; exit 1; }
+P=$(dest_first local); [ -z "$P" ] && P=0           # primary destination index
+log "primary destination: ${D_NAME[$P]} (${D_TYPE[$P]}); ${#D_ID[@]} destination(s) in total"
 
-# ---- preflight ----------------------------------------------------------------------------
+# ---- helpers --------------------------------------------------------------------------------------
+dest_reachable() {   # dest_reachable <k>: can we talk to it at all?
+  if [ "${D_TYPE[$1]}" = folder ]; then [ -d "$(dirname "${D_REPO[$1]}")" ]
+  else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" lsd "$(jq -r ".destinations[${D_IDX[$1]}].remote" "$MRB_CFG"):" --tpslimit 5 >/dev/null 2>&1; fi
+}
+dest_ensure() {      # dest_ensure <k> [from-primary]: make sure the repository exists
+  dest_restic "$1" cat config >/dev/null 2>&1 && return 0
+  dest_reachable "$1" || return 1
+  log "repository for ${D_NAME[$1]} does not exist yet: creating it"
+  if [ -n "${2:-}" ] && [ "$1" != "$P" ]; then
+    dest_restic "$1" init --from-repo "${D_REPO[$P]}" --from-password-file "$RESTIC_PASSWORD_FILE" --copy-chunker-params >>"$MRB_LOG" 2>&1
+  else dest_restic "$1" init >>"$MRB_LOG" 2>&1; fi
+}
+dest_status() { status_set ".backup.destinations[\"${D_ID[$1]}\"]={\"name\":$(jq -Rn --arg n "${D_NAME[$1]}" '$n'),\"role\":\"${D_ROLE[$1]}\",\"result\":\"$2\",\"finished\":\"$(date -Is)\"$3}"; \
+  [ "${D_ROLE[$1]}" = local ] && status_set ".backup.local=.backup.destinations[\"${D_ID[$1]}\"]"; \
+  [ "${D_ROLE[$1]}" = offsite ] && status_set ".backup.cloud=.backup.destinations[\"${D_ID[$1]}\"]"; }
+maintain() {         # maintain <k> <check percent or ''>: retention, weekly prune and integrity check
+  dest_restic "$1" forget --keep-daily "$(dest_retention "$1" daily)" --keep-weekly "$(dest_retention "$1" weekly)" --keep-monthly "$(dest_retention "$1" monthly)" >>"$MRB_LOG" 2>&1
+  if [ "$(date +%u)" = "$(cfg .maintenance_weekday)" ]; then
+    dest_restic "$1" prune >>"$MRB_LOG" 2>&1
+    local ck=(); [ -n "$2" ] && ck=(--read-data-subset="$2%")
+    if dest_restic "$1" check "${ck[@]}" >>"$MRB_LOG" 2>&1; then log "weekly check OK: ${D_NAME[$1]}"; mrb_alert_clear "check_${D_ID[$1]}"
+    else log "FAILED: weekly check ${D_NAME[$1]}"; mrb_alert "check_${D_ID[$1]}" "Weekly integrity check FAILED for ${D_NAME[$1]}"; fi
+  fi
+}
+
+# ---- preflight ----------------------------------------------------------------------------------
 cfg_true .sources.include_boot && ! mountpoint -q /boot && { log "ABORT: /boot not mounted"; mrb_alert backup "Backup aborted: /boot not mounted"; exit 1; }
-if cfg_true .local_repo.enabled; then
-  LP=$(dirname "$LOCAL_REPO"); LM=$(df -P "$LP" 2>/dev/null | awk 'NR==2{print $6}')
-  [ -d "$LP" ] || { log "ABORT: $LP missing (pool not mounted?)"; mrb_alert backup "Backup aborted: local repository location missing"; exit 1; }
-  if [ -d "$LOCAL_REPO" ]; then
-    "$RESTIC" -r "$LOCAL_REPO" cat config >/dev/null 2>&1 || { log "ABORT: local repo $LOCAL_REPO unreadable"; mrb_alert backup "Backup aborted: local repository unreadable"; exit 1; }
-  else
-    log "local repository not found, creating it"; "$RESTIC" -r "$LOCAL_REPO" init >>"$MRB_LOG" 2>&1 || { log "ABORT: cannot create local repo"; exit 1; }
+if true; then
+  dest_reachable "$P" || { log "ABORT: primary destination ${D_NAME[$P]} not reachable (disk not mounted?)"; mrb_alert backup "Backup aborted: ${D_NAME[$P]} is not reachable"; exit 1; }
+  if ! dest_restic "$P" cat config >/dev/null 2>&1; then
+    if [ "$MODE" = dry ]; then log "primary repository does not exist yet (dry run)"; else dest_ensure "$P" || { log "ABORT: cannot create ${D_NAME[$P]} repository"; mrb_alert backup "Backup aborted: cannot create the repository on ${D_NAME[$P]}"; exit 1; }; fi
   fi
 fi
 
-# ---- sources --------------------------------------------------------------------------------
+# ---- sources --------------------------------------------------------------------------------------
 APPDATA=$(cfg .sources.appdata_dir); [ -z "$APPDATA" ] && APPDATA=$(jq -r '.appdata // empty' /boot/config/docker.json 2>/dev/null)
 SRC=()
 cfg_true .sources.include_boot && SRC+=(/boot)
 cfg_true .sources.include_docker_state && [ -d /var/lib/docker/mos ] && SRC+=(/var/lib/docker/mos)
 SRC+=("$STATE_DIR")
-if [ -n "$APPDATA" ] && [ -d "$APPDATA" ]; then for d in "$APPDATA"/*/; do [ -d "$d" ] && SRC+=("${d%/}"); done; fi
+SKIP=$(cfg_list .sources.appdata_skip)
+if [ -n "$APPDATA" ] && [ -d "$APPDATA" ]; then
+  for d in "$APPDATA"/*/; do
+    [ -d "$d" ] || continue; n=$(basename "$d")
+    echo "$SKIP" | grep -qxF "$n" && continue        # folders the user unticked
+    SRC+=("${d%/}")
+  done
+fi
 while read -r p; do
   [ -z "$p" ] && continue
   if [ -e "$p" ]; then SRC+=("$p"); else log "warning: extra path missing: $p"; fi
 done < <(cfg_list .sources.extra_paths)
-EXCL=$(mktemp); mrb_atexit 'rm -f "$EXCL"'; cfg_list .sources.excludes > "$EXCL"
+EXCL=$(mktemp); mrb_atexit 'rm -f "$EXCL"'
+# exclusions are plain patterns, or objects {pattern, reason} (the reason is for people)
+jq -r '(.sources.excludes // [])[] | if type=="object" then .pattern else . end' "$MRB_CFG" > "$EXCL"
 
-# ---- state snapshot (what a restore needs to know) ------------------------------------------
+# ---- state snapshot (what a restore needs to know) -------------------------------------------------
 {
   echo "# NAS state snapshot"; echo "Generated: $(date -Is)"; echo "Host: $(hostname)  Kernel: $(uname -r)"
   echo; echo "## Docker stacks (MOS source of truth: /boot/config/system/docker/compose)"
@@ -65,24 +100,27 @@ EXCL=$(mktemp); mrb_atexit 'rm -f "$EXCL"'; cfg_list .sources.excludes > "$EXCL"
   done
   echo; echo "## Images built locally (cannot be pulled; rebuild from the stack folder)"
   docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -vE '/|<none>' || true
-  echo; echo "## Appdata folders (all auto-included)"; [ -d "$APPDATA" ] && du -sh "$APPDATA"/* 2>/dev/null
+  echo; echo "## Appdata folders"; [ -d "$APPDATA" ] && du -sh "$APPDATA"/* 2>/dev/null
   echo; echo "## Extra paths"; cfg_list .sources.extra_paths
-  echo; echo "## Containers stopped during the local backup"; cfg_list .stop_containers
+  echo; echo "## Containers stopped during the primary backup"; cfg_list .stop_containers
+  echo; echo "## Destinations"; jq -r '.destinations[]|"- \(.name) (\(.role), \(.type))"' "$MRB_CFG"
   echo; echo "## Cron jobs"; crontab -l 2>/dev/null
   echo; echo "## Mounts"; mount | grep -E '/mnt/|/boot ' ; echo; lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT 2>/dev/null
 } > "$STATE_DIR/STATE.md" 2>/dev/null
 docker ps -a --format '{{json .}}' > "$STATE_DIR/containers.jsonl" 2>/dev/null
 for c in $(docker ps -a --format '{{.Names}}' 2>/dev/null); do docker inspect "$c"; done > "$STATE_DIR/container-inspect.json" 2>/dev/null
 docker images --format '{{json .}}' > "$STATE_DIR/images.jsonl" 2>/dev/null
-cp "$MRB_SETTINGS" "$STATE_DIR/settings.json" 2>/dev/null
+jq 'del(.password_file)' "$MRB_SETTINGS" > "$STATE_DIR/settings.json" 2>/dev/null
 
 if [ "$MODE" = dry ]; then
   log "DRY RUN: ${#SRC[@]} sources: ${SRC[*]}"
-  "$RESTIC" -r "$LOCAL_REPO" backup --dry-run --exclude-caches --exclude-file "$EXCL" "${SRC[@]}" 2>&1 | tail -8 | tee -a "$MRB_LOG"
+  if dest_restic "$P" cat config >/dev/null 2>&1; then
+    dest_restic "$P" backup --dry-run --exclude-caches --exclude-file "$EXCL" "${SRC[@]}" 2>&1 | tail -8 | tee -a "$MRB_LOG"
+  else log "the primary repository does not exist yet, so there is no size estimate (the first real run creates it)"; fi
   exit 0
 fi
 
-# ---- stop containers, back up locally, restart ----------------------------------------------
+# ---- stop containers, back up to the primary destination, restart ------------------------------------
 STOPPED=()
 restart_all() { local c; for c in "${STOPPED[@]}"; do docker start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
 mrb_atexit 'restart_all'
@@ -93,87 +131,60 @@ while read -r c; do
   fi
 done < <(cfg_list .stop_containers)
 
-LOCAL_OK=0
-if cfg_true .local_repo.enabled; then
-  log "backing up to local repo (${#SRC[@]} sources)"
-  nice -n 10 ionice -c3 "$RESTIC" -r "$LOCAL_REPO" backup --tag nightly --exclude-caches \
-    --exclude-file "$EXCL" --host "$(hostname)" --json "${SRC[@]}" 2>>"$MRB_LOG" | tail -50 > /tmp/mrb-backup-json.$$
-  rc=${PIPESTATUS[0]}
-  SUMMARY=$(grep '"message_type":"summary"' /tmp/mrb-backup-json.$$ | tail -1); rm -f /tmp/mrb-backup-json.$$
-  restart_all
-  if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
-    LOCAL_OK=1; log "local backup OK (restic exit $rc)"
-    SNAP=$(echo "$SUMMARY" | jq -r '.snapshot_id // empty'); ADDED=$(echo "$SUMMARY" | jq -r '.data_added // 0')
-    status_set ".backup.local={\"result\":\"ok\",\"finished\":\"$(date -Is)\",\"snapshot\":\"$SNAP\",\"bytes_added\":${ADDED:-0},\"restic_exit\":$rc}"
-    mrb_alert_clear backup_local
-  else
-    log "FAILED: local backup exit $rc"; status_set '.backup.local={"result":"failed","finished":"'"$(date -Is)"'"}'; mrb_alert backup_local "Local backup FAILED (restic exit $rc)"; exit 1
-  fi
-  F=$(cfg .retention.local.daily); W=$(cfg .retention.local.weekly); M=$(cfg .retention.local.monthly)
-  "$RESTIC" -r "$LOCAL_REPO" forget --keep-daily "$F" --keep-weekly "$W" --keep-monthly "$M" >>"$MRB_LOG" 2>&1
-  if [ "$(date +%u)" = "$(cfg .maintenance_weekday)" ]; then
-    "$RESTIC" -r "$LOCAL_REPO" prune >>"$MRB_LOG" 2>&1
-    if "$RESTIC" -r "$LOCAL_REPO" check --read-data-subset="$(cfg .local_check_percent)%" >>"$MRB_LOG" 2>&1; then log "weekly local check OK"; mrb_alert_clear local_check
-    else log "FAILED: weekly local check"; mrb_alert local_check "Weekly local repository check FAILED"; fi
-  fi
+log "backing up to ${D_NAME[$P]} (${#SRC[@]} sources)"
+dest_opts "$P"
+nice -n 10 ionice -c3 "$RESTIC" -r "${D_REPO[$P]}" "${DOPTS[@]}" backup --tag nightly --exclude-caches \
+  --exclude-file "$EXCL" --host "$(hostname)" --json "${SRC[@]}" 2>>"$MRB_LOG" | tail -50 > /tmp/mrb-backup-json.$$
+rc=${PIPESTATUS[0]}
+SUMMARY=$(grep '"message_type":"summary"' /tmp/mrb-backup-json.$$ | tail -1); rm -f /tmp/mrb-backup-json.$$
+restart_all
+if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
+  log "backup to ${D_NAME[$P]} OK (restic exit $rc)"
+  SNAP=$(echo "$SUMMARY" | jq -r '.snapshot_id // empty'); ADDED=$(echo "$SUMMARY" | jq -r '.data_added // 0'); TOTAL=$(echo "$SUMMARY" | jq -r '.total_bytes_processed // 0')
+  dest_status "$P" ok ",\"snapshot\":\"$SNAP\",\"bytes_added\":${ADDED:-0},\"bytes_total\":${TOTAL:-0},\"restic_exit\":$rc"
+  mrb_alert_clear "backup_${D_ID[$P]}"
 else
-  restart_all
+  log "FAILED: backup to ${D_NAME[$P]} exit $rc"; dest_status "$P" failed ""; mrb_alert "backup_${D_ID[$P]}" "Backup to ${D_NAME[$P]} FAILED (restic exit $rc)"; exit 1
 fi
+maintain "$P" "$(cfg .local_check_percent)"
 
-[ "$MODE" = local ] && { log "local-only run finished"; status_set ".backup.last_run=\"$(date -Is)\""; exit 0; }
+[ "$MODE" = local ] && { log "primary-only run finished"; status_set ".backup.last_run=\"$(date -Is)\""; exit 0; }
 
-# ---- cloud copy -------------------------------------------------------------------------------
-if [ -n "$CLOUD_REPO" ]; then
-  if ! "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" cat config >/dev/null 2>&1; then
-    # Either the remote is unreachable, or this is the first run and the repository does not exist yet.
-    RB=$(cfg .cloud_repo.rclone_binary); RC=$(cfg .cloud_repo.rclone_config)
-    if "$RB" --config "$RC" lsd "$(cfg .cloud_repo.remote):" --tpslimit 5 >/dev/null 2>&1 \
-       && ! "$RB" --config "$RC" lsf "$(cfg .cloud_repo.remote):$(cfg .cloud_repo.dir)/repo/config" --tpslimit 5 >/dev/null 2>&1; then
-      log "cloud repository does not exist yet: creating it"
-      if [ $LOCAL_OK = 1 ]; then INITX=(--from-repo "$LOCAL_REPO" --from-password-file "$RESTIC_PASSWORD_FILE" --copy-chunker-params); else INITX=(); fi
-      "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" init "${INITX[@]}" >>"$MRB_LOG" 2>&1 || { log "FAILED: cannot create the cloud repository"; mrb_alert backup_cloud "Cannot create the cloud backup repository"; exit 2; }
-    else
-      log "FAILED: cloud repo not reachable"; status_set '.backup.cloud={"result":"unreachable","finished":"'"$(date -Is)"'"}'
-      mrb_alert backup_cloud "Cloud backup repository unreachable (local backup succeeded)"; exit 2
-    fi
+# ---- copy to every other destination ------------------------------------------------------------------
+FAILED=0
+for k in "${!D_ID[@]}"; do
+  [ "$k" = "$P" ] && continue
+  if ! dest_ensure "$k" from-primary; then
+    log "FAILED: ${D_NAME[$k]} not reachable"; dest_status "$k" unreachable ""; mrb_alert "backup_${D_ID[$k]}" "${D_NAME[$k]} is not reachable (the primary backup succeeded)"; FAILED=1; continue
   fi
-  if [ $LOCAL_OK = 1 ]; then
-    log "copying snapshots to cloud repo"
-    "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" copy --from-repo "$LOCAL_REPO" --from-password-file "$RESTIC_PASSWORD_FILE" >>"$MRB_LOG" 2>&1
-    rc=$?
-  else
-    log "no local repo: backing up straight to the cloud repo"
-    "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" backup --tag nightly --exclude-caches --exclude-file "$EXCL" --host "$(hostname)" "${SRC[@]}" >>"$MRB_LOG" 2>&1
-    rc=$?
-  fi
-  if [ $rc -ne 0 ] && [ $rc -ne 3 ]; then log "FAILED: cloud copy exit $rc"; status_set '.backup.cloud={"result":"failed","finished":"'"$(date -Is)"'"}'; mrb_alert backup_cloud "Cloud copy FAILED (exit $rc); local backup is fine"; exit 2; fi
-  log "cloud copy OK"; status_set ".backup.cloud={\"result\":\"ok\",\"finished\":\"$(date -Is)\"}"; mrb_alert_clear backup_cloud
-  F=$(cfg .retention.cloud.daily); W=$(cfg .retention.cloud.weekly); M=$(cfg .retention.cloud.monthly)
-  "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" forget --keep-daily "$F" --keep-weekly "$W" --keep-monthly "$M" >>"$MRB_LOG" 2>&1
-  if [ "$(date +%u)" = "$(cfg .maintenance_weekday)" ]; then
-    "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" prune >>"$MRB_LOG" 2>&1
-    if "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" check >>"$MRB_LOG" 2>&1; then log "weekly cloud check OK"; mrb_alert_clear cloud_check
-    else log "FAILED: weekly cloud check"; mrb_alert cloud_check "Weekly cloud repository check FAILED"; fi
-  fi
-fi
+  log "copying snapshots to ${D_NAME[$k]}"
+  dest_opts "$k"
+  dest_restic "$k" copy --from-repo "${D_REPO[$P]}" --from-password-file "$RESTIC_PASSWORD_FILE" >>"$MRB_LOG" 2>&1
+  rc=$?
+  if [ $rc -ne 0 ] && [ $rc -ne 3 ]; then log "FAILED: copy to ${D_NAME[$k]} exit $rc"; dest_status "$k" failed ""; mrb_alert "backup_${D_ID[$k]}" "Copy to ${D_NAME[$k]} FAILED (exit $rc); the primary backup is fine"; FAILED=1; continue; fi
+  log "copy to ${D_NAME[$k]} OK"; dest_status "$k" ok ""; mrb_alert_clear "backup_${D_ID[$k]}"
+  maintain "$k" ""
+done
 
-# ---- publish the restore guide (plain text, no secrets) ---------------------------------------------
-if cfg_true .publish.enabled && [ -n "$CLOUD_REPO" ]; then
-  RB=$(cfg .cloud_repo.rclone_binary); RC=$(cfg .cloud_repo.rclone_config); REM=$(cfg .cloud_repo.remote); DIR=$(cfg .cloud_repo.dir)
+# ---- publish the restore guide (plain text, no secrets) to off-site destinations -----------------------------
+if cfg_true .publish.enabled; then
   PUB=$(mktemp -d); mrb_atexit 'rm -rf "$PUB"'
   cp "$(cfg .publish.guide_file)" "$PUB/RESTORE-GUIDE.md" 2>/dev/null
   cp "$STATE_DIR/STATE.md" "$PUB/STATE.md"
   mkdir -p "$PUB/scripts"; cp "$HERE"/*.sh "$HERE"/settings.default.json "$PUB/scripts/" 2>/dev/null
   cp "$(cfg .restic_binary).version" "$PUB/restic.version" 2>/dev/null
   jq 'del(.password_file)' "$MRB_SETTINGS" > "$PUB/scripts/settings.json" 2>/dev/null
-  # scripts/ is mirrored (sync) so stale files disappear; the rest is copied. Never sync the whole folder:
-  # it also holds repo/ and flash/.
-  "$RB" --config "$RC" sync "$PUB/scripts" "$REM:$DIR/scripts" --tpslimit 5 >>"$MRB_LOG" 2>&1 \
-    && "$RB" --config "$RC" copy "$PUB" "$REM:$DIR" --tpslimit 5 --exclude "/scripts/**" >>"$MRB_LOG" 2>&1 \
-    && log "restore guide published" || log "warning: could not publish the restore guide"
+  mkdir -p "$PUB/_top"; cp "$PUB/RESTORE-GUIDE.md" "$PUB/STATE.md" "$PUB/restic.version" "$PUB/_top/" 2>/dev/null
+  for k in "${!D_ID[@]}"; do
+    [ "${D_ROLE[$k]}" = offsite ] || continue
+    # scripts/ is mirrored so stale files disappear; the top-level files are copied. Never mirror the whole folder:
+    # it also holds repo/ and flash/.
+    if dest_sync "$k" "$PUB/scripts" scripts >>"$MRB_LOG" 2>&1 && dest_put "$k" "$PUB/_top" "" >>"$MRB_LOG" 2>&1; then log "restore guide published to ${D_NAME[$k]}"
+    else log "warning: could not publish the restore guide to ${D_NAME[$k]}"; fi
+  done
 fi
 
-status_set ".backup.last_run=\"$(date -Is)\" | .backup.duration_seconds=$(( $(date +%s) - START )) | .backup.result=\"ok\""
-date +%s > "$LOG_DIR/last-success"
-log "=== backup complete ==="
-exit 0
+status_set ".backup.last_run=\"$(date -Is)\" | .backup.duration_seconds=$(( $(date +%s) - START )) | .backup.result=\"$([ $FAILED = 0 ] && echo ok || echo partial)\""
+[ $FAILED = 0 ] && date +%s > "$LOG_DIR/last-success"
+log "=== backup complete$([ $FAILED = 0 ] || echo ' (with problems)') ==="
+exit $FAILED

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "enabled": false,
   "password_file": "/boot/config/mos-restic-backup/restic.pass",
   "restic_binary": "/boot/optional/bin/restic",
@@ -85,5 +85,10 @@
     ],
     "wait_network_seconds": 600,
     "wait_mounts_seconds": 1800
-  }
+  },
+  "rclone": {
+    "binary": "/usr/bin/rcloneorig",
+    "config": "/boot/optional/plugins/rclone/rclone.conf"
+  },
+  "destinations": []
 }

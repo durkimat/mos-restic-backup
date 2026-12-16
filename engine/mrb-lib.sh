@@ -28,6 +28,22 @@ cfg_true() { [ "$(jq -r "$1 // false" "$MRB_CFG")" = true ]; }
 
 # Locations are chosen by the user in the plugin settings. Until they are, use RAM so nothing is
 # written to the boot flash; scripts that need a repository say so and stop.
+# ---- destinations ----------------------------------------------------------------------------------
+# settings.json v2 lists destinations; v1 (local_repo + cloud_repo) is converted in memory so old files keep working.
+#   { id, name, role: local|offsite, type: folder|rclone, enabled,
+#     path (folder) | remote, dir (rclone), bandwidth_limit, transactions_per_second, retention {daily,weekly,monthly} }
+jq '
+  .rclone.binary = (.cloud_repo.rclone_binary // .rclone.binary)
+  | .rclone.config = (.cloud_repo.rclone_config // .rclone.config)
+  | if ((.destinations // []) | length) > 0 then .
+    else .destinations = (
+      [ (select(.local_repo.enabled == true) | {id:"local", name:"Local copy", role:"local", type:"folder", enabled:true,
+            path:.local_repo.path, retention:.retention.local}),
+        (select(.cloud_repo.enabled == true) | {id:"cloud", name:"Off-site copy", role:"offsite", type:"rclone", enabled:true,
+            remote:.cloud_repo.remote, dir:.cloud_repo.dir, bandwidth_limit:.cloud_repo.bandwidth_limit,
+            transactions_per_second:.cloud_repo.transactions_per_second, retention:.retention.cloud}) ] )
+    end' "$MRB_CFG" > "$MRB_CFG.n" && mv "$MRB_CFG.n" "$MRB_CFG"
+
 LOG_DIR=$(cfg .log_dir); [ -z "$LOG_DIR" ] && LOG_DIR=/tmp/mos-restic-backup
 STATE_DIR=$(cfg .state_dir); [ -z "$STATE_DIR" ] && STATE_DIR=$LOG_DIR/state
 mkdir -p "$LOG_DIR" "$STATE_DIR"
@@ -55,9 +71,11 @@ mrb_alert() {
 }
 mrb_alert_clear() { status_set "del(.alerts[\"$1\"])"; }
 
-# ---- restic ---------------------------------------------------------------------------------
-# mrb_restic_prep: copies the restic binary to RAM (the USB is mounted non-executable), sets env.
+# ---- restic ---------------------------------------------------------------------------------------
+# mrb_restic_prep: copies the restic binary to RAM (the USB is mounted non-executable), sets the environment and
+# fills the destination arrays: D_ID D_NAME D_ROLE D_TYPE D_REPO (restic repository string) for enabled destinations.
 RESTIC=/tmp/restic
+D_ID=(); D_NAME=(); D_ROLE=(); D_TYPE=(); D_REPO=(); D_IDX=()
 mrb_restic_prep() {
   local bin; bin=$(cfg .restic_binary)
   [ -r "$bin" ] || { echo "restic binary missing: $bin" >&2; return 1; }
@@ -65,16 +83,69 @@ mrb_restic_prep() {
   export RESTIC_PASSWORD_FILE; RESTIC_PASSWORD_FILE=$(cfg .password_file)
   export RESTIC_CACHE_DIR; RESTIC_CACHE_DIR=$(cfg .cache_dir); [ -z "$RESTIC_CACHE_DIR" ] && RESTIC_CACHE_DIR=/tmp/mos-restic-backup/cache; mkdir -p "$RESTIC_CACHE_DIR"
   [ -s "$RESTIC_PASSWORD_FILE" ] || { echo "password file missing or empty: $RESTIC_PASSWORD_FILE" >&2; return 1; }
-  LOCAL_REPO=$(cfg .local_repo.path)
-  if cfg_true .local_repo.enabled && [ -z "$LOCAL_REPO" ]; then echo "settings: local_repo.path is not set (choose it in the plugin settings)" >&2; return 1; fi
-  cfg_true .local_repo.enabled || LOCAL_REPO=
-  CLOUD_REPO=""; CLOUD_OPTS=()
-  if cfg_true .cloud_repo.enabled; then
-    local rem dir rb rc bw tps
-    rem=$(cfg .cloud_repo.remote); dir=$(cfg .cloud_repo.dir)
-    rb=$(cfg .cloud_repo.rclone_binary); rc=$(cfg .cloud_repo.rclone_config)
-    bw=$(cfg .cloud_repo.bandwidth_limit); tps=$(cfg .cloud_repo.transactions_per_second)
-    CLOUD_REPO="rclone:$rem:$dir/repo"
-    CLOUD_OPTS=(-o "rclone.program=$rb" -o "rclone.args=serve restic --stdio --config $rc --tpslimit ${tps:-5}${bw:+ --bwlimit $bw} --onedrive-chunk-size 10M")
-  fi
+  D_ID=(); D_NAME=(); D_ROLE=(); D_TYPE=(); D_REPO=(); D_IDX=()
+  local n i t p rem dir
+  n=$(jq '(.destinations // []) | length' "$MRB_CFG")
+  for ((i=0; i<n; i++)); do
+    [ "$(jq -r ".destinations[$i].enabled // true" "$MRB_CFG")" = true ] || continue
+    t=$(jq -r ".destinations[$i].type" "$MRB_CFG")
+    if [ "$t" = folder ]; then
+      p=$(jq -r ".destinations[$i].path // empty" "$MRB_CFG")
+      [ -z "$p" ] && { echo "destination $(jq -r ".destinations[$i].name" "$MRB_CFG"): folder path is not set (choose it in the plugin settings)" >&2; return 1; }
+      D_REPO+=("$p")
+    elif [ "$t" = rclone ]; then
+      rem=$(jq -r ".destinations[$i].remote // empty" "$MRB_CFG"); dir=$(jq -r ".destinations[$i].dir // empty" "$MRB_CFG")
+      [ -z "$rem" ] && { echo "destination $(jq -r ".destinations[$i].name" "$MRB_CFG"): rclone remote is not set" >&2; return 1; }
+      D_REPO+=("rclone:$rem:$dir/repo")
+    else echo "unknown destination type: $t" >&2; return 1; fi
+    D_IDX+=("$i"); D_TYPE+=("$t")
+    D_ID+=("$(jq -r ".destinations[$i].id // \"d$i\"" "$MRB_CFG")")
+    D_NAME+=("$(jq -r ".destinations[$i].name // \"destination $i\"" "$MRB_CFG")")
+    D_ROLE+=("$(jq -r ".destinations[$i].role // \"offsite\"" "$MRB_CFG")")
+  done
+  return 0
+}
+
+# dest_opts <k>: restic options for destination k (index into the D_* arrays) -> array DOPTS
+dest_opts() {
+  DOPTS=()
+  [ "${D_TYPE[$1]}" = rclone ] || return 0
+  local i=${D_IDX[$1]} bw tps
+  bw=$(jq -r ".destinations[$i].bandwidth_limit // empty" "$MRB_CFG"); tps=$(jq -r ".destinations[$i].transactions_per_second // 5" "$MRB_CFG")
+  DOPTS=(-o "rclone.program=$(cfg .rclone.binary)" -o "rclone.args=serve restic --stdio --config $(cfg .rclone.config) --tpslimit ${tps} ${bw:+--bwlimit $bw} --onedrive-chunk-size 10M")
+}
+# dest_restic <k> <restic args...>: run restic against destination k
+dest_restic() { local k=$1; shift; dest_opts "$k"; "$RESTIC" -r "${D_REPO[$k]}" "${DOPTS[@]}" "$@"; }
+# dest_retention <k> <daily|weekly|monthly>
+dest_retention() { jq -r ".destinations[${D_IDX[$1]}].retention.$2 // .retention.${D_ROLE[$1]/offsite/cloud}.$2 // 0" "$MRB_CFG"; }
+# first destination index with a given role ('' if none)
+dest_first() { local k; for k in "${!D_ID[@]}"; do [ "${D_ROLE[$k]}" = "$1" ] && { echo "$k"; return; }; done; }
+# dest_find <name|id|local|cloud|offsite>
+dest_find() { local k; case "$1" in local) dest_first local; return ;; cloud|offsite) dest_first offsite; return ;; esac; for k in "${!D_ID[@]}"; do [ "${D_ID[$k]}" = "$1" ] && { echo "$k"; return; }; done; }
+
+# ---- file operations on a destination's side folder (flash bundles, published guide) ---------------------
+# folder type: <path>/<sub>; rclone type: <remote>:<dir>/<sub>
+dest_fpath() { local i=${D_IDX[$1]}; if [ "${D_TYPE[$1]}" = folder ]; then echo "$(jq -r ".destinations[$i].path" "$MRB_CFG")/$2"; else echo "$(jq -r ".destinations[$i].remote" "$MRB_CFG"):$(jq -r ".destinations[$i].dir" "$MRB_CFG")/$2"; fi; }
+dest_put() {   # dest_put <k> <local file or dir> <sub>   (copies; dirs copy their contents)
+  local tgt; tgt=$(dest_fpath "$1" "$3")
+  if [ "${D_TYPE[$1]}" = folder ]; then mkdir -p "$tgt" && if [ -d "$2" ]; then cp -a "$2"/. "$tgt"/; else cp -f "$2" "$tgt"/; fi
+  else local bw; bw=$(jq -r ".destinations[${D_IDX[$1]}].bandwidth_limit // empty" "$MRB_CFG")
+    "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" copy "$2" "$tgt" --tpslimit 5 ${bw:+--bwlimit $bw}; fi
+}
+dest_sync() {  # mirror a directory (removes stale files in the target)
+  local tgt; tgt=$(dest_fpath "$1" "$3")
+  if [ "${D_TYPE[$1]}" = folder ]; then mkdir -p "$tgt" && rsync -a --delete "$2"/ "$tgt"/
+  else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" sync "$2" "$tgt" --tpslimit 5; fi
+}
+dest_list() {  # names in <sub>, one per line
+  local tgt; tgt=$(dest_fpath "$1" "$2")
+  if [ "${D_TYPE[$1]}" = folder ]; then ls -1 "$tgt" 2>/dev/null; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" lsf "$tgt" --tpslimit 5 2>/dev/null; fi
+}
+dest_size() {  # size in bytes of <sub>/<name>
+  local tgt; tgt=$(dest_fpath "$1" "$2")
+  if [ "${D_TYPE[$1]}" = folder ]; then stat -c %s "$tgt/$3" 2>/dev/null; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" lsjson "$tgt" --tpslimit 5 2>/dev/null | jq -r --arg n "$3" '.[]|select(.Name==$n)|.Size'; fi
+}
+dest_delete() {  # delete <sub>/<name>
+  local tgt; tgt=$(dest_fpath "$1" "$2")
+  if [ "${D_TYPE[$1]}" = folder ]; then rm -f "$tgt/$3"; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" deletefile "$tgt/$3" --tpslimit 5 >/dev/null 2>&1; fi
 }

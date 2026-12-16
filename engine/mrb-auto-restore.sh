@@ -52,21 +52,18 @@ if [ -n "$EXISTING" ] && [ $FORCE -eq 0 ] && [ "$MODE" = run ]; then
   mrb_alert restore "Restore refused: $APPDATA already contains data. Remove it or use --force."; exit 1
 fi
 
-# 3. choose the repository
-pick() {
-  case "$1" in
-    local) [ -n "$LOCAL_REPO" ] && "$RESTIC" -r "$LOCAL_REPO" cat config >/dev/null 2>&1 && R=("$RESTIC" -r "$LOCAL_REPO") ;;
-    cloud) [ -n "$CLOUD_REPO" ] && "$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}" cat config >/dev/null 2>&1 && R=("$RESTIC" -r "$CLOUD_REPO" "${CLOUD_OPTS[@]}") ;;
-  esac
-}
-R=()
+# 3. choose the repository: --source local|cloud|<destination id>; auto = first local, else (after the network is up) the first off-site
+pick() { local k; k=$(dest_find "$1"); [ -n "$k" ] || return 1; dest_restic "$k" cat config >/dev/null 2>&1 || return 1; K=$k; return 0; }
+K=""
 if [ "$SRC" = auto ] || [ -z "$SRC" ]; then
-  pick local; USED=local; [ ${#R[@]} -eq 0 ] && { 
+  pick local || {
     t=0; WN=$(cfg .auto_restore.wait_network_seconds)
-    until curl -s -m5 -o /dev/null https://login.microsoftonline.com; do sleep 10; t=$((t+10)); [ $t -ge "$WN" ] && break; done
-    pick cloud; USED=cloud; }
-else pick "$SRC"; USED=$SRC; fi
-[ ${#R[@]} -gt 0 ] || { log "ABORT: no readable repository (source=$SRC)"; mrb_alert restore "Restore aborted: no readable backup repository"; exit 1; }
+    until curl -s -m5 -o /dev/null https://www.google.com || curl -s -m5 -o /dev/null https://login.microsoftonline.com; do sleep 10; t=$((t+10)); [ $t -ge "$WN" ] && break; done
+    pick offsite; }
+else pick "$SRC"; fi
+[ -n "$K" ] || { log "ABORT: no readable repository (source=$SRC)"; mrb_alert restore "Restore aborted: no readable backup repository"; exit 1; }
+USED=${D_NAME[$K]}
+R=(dest_restic "$K")
 SNAPJSON=$("${R[@]}" snapshots --json 2>/dev/null | jq -c 'sort_by(.time)|last')
 [ "$SNAPID" = latest ] && SNAPID=$(echo "$SNAPJSON" | jq -r '.id // empty')
 [ -n "$SNAPID" ] || { log "ABORT: no snapshots in the $USED repository"; mrb_alert restore "Restore aborted: no snapshots found"; exit 1; }
