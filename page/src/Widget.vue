@@ -11,6 +11,10 @@
         <v-icon :color="levelColor[d.level]" size="x-small" class="mr-1">mdi-circle</v-icon>
         <span class="flex-grow-1">{{ d.name }}</span><span>{{ d.lastOk ? ago(d.lastOk, status.now) : 'never' }}</span>
       </div>
+      <div v-if="snap.level !== 'none'" class="text-caption d-flex align-center mt-1">
+        <v-icon :color="levelColor[snap.level]" size="x-small" class="mr-1">mdi-circle</v-icon>
+        <span class="flex-grow-1">Snapshots</span><span>{{ snap.newest ? ago(snap.newest, status.now) : 'none yet' }}</span>
+      </div>
       <div v-if="next" class="text-caption mt-1">Next backup: {{ next.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</div>
     </template>
   </v-card>
@@ -18,12 +22,13 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { fetchStatus, summarize, destinationRows, nextBackup, ago, levelColor } from './status.js';
+import { fetchStatus, summarize, snapshotHealth, destinationRows, nextBackup, ago, levelColor } from './status.js';
 
 const status = ref(null);
 const error = ref(false);
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
+const snap = computed(() => snapshotHealth(status.value));
 const next = computed(() => nextBackup(status.value));
 const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
 const headline = computed(() => ({ ok: 'Protected', warn: 'Needs attention', bad: 'Problem', run: 'Backing up' }[lvl.value]));

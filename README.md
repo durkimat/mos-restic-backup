@@ -12,7 +12,7 @@ that a short, mostly automatic process.
 ## What the engine does (`engine/`)
 | Script | Job |
 |---|---|
-| `mrb-backup.sh` | Stop chosen containers, back up to a **local** restic repository, restart them, copy snapshots to a **cloud** repository (via the MOS rclone plugin), apply retention, weekly check |
+| `mrb-backup.sh` | Back up to a **local** restic repository (from read-only snapshots when enabled, pausing chosen containers for a second; otherwise stopping them and restarting afterwards), copy snapshots to a **cloud** repository (via the MOS rclone plugin), apply retention, weekly check |
 | `mrb-flash-sync.sh` | Keep a **second internal boot flash** (made once with MOS's own installer) in sync and bootable |
 | `mrb-flash-bundle.sh` | Weekly **encrypted archive of the boot flash** in the cloud, to build a new flash from |
 | `mrb-restore-verify.sh` | Monthly proof that backups restore: restore random files from the repository and compare |
@@ -20,6 +20,9 @@ that a short, mostly automatic process.
 | `mrb-boot-check.sh` | Alert when MOS booted from the backup flash |
 | `mrb-apply-schedule.sh` | Create the MOS cron jobs from `settings.json` |
 | `mrb-restic.sh` | Run restic against the local or cloud repository |
+| `mrb-snap.sh` | Snapshot provider functions (btrfs only today), shared by the next two |
+| `mrb-snapshots.sh` | Scheduled rollback snapshots, retention, browse, file restore, whole-folder rollback, scrub |
+| `mrb-subvol.sh` | Convert app folders to subvolumes and back (plan, swap, cleanup), find new app folders |
 | `mrb-browse.sh` | Read-only look inside a repository for the Restore page: restore points and the files in each |
 | `mrb-action.sh` | Actions from the page: restore (staging folder or in place, with dry run), integrity check, unlock, refresh sizes, password, second flash |
 
@@ -31,8 +34,19 @@ hardcoded. Status for a UI or widget is written to `status.json`; alerts use MOS
   space used, last integrity check, maintenance menu), boot flash and restore-test tiles, next scheduled run. A failed cloud copy is a *warning* while the local backup is fine.
 - **Restore**: pick a restore point, browse and tick what you need, restore into a separate staging folder (the default) or back over the live files
   (needs `RESTORE` typed; apps using those files are stopped and restarted; choose what happens to existing files), preview first.
+- **Snapshots** (btrfs pools): instant per-folder restore points, with scheduled history and retention; browse a snapshot and copy files back,
+  or roll a whole folder back (typed confirmation, the previous state is kept); convert app folders into subvolumes with a plan and a hardlink check;
+  optional backups taken from a snapshot so apps are not stopped; disk-error and scrub health. See `docs/SNAPSHOTS.md`.
 - **Setup**: step-by-step sections with a progress strip; settings can be saved to / loaded from a file (no secrets in it).
 - **Dashboard widget**: the same health, one line per backup location, next run.
+
+## Snapshots
+Needs a btrfs pool (other filesystems are detected and left alone; bcachefs is planned). Three jobs, kept apart: short-lived *backup snapshots*
+(the nightly run reads from them through a private mount namespace, so the repository still records the real paths and stays incremental),
+scheduled *rollback snapshots* (retention only ever touches the automatic ones) and snapshots you take by hand (never removed automatically).
+Apps are paused for about a second while a backup snapshot is taken, or left running, or stopped as before: set per app. Anything that cannot be
+snapshotted falls back to the old stop-copy-start method. `engine/mrb-snap.sh` is the only place that talks to btrfs.
+Tested on a throw-away btrfs image: `sudo bash tests/snapshots.test.sh`.
 
 ## Design principles
 - Every app folder under the Docker appdata path is included automatically, so new containers are covered.

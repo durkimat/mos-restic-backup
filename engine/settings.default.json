@@ -47,7 +47,9 @@
     "flash_sync": "15 5 * * *",
     "flash_bundle": "45 5 * * 0",
     "restore_verify": "0 6 1 * *",
-    "boot_check": "@reboot"
+    "boot_check": "@reboot",
+    "snapshots": "5 * * * *",
+    "scrub": "0 2 1 * *"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -91,5 +93,20 @@
     "config": "/boot/optional/plugins/rclone/rclone.conf"
   },
   "destinations": [],
-  "restic_version": ""
+  "restic_version": "",
+  "snapshots": {
+    "enabled": false,
+    "dir_name": ".snapshots",
+    "min_free_percent": 10,
+    "auto_convert_new_apps": false,
+    "scrub": {
+      "enabled": false
+    },
+    "backup_source": {
+      "enabled": false,
+      "container_mode": "pause",
+      "container_modes": {}
+    },
+    "policies": []
+  }
 }

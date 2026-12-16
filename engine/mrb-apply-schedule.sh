@@ -17,6 +17,8 @@ JOBS=(
   "flash_sync|mrb-flash-sync.sh|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && echo true || echo false)"
   "flash_bundle|mrb-flash-bundle.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
   "restore_verify|mrb-restore-verify.sh|$([ "$MASTER" = true ] && cfg_true .restore_verify.enabled && echo true || echo false)"
+  "snapshots|mrb-snapshots.sh run|$([ "$MASTER" = true ] && cfg_true .snapshots.enabled && echo true || echo false)"
+  "scrub|mrb-snapshots.sh scrub|$([ "$MASTER" = true ] && cfg_true .snapshots.scrub.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"
   "boot_restore|mrb-auto-restore.sh|true"
 )
@@ -27,11 +29,12 @@ jq "$FILT" "$TMP" > "$TMP.1" && mv "$TMP.1" "$TMP"
 i=0
 for j in "${JOBS[@]}"; do
   IFS='|' read -r key script en <<<"$j"
+  sargs=""; case "$script" in *" "*) sargs=" ${script#* }"; script=${script%% *} ;; esac
   sched=$(cfg ".schedule.$key"); [ "$key" = boot_restore ] && sched="@reboot"
   [ -z "$sched" ] && continue
   i=$((i+1))
-  jq --arg n "MOS Restic Backup: $key" --arg s "$sched" --arg p "$MRB_HOME/$script" --argjson e "$en" --arg id "$(date +%s)$i" \
-    '. + [{"id":$id,"name":$n,"schedule":$s,"command":("/bin/bash "+$p+" > /dev/null 2>&1"),"enabled":$e,"scriptPath":$p,"status":"stopped"}]' "$TMP" > "$TMP.1" && mv "$TMP.1" "$TMP"
+  jq --arg n "MOS Restic Backup: $key" --arg s "$sched" --arg p "$MRB_HOME/$script" --arg a "$sargs" --argjson e "$en" --arg id "$(date +%s)$i" \
+    '. + [{"id":$id,"name":$n,"schedule":$s,"command":("/bin/bash "+$p+$a+" > /dev/null 2>&1"),"enabled":$e,"scriptPath":$p,"status":"stopped"}]' "$TMP" > "$TMP.1" && mv "$TMP.1" "$TMP"
 done
 jq . "$TMP" >/dev/null || { echo "generated cron.json invalid, not applied" >&2; exit 1; }
 cat "$TMP" > "$CRON"

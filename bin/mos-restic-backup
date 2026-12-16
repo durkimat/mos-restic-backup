@@ -3,6 +3,10 @@
 #   --status      status.json written by the engine, plus a few live facts
 #   --snapshots <destination>        restore points in a destination (see mrb-browse.sh)
 #   --snapshot-ls <destination> <snapshot> <path>   folder contents inside a restore point
+#   --snap-list                       snapshot pools, policies, their snapshots, folders waiting to be converted (see mrb-snapshots.sh)
+#   --snap-ls <policy> <snapshot> <path>   folder contents inside a snapshot
+#   --subvol-plan <folder>            what converting a folder to a subvolume would do (and what blocks it)
+#   --subvol-plan-back <folder>       the same for converting a subvolume back to a plain folder
 #   --settings    merged settings (shipped defaults + user settings)
 #   --remotes     rclone remotes available for the cloud repository
 #   --containers  Docker containers with their bind mounts and whether each is covered by the backup
@@ -34,8 +38,12 @@ case "$1" in
            stale_hours:($cfg.alerts.stale_hours // 36),
            features:{local:([$cfg.destinations[]? | select(.enabled != false and .role=="local")] | length > 0),
                      cloud:([$cfg.destinations[]? | select(.enabled != false and .role=="offsite")] | length > 0),
-                     second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false), restore_verify:($cfg.restore_verify.enabled // false)}}' ;;
+                     snapshots:($cfg.snapshots.enabled // false), snapshot_backup:($cfg.snapshots.backup_source.enabled // false), second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false), restore_verify:($cfg.restore_verify.enabled // false)}}' ;;
   --settings) merged ;;
+  --snap-list) bash "$ENGINE/mrb-snapshots.sh" list ;;
+  --snap-ls) case "$2$3" in *[!A-Za-z0-9_.-]*) echo '{"error":"bad name"}'; exit 1 ;; esac; bash "$ENGINE/mrb-snapshots.sh" ls "$2" "$3" "${4:-/}" ;;
+  --subvol-plan) bash "$ENGINE/mrb-subvol.sh" plan "$2" ;;
+  --subvol-plan-back) bash "$ENGINE/mrb-subvol.sh" plan-unconvert "$2" ;;
   --snapshots) bash "$ENGINE/mrb-browse.sh" snapshots "$2" ;;
   --snapshot-ls) bash "$ENGINE/mrb-browse.sh" ls "$2" "$3" "${4:-/}" ;;
   --appdata) jq -n --arg a "$(appdata)" '{appdata:$a}' ;;

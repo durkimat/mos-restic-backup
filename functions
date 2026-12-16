@@ -58,6 +58,7 @@ run_backup_local()   { _detach bash "$ENGINE_DIR/mrb-backup.sh" --local; }
 run_flash_sync()     { _detach bash "$ENGINE_DIR/mrb-flash-sync.sh"; }
 run_flash_bundle()   { _detach bash "$ENGINE_DIR/mrb-flash-bundle.sh"; }
 run_restore_verify() { _detach bash "$ENGINE_DIR/mrb-restore-verify.sh"; }
+run_snapshots()      { _detach bash "$ENGINE_DIR/mrb-snapshots.sh" run; }
 
 run_action()         { _detach bash "$ENGINE_DIR/mrb-action.sh" "$PLG_DIR/settings.json"; }
 measure_sizes()      { _detach bash "$ENGINE_DIR/mrb-sizes.sh"; }

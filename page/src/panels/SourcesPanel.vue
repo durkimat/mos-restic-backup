@@ -30,7 +30,7 @@
         <tr v-if="!appRows.length"><td colspan="5" class="text-caption">No app folders found yet.</td></tr>
       </tbody>
     </v-table>
-    <div class="text-caption mt-1">Tick "stop the app" for apps that keep a database (Jellyfin, Prowlarr…): they pause for a few minutes while the local copy is taken, so the copy is consistent.</div>
+    <div class="text-caption mt-1">Tick this for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. If you turn on "Back up from a snapshot" (Snapshots tab) they are only paused for about a second and keep running.</div>
 
     <h4 class="mt-5 mb-1">Other folders</h4>
     <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center mb-1">

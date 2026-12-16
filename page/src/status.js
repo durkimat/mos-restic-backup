@@ -40,6 +40,9 @@ export const fetchPools = () => queryHelper(['--pools']);
 export const fetchSizes = () => queryHelper(['--sizes']);
 export const fetchSnapshots = (dest) => queryHelper(['--snapshots', dest], 120);
 export const snapshotLs = (dest, snap, path) => queryHelper(['--snapshot-ls', dest, snap, path || '/'], 120);
+export const fetchSnapList = () => queryHelper(['--snap-list'], 60);
+export const snapLs = (policy, snap, path) => queryHelper(['--snap-ls', policy, snap, path || '/'], 60);
+export const subvolPlan = (dir, back) => queryHelper([back ? '--subvol-plan-back' : '--subvol-plan', dir], 120);
 export const listFolder = (path) => queryHelper(['--ls', path]);
 export const passwordStatus = () => queryHelper(['--password-status']);
 export const passwordShow = () => queryHelper(['--password-show']);
@@ -143,9 +146,41 @@ export function summarize(s) {
     if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'The second boot flash is not in sync');
     if (f.restore_verify && (!s.restore_verify || s.restore_verify.result !== 'ok')) bump('warn', 'No successful restore test yet');
   }
+  if (f.snapshots) { const h = snapshotHealth(s); h.reasons.forEach((r) => bump(h.level === 'bad' ? 'bad' : 'warn', r)); }
   if (s.flash && s.flash.boot && s.flash.boot.running_from_backup) bump('bad', 'The NAS is running from the BACKUP boot flash');
   Object.values(s.alerts || {}).forEach((a) => bump('bad', a.message));
   return { level, reasons, running };
+}
+
+// Snapshot health from status.json (.snapshots.summary is written by the hourly snapshot job).
+//   level: ok | warn | bad | none ; rows: one per folder with scheduled snapshots
+const epochIso = (e) => (e ? new Date(e * 1000).toISOString() : null);
+export function snapshotHealth(s) {
+  const f = (s && s.features) || {};
+  if (!s || !f.snapshots) return { level: 'none', title: 'Snapshots are off', text: 'Instant restore points for your app folders. Set them up on the Snapshots tab.', rows: [], reasons: [] };
+  const sm = s.snapshots && s.snapshots.summary;
+  if (!sm) return { level: 'none', title: 'Waiting for the first snapshots', text: 'The snapshot job runs every hour.', rows: [], reasons: [] };
+  const reasons = []; let level = 'ok';
+  const bump = (l, why) => { reasons.push(why); if (l === 'bad' || (l === 'warn' && level === 'ok')) level = l; };
+  const rows = (sm.policies || []).filter((p) => p.enabled !== false).map((p) => {
+    const name = p.path.split('/').filter(Boolean).pop();
+    const iso = epochIso(p.newest_epoch); const age = ageHours(iso, s.now); const every = p.every_hours || 6;
+    const r = { id: p.id, name, path: p.path, count: p.count || 0, newest: iso };
+    if (!p.is_subvolume) { r.level = 'warn'; r.text = 'Not a subvolume yet: convert it to protect it'; }
+    else if (!iso) { r.level = 'none'; r.text = 'No snapshot yet'; }
+    else if (age > Math.max(3, every * 2.5)) { r.level = 'warn'; r.text = `No new snapshot for ${Math.round(age)} hours`; }
+    else { r.level = 'ok'; r.text = `Latest ${ago(iso, s.now)}, ${r.count} kept`; }
+    if (r.level === 'warn') bump('warn', `${name}: ${r.text}`);
+    return r;
+  });
+  if (!rows.length) bump('warn', 'No folder has scheduled snapshots yet');
+  (sm.pools || []).forEach((p) => {
+    if (p.device_errors > 0) bump('bad', `${p.mount}: the disks report errors (${p.device_errors} counters are not zero)`);
+    if (p.scrub && /error/i.test(p.scrub.summary || '') && !/no errors/i.test(p.scrub.summary)) bump('bad', `${p.mount}: the last scrub found problems`);
+    if (p.free_percent != null && p.free_percent < 10) bump('warn', `${p.mount} has only ${p.free_percent}% free: snapshots are paused`);
+  });
+  const newest = rows.map((r) => r.newest).filter(Boolean).sort().pop();
+  return { level, title: level === 'ok' ? 'Snapshots are healthy' : 'Snapshots need attention', text: newest ? `${rows.length} folder${rows.length === 1 ? '' : 's'} protected, newest snapshot ${ago(newest, s.now)}` : '', rows, reasons, newest };
 }
 
 export const levelColor = { ok: 'success', warn: 'warning', bad: 'error', none: 'grey', run: 'info' };

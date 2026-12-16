@@ -44,12 +44,13 @@ mrb_log_init() { MRB_LOG=$LOG_DIR/$1.log; }
 log() { echo "$(date '+%F %T') $*" | tee -a "${MRB_LOG:-$LOG_DIR/mrb.log}"; }
 
 # ---- status.json (read by the plugin page and the dashboard widget) -----------------------
-# status_set '<jq filter>'  e.g. status_set '.backup.result="ok"'
+# status_set '<jq filter>' [jq options such as --arg name value]  e.g. status_set '.backup.result="ok"'
 status_set() {
+  local flt=$1; shift
   (
     flock 7
     [ -s "$STATUS_FILE" ] || echo '{}' > "$STATUS_FILE"
-    jq "$1 | .updated=\"$(date -Is)\"" "$STATUS_FILE" > "$STATUS_FILE.tmp" 2>/dev/null && mv "$STATUS_FILE.tmp" "$STATUS_FILE"
+    jq "$@" "$flt | .updated=\"$(date -Is)\"" "$STATUS_FILE" > "$STATUS_FILE.tmp" 2>/dev/null && mv "$STATUS_FILE.tmp" "$STATUS_FILE"
   ) 7>"$STATUS_FILE.lock"
 }
 
@@ -150,10 +151,10 @@ dest_delete() {  # delete <sub>/<name>
 
 # ---- settings update (used by actions): apply a jq filter to the authoritative settings.json and the UI mailbox ----------
 MRB_MAILBOX=${MRB_MAILBOX:-/boot/optional/plugins/mos-restic-backup/settings.json}
-settings_update() {
-  local f
+settings_update() {   # settings_update '<jq filter>' [jq options such as --arg name value]
+  local f flt=$1; shift
   for f in "$MRB_SETTINGS" "$MRB_MAILBOX"; do
     [ -f "$f" ] || continue
-    jq "$1" "$f" > "$f.tmp" 2>/dev/null && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
+    jq "$@" "$flt" "$f" > "$f.tmp" 2>/dev/null && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
   done
 }

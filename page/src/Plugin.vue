@@ -4,10 +4,12 @@
     <v-tabs v-model="tab" class="mb-4">
       <v-tab value="status" prepend-icon="mdi-heart-pulse">Status</v-tab>
       <v-tab value="restore" prepend-icon="mdi-backup-restore">Restore</v-tab>
+      <v-tab value="snapshots" prepend-icon="mdi-camera-timer">Snapshots</v-tab>
       <v-tab value="settings" prepend-icon="mdi-cog-outline">Setup</v-tab>
     </v-tabs>
-    <Status v-show="tab === 'status'" @restore="openRestore" />
+    <Status v-show="tab === 'status'" @restore="openRestore" @snapshots="tab = 'snapshots'" />
     <Restore v-if="tab === 'restore'" :initial-dest="restoreDest" />
+    <Snapshots v-if="tab === 'snapshots'" />
     <Setup v-if="tab === 'settings'" />
   </div>
 </template>
@@ -17,6 +19,7 @@ import { ref } from 'vue';
 import Status from './Status.vue';
 import Restore from './Restore.vue';
 import Setup from './Setup.vue';
+import Snapshots from './Snapshots.vue';
 
 const tab = ref('status');
 const restoreDest = ref('');

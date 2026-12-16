@@ -20,6 +20,10 @@ START=$(date +%s)
 exec 9>/tmp/mrb-backup.lock
 flock -n 9 || { log "another backup run is active, exiting"; exit 0; }
 
+# A folder conversion or rollback swaps folders for a second or two: wait for it (it refuses to start while we run).
+exec 7>/tmp/mrb-subvol.lock
+flock -w 600 7 || { log "ABORT: a folder conversion has held its lock for 10 minutes"; mrb_alert backup "Backup skipped: a folder conversion is still running"; exit 1; }
+
 # Optional: wait for another job's lock (e.g. a nightly media mover) so they do not overlap.
 WLOCK=$(cfg .wait_for_lock.file); WSEC=$(cfg .wait_for_lock.seconds)
 if [ -n "$WLOCK" ] && [ "${WSEC:-0}" -gt 0 ]; then
@@ -127,23 +131,104 @@ if [ "$MODE" = dry ]; then
   exit 0
 fi
 
-# ---- stop containers, back up to the primary destination, restart ------------------------------------
-STOPPED=()
-restart_all() { local c; for c in "${STOPPED[@]}"; do docker start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
-mrb_atexit 'restart_all'
-while read -r c; do
-  [ -z "$c" ] && continue
-  if [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ]; then
-    docker stop -t 60 "$c" >/dev/null 2>&1 && { STOPPED+=("$c"); log "stopped $c"; }
-  fi
-done < <(cfg_list .stop_containers)
+# ---- stop or pause containers, take snapshots, back up to the primary destination, restart ---------------
+# With snapshots.backup_source.enabled the sources are read from read-only filesystem snapshots (see docs/SNAPSHOTS.md):
+# listed containers are paused for the second the snapshot takes (or left running), not stopped for the whole copy.
+# Anything that cannot be snapshotted, or any failure, falls back to the old method: stop, copy live, restart.
+. "$HERE/mrb-snap.sh"
+DOCKER=${MRB_DOCKER:-docker}
+STOPPED=(); PAUSED=(); BSNAPS=(); NSRUN=()
+restart_all() { local c; for c in "${STOPPED[@]}"; do "$DOCKER" start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
+unpause_all() { local c; for c in "${PAUSED[@]}"; do "$DOCKER" unpause "$c" >/dev/null 2>&1 && log "resumed $c"; done; PAUSED=(); }
+drop_backup_snaps() { local s; for s in "${BSNAPS[@]}"; do snap_delete "$s" || log "warning: could not delete backup snapshot $s"; done; BSNAPS=(); }
+mrb_atexit 'drop_backup_snaps'; mrb_atexit 'restart_all'; mrb_atexit 'unpause_all'     # runs in reverse: resume, restart, then delete the snapshots
+stop_one() { [ "$("$DOCKER" inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] && "$DOCKER" stop -t 60 "$1" >/dev/null 2>&1 && { STOPPED+=("$1"); log "stopped $1"; }; return 0; }
 
-log "backing up to ${D_NAME[$P]} (${#SRC[@]} sources)"
+SNAPMAP=$(mktemp); mrb_atexit 'rm -f "$SNAPMAP"'     # alternating lines: snapshot path, original path (parents first)
+declare -A ROOTSNAP=()
+backup_snap_of() {   # backup_snap_of <subvolume root> -> LASTSNAP = its read-only snapshot (taken once per run; not a subshell: it keeps state)
+  local r=$1 d
+  if [ -n "${ROOTSNAP[$r]:-}" ]; then LASTSNAP=${ROOTSNAP[$r]}; return 0; fi
+  d="$(snap_dir "$r")/backup/$(snap_id_for "$r")-$$"; mkdir -p "$(dirname "$d")" || return 1
+  snap_create_ro "$r" "$d" || return 1
+  BSNAPS+=("$d"); ROOTSNAP[$r]=$d; LASTSNAP=$d
+}
+take_backup_snapshots() {   # fills SNAPMAP; non-zero if any source that should be snapshotted could not be
+  local s r n; : > "$SNAPMAP"
+  for s in $(printf '%s\n' "${SRC[@]}" | sort); do
+    [ -d "$s" ] && snap_supported "$s" || continue
+    r=$(snap_root_of "$s") || continue
+    backup_snap_of "$r" || { log "snapshot of $r failed"; return 1; }
+    printf '%s\n%s\n' "$LASTSNAP${s#"$r"}" "$s" >> "$SNAPMAP"
+    while read -r n; do
+      [ -z "$n" ] && continue
+      backup_snap_of "$n" || { log "snapshot of $n failed"; return 1; }
+      printf '%s\n%s\n' "$LASTSNAP" "$n" >> "$SNAPMAP"
+    done < <(snap_nested "$s" | sort -u)
+  done
+  return 0
+}
+NS_SCRIPT='while read -r s && read -r t; do mount --bind "$s" "$t" || exit 97; done < "$1"; shift; exec "$@"'
+
+# a snapshot-served path is safe to leave running (or pause) only if everything the container mounts under a source is covered
+covered() {   # covered <container>
+  local b s
+  while read -r b; do
+    [ -z "$b" ] && continue
+    for s in "${SRC[@]}"; do
+      case "$b/" in "$s"/*) ;; *) case "$s/" in "$b"/*) ;; *) continue ;; esac ;; esac     # b and s overlap?
+      [ -d "$s" ] && snap_supported "$s" && snap_root_of "$s" >/dev/null || return 1
+    done
+  done < <("$DOCKER" inspect "$1" 2>/dev/null | jq -r '.[0].Mounts[]?|select(.Type=="bind")|.Source')
+  return 0
+}
+
+USE_SNAP=false
+if cfg_true .snapshots.backup_source.enabled; then
+  for s in "${SRC[@]}"; do      # snapshots left behind by a crashed run (we hold the backup lock, so none is in use)
+    d="$(snap_dir "$s" 2>/dev/null)/backup"; [ -d "$d" ] || continue
+    for o in "$d"/*; do [ -d "$o" ] && snap_delete "$o" && log "removed leftover backup snapshot $o"; done
+  done
+  DEFMODE=$(cfg .snapshots.backup_source.container_mode); DEFMODE=${DEFMODE:-pause}
+  declare -A CMODE=()
+  while read -r c; do
+    [ -z "$c" ] && continue
+    m=$(jq -r --arg c "$c" '.snapshots.backup_source.container_modes[$c] // empty' "$MRB_CFG"); m=${m:-$DEFMODE}
+    [ "$m" = stop ] || covered "$c" || { log "$c has data that cannot be snapshotted: it is stopped instead"; m=stop; }
+    CMODE[$c]=$m
+  done < <(cfg_list .stop_containers)
+  for c in "${!CMODE[@]}"; do [ "${CMODE[$c]}" = stop ] && stop_one "$c"; done
+  for c in "${!CMODE[@]}"; do
+    [ "${CMODE[$c]}" = pause ] && [ "$("$DOCKER" inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] && "$DOCKER" pause "$c" >/dev/null 2>&1 && { PAUSED+=("$c"); log "paused $c"; }
+  done
+  T0=$(date +%s.%N)
+  if take_backup_snapshots; then
+    unpause_all
+    if [ -s "$SNAPMAP" ]; then
+      NSRUN=(unshare -m --propagation private bash -c "$NS_SCRIPT" _ "$SNAPMAP")
+      if "${NSRUN[@]}" true 2>>"$MRB_LOG"; then
+        USE_SNAP=true; log "backing up from $((($(wc -l < "$SNAPMAP"))/2)) read-only snapshot(s) taken in $(awk -v a="$(date +%s.%N)" -v b="$T0" 'BEGIN{printf "%.1f", a-b}')s"
+      else log "could not mount the snapshots for the backup: falling back to stopping the apps"; fi
+    else log "nothing to snapshot (sources are not on a snapshot-capable filesystem)"; fi
+  else
+    unpause_all; drop_backup_snaps; log "snapshot failed: falling back to stopping the apps"
+  fi
+  if ! $USE_SNAP; then
+    NSRUN=(); drop_backup_snaps
+    for c in "${!CMODE[@]}"; do stop_one "$c"; done
+  fi
+  status_set ".backup.snapshot_source={\"used\":$USE_SNAP,\"snapshots\":${#BSNAPS[@]},\"time\":\"$(date -Is)\"}"
+else
+  while read -r c; do [ -n "$c" ] && stop_one "$c"; done < <(cfg_list .stop_containers)
+fi
+
+log "backing up to ${D_NAME[$P]} (${#SRC[@]} sources$($USE_SNAP && echo ', from snapshots'))"
 dest_opts "$P"
-nice -n 10 ionice -c3 "$RESTIC" -r "${D_REPO[$P]}" "${DOPTS[@]}" backup --tag nightly --exclude-caches \
+nice -n 10 ionice -c3 "${NSRUN[@]}" "$RESTIC" -r "${D_REPO[$P]}" "${DOPTS[@]}" backup --tag nightly --exclude-caches \
   --exclude-file "$EXCL" --host "$(hostname)" --json "${SRC[@]}" 2>>"$MRB_LOG" | tail -50 > /tmp/mrb-backup-json.$$
 rc=${PIPESTATUS[0]}
 SUMMARY=$(grep '"message_type":"summary"' /tmp/mrb-backup-json.$$ | tail -1); rm -f /tmp/mrb-backup-json.$$
+drop_backup_snaps
 restart_all
 if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
   log "backup to ${D_NAME[$P]} OK (restic exit $rc)"

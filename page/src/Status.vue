@@ -59,6 +59,21 @@
       <v-col v-if="!rows.length" cols="12"><v-alert type="info" variant="tonal">No backup location is set up yet. Open the Setup tab, step 1.</v-alert></v-col>
     </v-row>
 
+    <!-- snapshots -->
+    <h3 class="text-subtitle-1 mt-4 mb-2">Snapshots (instant undo)</h3>
+    <v-card class="pa-4" data-test="snapshots">
+      <div class="d-flex align-center mb-1">
+        <v-icon :color="levelColor[snap.level]" class="mr-2" size="small">mdi-circle</v-icon><strong>{{ snap.title }}</strong>
+        <v-spacer /><v-btn size="small" variant="text" append-icon="mdi-arrow-right" @click="$emit('snapshots')">Open</v-btn>
+      </div>
+      <div class="text-body-2">{{ snap.text }}</div>
+      <ul v-if="snap.reasons.length" class="pl-4 text-body-2 mt-1"><li v-for="r in snap.reasons" :key="r">{{ r }}</li></ul>
+      <div v-if="snap.rows.length" class="d-flex flex-wrap mt-2" style="gap: 4px 16px">
+        <span v-for="r in snap.rows" :key="r.id" class="text-caption"><v-icon :color="levelColor[r.level]" size="x-small" class="mr-1">mdi-circle</v-icon>{{ r.name }}: {{ r.newest ? ago(r.newest, status.now) : 'none yet' }}</span>
+      </div>
+      <div v-if="fromSnap" class="text-caption mt-2">Last backup was copied from a snapshot, so no app had to be stopped.</div>
+    </v-card>
+
     <!-- boot flash and restore test -->
     <h3 class="text-subtitle-1 mt-4 mb-2">Protecting the NAS itself</h3>
     <v-row>
@@ -97,12 +112,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { fetchStatus, fetchSettings, runAction, doAction, summarize, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
+import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
-defineEmits(['restore']);
+defineEmits(['restore', 'snapshots']);
 const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
+const snap = computed(() => snapshotHealth(status.value));
+const fromSnap = computed(() => !!(status.value && status.value.backup && status.value.backup.snapshot_source && status.value.backup.snapshot_source.used));
 const flash = computed(() => (status.value && status.value.flash) || {});
 const features = computed(() => (status.value && status.value.features) || {});
 const rv = computed(() => status.value && status.value.restore_verify);

@@ -132,10 +132,10 @@ describe('Restore page', () => {
 });
 
 describe('plugin shell and settings file', () => {
-  it('has Status, Restore and Setup tabs; the destination button jumps to Restore', async () => {
+  it('has Status, Restore, Snapshots and Setup tabs; the destination button jumps to Restore', async () => {
     mountIt(Plugin); await flushPromises(); await flushPromises();
     const tabs = [...document.querySelectorAll('.v-tab')].map((x) => x.textContent.trim());
-    expect(tabs).toEqual(['Status', 'Restore', 'Setup']);
+    expect(tabs).toEqual(['Status', 'Restore', 'Snapshots', 'Setup']);
     await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
   });
