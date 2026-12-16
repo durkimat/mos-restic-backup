@@ -19,7 +19,7 @@
       <div class="text-caption ml-12 mb-2">The nightly backup copies from a frozen snapshot, so apps keep running. Folders that cannot be snapshotted are backed up the old way.</div>
       <v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" />
       <v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" />
-      <div class="text-caption ml-12 mb-2">A new app's folder is converted for you (that app restarts once) and gets the standard snapshot schedule.</div>
+      <div class="text-caption ml-12 mb-2">The hourly snapshot job looks for new app folders, so a new app is picked up within the hour, not straight away. Its folder is converted (that app restarts once) and gets the standard snapshot schedule. If a backup is running at that moment it waits for the next hour.</div>
       <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
     </v-card>
 
@@ -74,6 +74,7 @@
     <!-- not yet protected -->
     <h3 class="text-subtitle-1 mt-4 mb-2">App folders without snapshots</h3>
     <v-card class="pa-2 mb-2">
+      <div v-if="list && list.unconverted.length && opt.auto" class="pa-3 pb-0 text-body-2" data-test="auto-note">Automatic protection is on: these are converted by the hourly job within the hour (waiting for the next run).</div>
       <v-list v-if="list && list.unconverted.length" density="compact">
         <v-list-item v-for="u in list.unconverted" :key="u" data-test="unconverted">
           <v-list-item-title>{{ u.split('/').pop() }}</v-list-item-title>
