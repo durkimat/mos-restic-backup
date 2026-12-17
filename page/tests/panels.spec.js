@@ -15,7 +15,7 @@ import FolderPicker from '../src/panels/FolderPicker.vue';
 const dir = existsSync('tests/fixtures/settings.json') ? 'tests/fixtures/' : 'tests/fixtures-sample/';
 const fx = (n) => JSON.parse(readFileSync(`${dir}${n}.json`, 'utf8'));
 const H = { '--settings': 'settings', '--remotes': 'remotes', '--containers': 'containers', '--disks': 'disks', '--pools': 'pools', '--sizes': 'sizes',
-  '--password-status': 'password-status', '--restic-info': 'restic-info', '--appdata': 'appdata', '--ls': 'ls', '--status': 'status' };
+  '--tree': 'tree', '--password-status': 'password-status', '--restic-info': 'restic-info', '--appdata': 'appdata', '--ls': 'ls', '--status': 'status' };
 let posts; let actionResult;
 beforeEach(() => {
   posts = []; actionResult = { state: 'ok', message: 'done', finished: new Date(Date.now() + 5000).toISOString() };
@@ -52,6 +52,17 @@ describe('schedule picker', () => {
   });
 });
 describe('what to back up', () => {
+  it('shows the folder tree by default and a plain list on request, and remembers the choice', async () => {
+    const store = {}; vi.stubGlobal('localStorage', { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } });
+    const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
+    expect(document.querySelector('[data-test=tree]')).toBeTruthy(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBe(0);
+    sp.view = 'list'; sp.saveView('list'); await flushPromises();
+    expect(document.querySelector('[data-test=tree]')).toBeNull(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBeGreaterThan(0);
+    expect(store['mrb-sources-view']).toBe('list'); w.unmount(); document.body.innerHTML = '';
+    const w2 = await setup(); expect(document.querySelector('[data-test=tree]')).toBeNull(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
   it('toggles exclusion groups, custom exclusions need a reason, unprotected folders can be decided', async () => {
     const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
     const g = sp.groups.find((x) => x.id === 'caches'); expect(g).toBeTruthy();

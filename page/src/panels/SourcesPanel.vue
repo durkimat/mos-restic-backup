@@ -11,10 +11,25 @@
       <v-btn size="x-small" class="ml-2 mt-1" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
     </v-alert>
 
-    <h4 class="mb-1">What is in the backup</h4>
-    <p class="text-caption mb-2">Open a folder to see its sub-folders and sizes. Ticked folders are backed up, struck-through ones are left out on purpose.
-      Greyed rows with a lock are switched on or off in the sections below. This view is for looking: changes are made below.</p>
+    <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 12px">
+      <h4 class="flex-grow-1">{{ view === 'tree' ? 'What is in the backup' : 'Other folders' }}</h4>
+      <v-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided data-test="view-toggle" @update:model-value="saveView">
+        <v-btn value="tree" size="small">Folder view</v-btn><v-btn value="list" size="small">List</v-btn>
+      </v-btn-toggle>
+    </div>
+    <template v-if="view === 'tree'">
+    <p class="text-caption mb-2">Open a folder to see its sub-folders and sizes. Tick a folder to back it up; untick one inside a backed-up folder to leave it out (you will be asked why).
+      Struck-through folders are left out on purpose. Greyed rows with a lock are switched on or off in the sections below.</p>
     <BackupTree :settings="s" data-test="backup-tree" @jump="jump" />
+    </template>
+    <template v-else>
+      <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center flex-wrap mb-1" style="gap: 2px 12px" data-test="extra-row">
+        <code class="flex-grow-1 path">{{ p }}</code><span>{{ fmt(extraSize(p)) }}</span>
+        <v-btn size="x-small" variant="text" color="error" @click="s.sources.extra_paths.splice(i, 1)">Remove</v-btn>
+      </div>
+      <div v-if="!s.sources.extra_paths.length" class="text-caption mb-1">No other folders are backed up.</div>
+      <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
+    </template>
 
     <h4 id="mrb-this-nas" class="mb-1 mt-5">This NAS</h4>
     <v-row dense>
@@ -37,13 +52,6 @@
       <div v-if="!appRows.length" class="text-caption pa-2">No app folders found yet.</div>
     </div>
     <div class="text-caption mt-1">Tick this for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. If you turn on "Back up from a snapshot" (Snapshots tab) they are only paused for about a second and keep running.</div>
-
-    <h4 class="mt-5 mb-1">Other folders</h4>
-    <div v-for="(p, i) in s.sources.extra_paths" :key="p" class="d-flex align-center flex-wrap mb-1" style="gap: 2px 12px">
-      <code class="flex-grow-1 path">{{ p }}</code><span>{{ fmt(extraSize(p)) }}</span>
-      <v-btn size="x-small" variant="text" color="error" @click="s.sources.extra_paths.splice(i, 1)">Remove</v-btn>
-    </div>
-    <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
 
     <h4 class="mt-5 mb-1">Left out on purpose <span v-if="excludedTotal" class="text-caption">(about {{ fmt(excludedTotal) }})</span></h4>
     <p class="text-caption mb-2">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</p>
@@ -103,6 +111,10 @@ s.sources.excludes = normaliseExcludes(s.sources.excludes);
 s.sources.appdata_skip = s.sources.appdata_skip || [];
 s.sources.ignore_uncovered = s.sources.ignore_uncovered || [];
 const fmt = fmtBytes;
+// Folder view (tree) or the plain list; remembered per browser, never needed for the page to work
+const readView = () => { try { return localStorage.getItem('mrb-sources-view') === 'list' ? 'list' : 'tree'; } catch (e) { return 'tree'; } };
+const view = ref(readView());
+const saveView = (v) => { try { localStorage.setItem('mrb-sources-view', v); } catch (e) { /* private window: fine */ } };
 const jump = (to) => { const el = document.getElementById(to === 'apps' ? 'mrb-appdata' : 'mrb-this-nas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 const measuring = ref(false); const pickerOpen = ref(false); const pickerMode = ref('extra'); const newPattern = ref('');
 const appdata = computed(() => ctx.appdata);

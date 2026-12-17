@@ -61,3 +61,44 @@ export function classify(path, ctx) {
   if (roots.some((x) => x === path || x.startsWith(`${path}/`))) return { state: 'contains' };
   return { state: 'none' };
 }
+
+// ---- editing (phase 2) ---------------------------------------------------------------------------------------------
+// What clicking the tick of a row does. Returns { kind, message? }:
+//   untick-root     the folder is one of the extra folders: remove it from the list
+//   untick-inside   the folder is inside an included one: leave it out (a reason is asked for)
+//   tick-add        add the folder to the extra folders
+//   tick-reinclude  remove the exclusion that names exactly this folder
+//   blocked         nothing changes; message says why and where to go instead
+export function editFor(path, ctx, opts = {}) {
+  const c = classify(path, ctx); const app = ctx.appdata || '';
+  if (opts.net) return { kind: 'blocked', message: 'Cloud-backed and network storage is not backed up from here.' };
+  if (c.state === 'managed-off') return { kind: 'blocked', message: 'Switched off in another section.', link: c.link };
+  if (c.state === 'managed') {
+    const isRoot = path === '/boot' || path === '/var/lib/docker/mos' || (app && path.startsWith(`${app}/`) && !path.slice(app.length + 1).includes('/'));
+    if (isRoot) return { kind: 'blocked', message: 'This one is switched on and off in another section.', link: c.link };
+    return { kind: 'untick-inside' };
+  }
+  if (c.state === 'included' || c.state === 'partly') return (ctx.extras || []).includes(path) ? { kind: 'untick-root' } : { kind: 'untick-inside' };
+  if (c.state === 'left-out') {
+    const e = findExclude(path, ctx.excludes);
+    if (e && e.pattern === path) return { kind: 'tick-reinclude', pattern: e.pattern };
+    const inherited = e && e.pattern.startsWith('/') && path !== e.pattern ? `a folder above it (${e.pattern})` : `the rule "${e ? e.pattern : '?'}"`;
+    return { kind: 'blocked', message: `Left out by ${inherited}${e && e.reason ? `: ${e.reason}` : ''}. Remove that rule first (under "Left out on purpose"); a folder cannot be brought back inside one that is left out.` };
+  }
+  if (c.state === 'contains' && (!app || under(app, path))) return { kind: 'blocked', message: 'App data or other backed-up folders are managed separately inside this folder. Tick the folders inside it instead.' };
+  return { kind: 'tick-add' };
+}
+// apply it to the settings object; `reason` is needed for untick-inside
+export function applyEdit(settings, path, edit, reason) {
+  const src = settings.sources;
+  if (edit.kind === 'untick-root') src.extra_paths = (src.extra_paths || []).filter((x) => x !== path);
+  else if (edit.kind === 'untick-inside') { if (!(src.excludes || []).some((e) => e.pattern === path)) (src.excludes = src.excludes || []).push({ pattern: path, reason: (reason || '').trim() }); }
+  else if (edit.kind === 'tick-add') {
+    const kept = (src.extra_paths || []).filter((x) => !x.startsWith(`${path}/`));
+    const nested = (src.extra_paths || []).length - kept.length;
+    src.extra_paths = kept.includes(path) ? kept : [...kept, path];
+    src.ignore_uncovered = (src.ignore_uncovered || []).filter((x) => x !== path);
+    return { nested };
+  } else if (edit.kind === 'tick-reinclude') src.excludes = (src.excludes || []).filter((e) => e.pattern !== edit.pattern);
+  return {};
+}

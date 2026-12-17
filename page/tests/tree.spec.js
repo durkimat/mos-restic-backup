@@ -74,3 +74,40 @@ describe('classify', () => {
   });
   it('a pool nothing covers is not covered', () => { expect(classify('/mnt/media-virtual-pool', ctx()).state).toBe('none'); });
 });
+
+import { editFor, applyEdit } from '../src/lib/tree.js';
+describe('editing', () => {
+  const S = () => ({ sources: { extra_paths: ['/mnt/fast/home'], excludes: [{ pattern: '/mnt/fast/home/big', reason: 'x' }, { pattern: '**/cache', reason: 'rebuilt' }], ignore_uncovered: [] } });
+  const C = (s, o = {}) => ({ boot: true, dockerState: true, appdata: '/mnt/fast/appdata', appSkip: ['prowlarr'], extras: s.sources.extra_paths, excludes: s.sources.excludes, known: [], ...o });
+  it('unticking an extra folder removes it', () => { const s = S(); const e = editFor('/mnt/fast/home', C(s)); expect(e.kind).toBe('untick-root'); applyEdit(s, '/mnt/fast/home', e); expect(s.sources.extra_paths).toEqual([]); });
+  it('unticking a folder inside an included one leaves it out, with the reason', () => {
+    const s = S(); const e = editFor('/mnt/fast/home/docs', C(s)); expect(e.kind).toBe('untick-inside'); applyEdit(s, '/mnt/fast/home/docs', e, ' not needed ');
+    expect(s.sources.excludes.at(-1)).toEqual({ pattern: '/mnt/fast/home/docs', reason: 'not needed' });
+    expect(classify('/mnt/fast/home/docs/a', C(s)).state).toBe('left-out');
+  });
+  it('unticking inside an app folder works, the app folder itself is managed elsewhere', () => {
+    const s = S(); expect(editFor('/mnt/fast/appdata/jellyfin/log', C(s)).kind).toBe('untick-inside');
+    expect(editFor('/mnt/fast/appdata/jellyfin', C(s))).toMatchObject({ kind: 'blocked', link: 'apps' });
+    expect(editFor('/boot', C(s)).kind).toBe('blocked');
+    expect(editFor('/mnt/fast/appdata/prowlarr/x', C(s)).kind).toBe('blocked');
+  });
+  it('ticking an uncovered folder adds it; nested extra folders it now covers are dropped', () => {
+    const s = S(); s.sources.extra_paths.push('/mnt/bulk/a/b'); s.sources.ignore_uncovered.push('/mnt/bulk/a');
+    const e = editFor('/mnt/bulk/a', C(s)); expect(e.kind).toBe('tick-add'); const r = applyEdit(s, '/mnt/bulk/a', e);
+    expect(s.sources.extra_paths).toEqual(['/mnt/fast/home', '/mnt/bulk/a']); expect(r.nested).toBe(1); expect(s.sources.ignore_uncovered).toEqual([]);
+  });
+  it('ticking a folder that holds app data is refused', () => { const s = S(); expect(editFor('/mnt/fast', C(s)).kind).toBe('blocked'); expect(editFor('/mnt/fast/appdata', C(s)).kind).toBe('blocked'); });
+  it('ticking a folder left out by its own exclusion brings it back', () => {
+    const s = S(); const e = editFor('/mnt/fast/home/big', C(s)); expect(e.kind).toBe('tick-reinclude'); applyEdit(s, '/mnt/fast/home/big', e);
+    expect(classify('/mnt/fast/home/big', C(s)).state).toBe('included');
+  });
+  it('ticking inside a left-out folder or one left out by a pattern is refused, naming the rule', () => {
+    const s = S(); const a = editFor('/mnt/fast/home/big/sub', C(s)); expect(a.kind).toBe('blocked'); expect(a.message).toContain('/mnt/fast/home/big');
+    const b = editFor('/mnt/fast/home/x/cache', C(s)); expect(b.kind).toBe('blocked'); expect(b.message).toContain('**/cache'); expect(b.message).toContain('rebuilt');
+  });
+  it('cloud storage cannot be ticked', () => { expect(editFor('/mnt/pool', C(S()), { net: true }).kind).toBe('blocked'); });
+  it('a plain unticked-then-ticked folder round trips', () => {
+    const s = S(); applyEdit(s, '/mnt/fast/home/docs', editFor('/mnt/fast/home/docs', C(s)), 'why');
+    const e = editFor('/mnt/fast/home/docs', C(s)); expect(e.kind).toBe('tick-reinclude'); applyEdit(s, '/mnt/fast/home/docs', e); expect(s.sources.excludes.length).toBe(2);
+  });
+});

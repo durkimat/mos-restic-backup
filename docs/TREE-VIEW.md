@@ -49,8 +49,8 @@ Tap targets are at least 40 px.
 
 ## Phases
 1. Read-only "what is included" tree and the managed-elsewhere rows (no change to how settings are edited). **Built**: `page/src/lib/tree.js` (rules), `page/src/panels/BackupTree.vue`, `engine/mrb-tree.sh`, helper `--tree`, action `measure_tree`. The header total is still the existing line above it; a "not covered" total per pool is left for later.
-2. Ticking and unticking, with the reason prompt and the conflict messages.
-3. Optional: a "Show as list" switch to keep the old lists for anyone who prefers them.
+2. Ticking and unticking, with the reason prompt and the conflict messages. **Built** (`editFor`/`applyEdit` in `page/src/lib/tree.js`).
+3. A "Folder view / List" switch (remembered in the browser) that swaps the tree for the old extra-folders list; everything else on the page stays in both. **Built**. Pool rows also say how much of the pool is backed up.
 
 ## Tests
 Rule engine unit tests (inclusion, nested extra folders, exclusions below, patterns, partly-included, managed rows);
