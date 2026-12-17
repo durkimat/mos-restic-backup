@@ -20,6 +20,7 @@
 #   --pools       storage pools mounted under /mnt with size and free space
 #   --ls <path>   list the sub-folders of a folder (for the folder picker)
 #   --sizes       cached sizes written by mrb-sizes.sh
+#   --tree <path>  sub-folders of a folder with the sizes measured so far (see mrb-tree.sh)
 #   --version     helper present
 # Nothing here writes anything.
 ENGINE=/boot/optional/mos-restic-backup
@@ -104,6 +105,7 @@ case "$1" in
     ( cd "$P" && for d in */; do [ -d "$d" ] && [ ! -L "${d%/}" ] && printf '%s\n' "${d%/}"; done ) 2>/dev/null | sort | jq -R . | jq -s --arg p "$P" --arg par "$(dirname "$P")" '{path:$p, parent:(if $p=="/" then null else $par end), dirs:.}' ;;
   --sizes)
     LOG=$(merged | jq -r '.log_dir // empty'); [ -s "$LOG/sizes.json" ] && cat "$LOG/sizes.json" || echo '{"measured":null,"items":[],"groups":[]}' ;;
+  --tree) bash "$ENGINE/mrb-tree.sh" list "$2" ;;
   --version) echo '{"helper":"mos-restic-backup","engine_present":'"$([ -r $ENGINE/mrb-lib.sh ] && echo true || echo false)"'}' ;;
   *) echo '{"error":"usage: --status|--settings|--remotes|--containers|--disks|--appdata|--version"}'; exit 1 ;;
 esac

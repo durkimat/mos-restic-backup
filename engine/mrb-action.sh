@@ -11,6 +11,7 @@
 #        snapshot_create {policy} | snapshot_delete {policy, snapshot} | snapshot_run |
 #        snapshot_restore {policy, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
 #        snapshot_rollback {policy, snapshot, confirm: ROLLBACK} |
+#        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
 # MRB_ACTION_DRY=1 checks everything and prints what it would do without changing anything.
 HERE=$(dirname "$(readlink -f "$0")")
@@ -184,6 +185,12 @@ refresh_stats)
   k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
   record_stats "$k" || fail "could not read ${D_NAME[$k]}"
   ok "size and snapshot count of ${D_NAME[$k]} refreshed" ;;
+measure_tree)
+  ok_path=0; for r in ${MRB_TREE_ALLOW:-/mnt /boot /var/lib/docker}; do case "$(arg path)" in "$r"|"$r"/*) ok_path=1 ;; esac; done
+  [ $ok_path = 1 ] || fail "that folder cannot be measured"
+  [ -n "$DRY" ] && ok "dry run: would measure the folders in $(arg path)"
+  out=$(bash "$HERE/mrb-tree.sh" measure "$(arg path)" 2>>"$MRB_LOG" | tail -1)
+  case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "${out#FAILED: }" ;; esac ;;
 snapshot_create|snapshot_delete|snapshot_run|snapshot_restore|snapshot_rollback|subvol_convert|subvol_unconvert|subvol_cleanup)
   . "$HERE/mrb-snap.sh"
   # run an engine script whose last output line is "OK: ..." or "FAILED: ..." and report it

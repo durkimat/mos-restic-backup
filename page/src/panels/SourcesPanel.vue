@@ -11,13 +11,18 @@
       <v-btn size="x-small" class="ml-2 mt-1" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
     </v-alert>
 
-    <h4 class="mb-1">This NAS</h4>
+    <h4 class="mb-1">What is in the backup</h4>
+    <p class="text-caption mb-2">Open a folder to see its sub-folders and sizes. Ticked folders are backed up, struck-through ones are left out on purpose.
+      Greyed rows with a lock are switched on or off in the sections below. This view is for looking: changes are made below.</p>
+    <BackupTree :settings="s" data-test="backup-tree" @jump="jump" />
+
+    <h4 id="mrb-this-nas" class="mb-1 mt-5">This NAS</h4>
     <v-row dense>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /><div class="text-caption ml-8">Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div></v-col>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /><div class="text-caption ml-8">Which containers belong to which stack.</div></v-col>
     </v-row>
 
-    <h4 class="mt-4 mb-1">App data</h4>
+    <h4 id="mrb-appdata" class="mt-4 mb-1">App data</h4>
     <div class="text-caption mb-1 path">Folder: {{ appdata || 'not found' }}</div>
     <!-- one row per folder: a grid on wide screens, stacked lines on narrow ones (container query, so it follows the width of this page, not the screen) -->
     <div class="app-list" data-test="app-list">
@@ -87,6 +92,7 @@
 <script setup>
 import { ref, computed, inject } from 'vue';
 import FolderPicker from './FolderPicker.vue';
+import BackupTree from './BackupTree.vue';
 import { runAction, fetchSizes } from '../status.js';
 import { fmtBytes } from '../lib/format.js';
 import { normaliseExcludes } from '../lib/model.js';
@@ -97,6 +103,7 @@ s.sources.excludes = normaliseExcludes(s.sources.excludes);
 s.sources.appdata_skip = s.sources.appdata_skip || [];
 s.sources.ignore_uncovered = s.sources.ignore_uncovered || [];
 const fmt = fmtBytes;
+const jump = (to) => { const el = document.getElementById(to === 'apps' ? 'mrb-appdata' : 'mrb-this-nas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 const measuring = ref(false); const pickerOpen = ref(false); const pickerMode = ref('extra'); const newPattern = ref('');
 const appdata = computed(() => ctx.appdata);
 const measuredAt = computed(() => ctx.sizes && ctx.sizes.measured);

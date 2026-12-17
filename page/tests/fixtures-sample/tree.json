@@ -1,0 +1,137 @@
+{
+ "/mnt/fast": {
+  "path": "/mnt/fast",
+  "measuring": false,
+  "dirs": [
+   {
+    "name": "appdata",
+    "path": "/mnt/fast/appdata",
+    "bytes": 1200000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "projects",
+    "path": "/mnt/fast/projects",
+    "bytes": 9500000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "media",
+    "path": "/mnt/fast/media",
+    "bytes": 210000000000,
+    "at": null,
+    "net": false
+   }
+  ]
+ },
+ "/mnt/fast/appdata": {
+  "path": "/mnt/fast/appdata",
+  "measuring": false,
+  "dirs": [
+   {
+    "name": "jellyfin",
+    "path": "/mnt/fast/appdata/jellyfin",
+    "bytes": 1100000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "prowlarr",
+    "path": "/mnt/fast/appdata/prowlarr",
+    "bytes": 40000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "qbittorrent",
+    "path": "/mnt/fast/appdata/qbittorrent",
+    "bytes": 200000000,
+    "at": null,
+    "net": false
+   }
+  ]
+ },
+ "/mnt/fast/appdata/jellyfin": {
+  "path": "/mnt/fast/appdata/jellyfin",
+  "measuring": false,
+  "dirs": [
+   {
+    "name": "config",
+    "path": "/mnt/fast/appdata/jellyfin/config",
+    "bytes": 3000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "cache",
+    "path": "/mnt/fast/appdata/jellyfin/cache",
+    "bytes": 900000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "data",
+    "path": "/mnt/fast/appdata/jellyfin/data",
+    "bytes": 200000000,
+    "at": null,
+    "net": false
+   }
+  ]
+ },
+ "/mnt/fast/projects": {
+  "path": "/mnt/fast/projects",
+  "measuring": false,
+  "dirs": [
+   {
+    "name": "Projects",
+    "path": "/mnt/fast/projects/Projects",
+    "bytes": 8000000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "esphome",
+    "path": "/mnt/fast/projects/esphome",
+    "bytes": 1000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "Downloads",
+    "path": "/mnt/fast/projects/Downloads",
+    "bytes": 1500000000,
+    "at": null,
+    "net": false
+   }
+  ]
+ },
+ "/mnt/fast/projects/Projects": {
+  "path": "/mnt/fast/projects/Projects",
+  "measuring": false,
+  "dirs": [
+   {
+    "name": "mos-restic-backup",
+    "path": "/mnt/fast/projects/Projects/mos-restic-backup",
+    "bytes": 120000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "nas-admin",
+    "path": "/mnt/fast/projects/Projects/nas-admin",
+    "bytes": 5000000,
+    "at": null,
+    "net": false
+   },
+   {
+    "name": "android-app",
+    "path": "/mnt/fast/projects/Projects/android-app",
+    "bytes": 7600000000,
+    "at": null,
+    "net": false
+   }
+  ]
+ }
+}

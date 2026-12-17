@@ -45,4 +45,12 @@ t "unlock" ok "$(act '{"type":"unlock","dest":"loc"}' unlock)"
 t "refresh stats" ok "$(act '{"type":"refresh_stats","dest":"loc"}' refresh_stats)"
 t "unknown destination" failed "$(act '{"type":"check","dest":"nope"}' check)"
 t "mailbox cleared of the action" null "$(jq -r '._action' "$T/mb.json")"
+# tree sizes (what-to-back-up tree)
+mkdir -p "$T/tr/a/deep" "$T/tr/b" "$T/tr/.mrb-old-x" "$T/tr/.snapshots"; head -c 3000 /dev/zero > "$T/tr/a/deep/f"
+t "tree lists folders without sizes at first" "2 null" "$(bash "$ENG/mrb-tree.sh" list "$T/tr" | jq -r '"\(.dirs|length) \(.dirs[0].bytes)"')"
+export MRB_TREE_ALLOW="$T"
+t "tree measure action" ok "$(act "{\"type\":\"measure_tree\",\"path\":\"$T/tr\"}" measure_tree)"
+t "measure refuses a folder outside the pools" failed "$(act '{"type":"measure_tree","path":"/etc"}' measure_tree)"
+t "tree list shows the size afterwards" 3000 "$(bash "$ENG/mrb-tree.sh" list "$T/tr" | jq -r '.dirs[]|select(.name=="a").bytes')"
+t "tree refuses .." "FAILED: bad path" "$(bash "$ENG/mrb-tree.sh" list "$T/tr/../tr")"
 [ $fail = 0 ] && echo "ALL ENGINE TESTS PASSED" || { echo "SOME ENGINE TESTS FAILED"; exit 1; }
