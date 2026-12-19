@@ -24,8 +24,11 @@ CACHE=$LOG_DIR/updates.json; HIST=$LOG_DIR/updates-history.json
 HEALTH_WAIT=${MRB_HEALTH_WAIT:-180}
 APPDATA=$(cfg .sources.appdata_dir); [ -z "$APPDATA" ] && APPDATA=$(jq -r '.appdata // empty' /boot/config/docker.json 2>/dev/null)
 
-die() { log "updates $CMD FAILED: $1"; echo "FAILED: $1"; exit 1; }
-step() { log "$*"; [ -n "${UPD_NAME:-}" ] && status_set '.updates.run={container:$c,step:$s,at:$t}' --arg c "$UPD_NAME" --arg s "$*" --arg t "$(date -Is)"; }
+# RUNLOG: what happened during this update or rollback, one {t,m} per step; shown live on the page and kept with the history entry
+RUNLOG='[]'
+runlog_add() { RUNLOG=$(echo "$RUNLOG" | jq -c --arg t "$(date -Is)" --arg m "$1" '. + [{t:$t,m:$m}]'); }
+die() { log "updates $CMD FAILED: $1"; if [ -n "${UPD_NAME:-}" ]; then runlog_add "FAILED: $1"; status_set '.updates.run.log=$l|.updates.run.failed=true' --argjson l "$RUNLOG"; fi; echo "FAILED: $1"; exit 1; }
+step() { log "$*"; [ -n "${UPD_NAME:-}" ] || return 0; runlog_add "$*"; status_set '.updates.run={container:$c,step:$s,at:$t,log:$l}' --arg c "$UPD_NAME" --arg s "$*" --arg t "$(date -Is)" --argjson l "$RUNLOG"; }
 insp()  { "$DOCKER" inspect "$1" 2>/dev/null | jq -c '.[0]'; }
 iinsp() { "$DOCKER" image inspect "$1" 2>/dev/null | jq -c '.[0]'; }
 
@@ -216,19 +219,21 @@ update() {
     step "taking a snapshot of ${#roots[@]} data folder(s)"
     SNAPS=$(snapshot_roots "$n" "$stamp" "${roots[@]}") || { start_deps_old "$n"; die "the snapshot failed: the app was started again with its old image"; }
   fi
+  [ ${#roots[@]} -gt 0 ] && step "snapshot done: $(echo "$SNAPS" | jq -r 'map(.snapshot)|join(", ")')"
   step "starting $n from the new image"
   if ! recreate "$n" pull; then
+    step "the new container could not be created: starting the old one again"
     "$DOCKER" start "$n" >>"$MRB_LOG" 2>&1 || { "$DOCKER" tag "$old_id" "$ref" && recreate "$n" keep; }; start_deps
-    rec=$(jq -nc --arg id "$id" --arg n "$n" --arg ref "$ref" --arg oi "$old_id" --arg tag "$tag" --arg ni "$new_id" --arg vf "$ver_from" --arg vt "$ver_to" --argjson s "$SNAPS" --arg t "$(date -Is)" \
-      '{id:$id,container:$n,image:$ref,old_image:$oi,rollback_tag:$tag,new_image:$ni,version_from:$vf,version_to:$vt,snapshots:$s,state:"failed",finished:$t,note:"the new container could not be created"}'); hist_add "$rec"
+    rec=$(jq -nc --arg id "$id" --arg n "$n" --arg ref "$ref" --arg oi "$old_id" --arg tag "$tag" --arg ni "$new_id" --arg vf "$ver_from" --arg vt "$ver_to" --argjson s "$SNAPS" --arg t "$(date -Is)" --argjson lg "$RUNLOG" \
+      '{id:$id,container:$n,image:$ref,old_image:$oi,rollback_tag:$tag,new_image:$ni,version_from:$vf,version_to:$vt,snapshots:$s,state:"failed",finished:$t,note:"the new container could not be created",log:$lg}'); hist_add "$rec"
     die "the new container could not be created (see the log). The old one was started again."
   fi
   step "waiting for $n to be healthy"
   local state=ok note=""
-  wait_healthy "$n" || { state=failed; note="the new version did not become healthy within ${HEALTH_WAIT}s"; }
+  if wait_healthy "$n"; then step "$n is healthy"; else state=failed; note="the new version did not become healthy within ${HEALTH_WAIT}s"; step "$n did not become healthy"; fi
   start_deps
-  rec=$(jq -nc --arg id "$id" --arg n "$n" --arg ref "$ref" --arg oi "$old_id" --arg tag "$tag" --arg ni "$new_id" --arg vf "$ver_from" --arg vt "$ver_to" --argjson s "$SNAPS" --arg st "$state" --arg note "$note" --arg t "$(date -Is)" \
-    '{id:$id,container:$n,image:$ref,old_image:$oi,rollback_tag:$tag,new_image:$ni,version_from:$vf,version_to:$vt,snapshots:$s,state:$st,finished:$t,note:$note}')
+  rec=$(jq -nc --arg id "$id" --arg n "$n" --arg ref "$ref" --arg oi "$old_id" --arg tag "$tag" --arg ni "$new_id" --arg vf "$ver_from" --arg vt "$ver_to" --argjson s "$SNAPS" --arg st "$state" --arg note "$note" --arg t "$(date -Is)" --argjson lg "$RUNLOG" \
+    '{id:$id,container:$n,image:$ref,old_image:$oi,rollback_tag:$tag,new_image:$ni,version_from:$vf,version_to:$vt,snapshots:$s,state:$st,finished:$t,note:$note,log:$lg}')
   hist_add "$rec"; prune_old "$n"
   [ "$state" = ok ] && after_update "$n" "$ver_to" "$proj_n" "$dir_n"
   status_set 'del(.updates.run)'
@@ -283,9 +288,11 @@ rollback() {
   step "putting the previous image back"
   "$DOCKER" tag "$old_id" "$ref" || die "could not re-tag the previous image"
   recreate "$n" keep || die "the container could not be recreated from the previous image (see the log)"
-  local okh=true; wait_healthy "$n" || okh=false
+  local okh=true; step "waiting for $n to be healthy"
+  if wait_healthy "$n"; then step "$n is healthy"; else okh=false; step "$n did not become healthy"; fi
   start_deps
-  hist_set "$(echo "$rec" | jq -r .id)" '.state="rolled_back"|.rolled_back=$t|.rollback_mode=$m|.old_folders=$o' --arg t "$(date -Is)" --arg m "$mode" --argjson o "$(printf '%s\n' "${moved[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')"
+  runlog_add "rolled back"
+  hist_set "$(echo "$rec" | jq -r .id)" '.state="rolled_back"|.rolled_back=$t|.rollback_mode=$m|.rollback_log=$lg|.old_folders=$o' --argjson lg "$RUNLOG" --arg t "$(date -Is)" --arg m "$mode" --argjson o "$(printf '%s\n' "${moved[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')"
   status_set 'del(.updates.run)'
   [ -s "$CACHE" ] && jq --arg n "$n" --arg v "$(echo "$rec" | jq -r '.version_from // empty')" '.containers|=map(if .name==$n then .status="available"|(if $v!="" then .version=$v else . end) else . end)' "$CACHE" > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
   [ "$okh" = true ] || die "rolled back, but $n is not healthy yet (see the log)"

@@ -42,3 +42,7 @@ MOS has an update check and one-click or scheduled update (both switched off on 
 
 ## Not built yet
 Notification when a pinned app falls far behind, an update window that stops starting new updates after a given time, the "protect before change" action for VMs/LXC, cloning hand-made containers.
+
+## Log of what happened
+
+Every update and rollback records its steps with the time (kept the image, downloaded, stopped, snapshot taken, started, healthy, dependants started, and the reason for a failure). The dialog shows them live while it runs and keeps them when it finishes. The same steps are stored with the entry in the History list (`log`, and `rollback_log` once rolled back), where "Show log" opens them. The full engine output is still in `updates.log` in the log folder.

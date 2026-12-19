@@ -65,7 +65,11 @@
     <div v-if="!(data && data.history && data.history.length)" class="text-body-2">Nothing has been updated from here yet.</div>
     <div v-for="h in (data && data.history) || []" :key="h.id" class="row-item" data-test="history-row">
       <div><b>{{ h.container }}</b> {{ h.version_from || '?' }} → {{ h.version_to || '?' }}<span class="text-caption"> · {{ ago(h.finished) }}</span></div>
-      <v-chip size="x-small" variant="tonal" :color="{ ok: 'success', failed: 'error', rolled_back: 'info', expired: undefined }[h.state]">{{ { ok: 'updated', failed: 'did not start', rolled_back: 'rolled back', expired: 'old' }[h.state] || h.state }}</v-chip>
+      <div class="d-flex align-center ga-2">
+        <v-btn v-if="logOf(h).length" size="x-small" variant="text" data-test="history-log-toggle" @click="openLog = openLog === h.id ? '' : h.id">{{ openLog === h.id ? 'Hide log' : 'Show log' }}</v-btn>
+        <v-chip size="x-small" variant="tonal" :color="{ ok: 'success', failed: 'error', rolled_back: 'info', expired: undefined }[h.state]">{{ { ok: 'updated', failed: 'did not start', rolled_back: 'rolled back', expired: 'old' }[h.state] || h.state }}</v-chip>
+      </div>
+      <pre v-if="openLog === h.id" class="runlog w-100" data-test="history-log">{{ logText(logOf(h)) }}</pre>
     </div>
 
     <!-- update -->
@@ -81,6 +85,7 @@
           </ol>
           <div class="text-body-2">The previous version and the snapshot are kept so you can roll back. This needs a minute or two of downtime.</div>
           <div v-if="ud.running" class="mt-3"><v-progress-linear indeterminate class="mb-1" /><div class="text-caption" data-test="step">{{ step || 'Starting…' }}</div></div>
+          <pre v-if="ud.running || ud.result" v-show="runlog.length" class="runlog mt-2" data-test="update-log">{{ logText(runlog) }}</pre>
           <v-alert v-if="ud.result" :type="ud.result.state === 'ok' ? 'success' : 'error'" variant="tonal" class="mt-3" data-test="update-result">{{ ud.result.message }}</v-alert>
         </v-card-text>
         <v-card-actions><v-spacer />
@@ -105,6 +110,7 @@
           </v-alert>
           <v-text-field v-if="rd.mode === 'both'" v-model="rd.confirm" density="compact" hide-details class="mt-2" label="Type ROLLBACK to confirm" data-test="rb-confirm" />
           <div v-if="rd.running" class="mt-3"><v-progress-linear indeterminate class="mb-1" /><div class="text-caption">{{ step || 'Working…' }}</div></div>
+          <pre v-if="rd.running || rd.result" v-show="runlog.length" class="runlog mt-2" data-test="rollback-log">{{ logText(runlog) }}</pre>
           <v-alert v-if="rd.result" :type="rd.result.state === 'ok' ? 'success' : 'error'" variant="tonal" class="mt-3" data-test="rollback-result">{{ rd.result.message }}</v-alert>
         </v-card-text>
         <v-card-actions><v-spacer />
@@ -123,7 +129,7 @@ import { fetchUpdates, fetchStatus, fetchSettings, saveSettings, doAction, ago }
 import { fromCron, describe } from './lib/schedule.js';
 
 const { xs } = useDisplay();
-const data = ref(null); const error = ref(''); const checking = ref(false); const note = ref(null); const step = ref(''); const running = ref('');
+const data = ref(null); const error = ref(''); const checking = ref(false); const note = ref(null); const step = ref(''); const running = ref(''); const runlog = ref([]); const openLog = ref('');
 const opt = reactive({ enabled: false, autoRollback: true, notify: true }); const optNote = ref(null); const cfg = ref(null); const stat = ref(null);
 const modeItems = [{ value: 'notify', title: 'Tell me only' }, { value: 'auto', title: 'Update automatically' }, { value: 'pinned', title: 'Never (stay on this version)' }];
 const modeOf = (name) => ((cfg.value && cfg.value.updates && cfg.value.updates.containers && cfg.value.updates.containers[name] && cfg.value.updates.containers[name].mode) || (cfg.value && cfg.value.updates && cfg.value.updates.default_mode) || 'notify');
@@ -165,26 +171,32 @@ async function check() {
   checking.value = false; await load();
 }
 let poll;
-function watch() { stopWatch(); poll = setInterval(async () => { try { const st = await fetchStatus(); step.value = (st.updates && st.updates.run && st.updates.run.step) || step.value; } catch (e) { /* keep waiting */ } }, 3000); }
+const logOf = (h) => (h && (h.state === 'rolled_back' && h.rollback_log && h.rollback_log.length ? h.rollback_log : h.log)) || [];
+const logText = (l) => l.map((e) => `${(e.t || '').slice(11, 19)}  ${e.m}`).join('\n');
+async function pullRun(name) { try { const st = await fetchStatus(); const r = st.updates && st.updates.run; if (r && r.container === name) { step.value = r.step || step.value; runlog.value = r.log || runlog.value; } } catch (e) { /* keep waiting */ } }
+function watch(name) { stopWatch(); runlog.value = []; poll = setInterval(() => pullRun(name), 2000); }
+// when the run is over, show its whole log: the finished entry in the history has it (a run that stopped early leaves it in the status)
+async function finishRun(name) { stopWatch(); await pullRun(name); await load(); const h = ((data.value && data.value.history) || []).filter((r) => r.container === name).pop(); const l = logOf(h); if (l.length > runlog.value.length) runlog.value = l; }
 function stopWatch() { if (poll) clearInterval(poll); poll = null; }
 onBeforeUnmount(stopWatch);
 
-function openUpdate(c) { Object.assign(ud, { open: true, c, running: false, result: null }); step.value = ''; }
+function openUpdate(c) { Object.assign(ud, { open: true, c, running: false, result: null }); step.value = ''; runlog.value = []; }
 async function runUpdate() {
-  ud.running = true; running.value = ud.c.name; watch();
+  ud.running = true; running.value = ud.c.name; watch(ud.c.name);
   try { ud.result = await act({ type: 'update_run', container: ud.c.name }, `Update ${ud.c.name}`, 3600000); } catch (e) { ud.result = { state: 'failed', message: String(e.message || e) }; }
-  stopWatch(); ud.running = false; running.value = ''; await load();
+  await finishRun(ud.c.name); ud.running = false; running.value = '';
 }
-function openRollback(c) { Object.assign(rd, { open: true, c, rec: last(c.name), mode: 'both', confirm: '', running: false, result: null }); step.value = ''; }
+function openRollback(c) { Object.assign(rd, { open: true, c, rec: last(c.name), mode: 'both', confirm: '', running: false, result: null }); step.value = ''; runlog.value = []; }
 async function runRollback() {
-  rd.running = true; running.value = rd.c.name; watch();
+  rd.running = true; running.value = rd.c.name; watch(rd.c.name);
   try { rd.result = await act({ type: 'update_rollback', container: rd.c.name, mode: rd.mode, confirm: rd.confirm }, `Roll back ${rd.c.name}`, 3600000); } catch (e) { rd.result = { state: 'failed', message: String(e.message || e) }; }
-  stopWatch(); rd.running = false; running.value = ''; await load();
+  await finishRun(rd.c.name); rd.running = false; running.value = '';
 }
 onMounted(load);
 </script>
 
 <style scoped>
 .path { word-break: break-all; }
+.runlog { font-size: 12px; line-height: 1.4; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 4px; background: rgba(var(--v-theme-on-surface), 0.06); }
 .row-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
 </style>

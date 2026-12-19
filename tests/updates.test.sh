@@ -129,6 +129,8 @@ L=$(grep -n -E '^docker stop' "$DK_LOG" | head -2 | tr '\n' ' '); echo "$L" | gr
 grep -q "^compose .* up -d --no-deps depc" "$DK_LOG" && ok "dependant is brought back after the app" || bad "dependant is brought back after the app"
 [ "$(grep -n 'up -d --no-deps app1c' "$DK_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n 'up -d --no-deps depc' "$DK_LOG" | head -1 | cut -d: -f1)" ] && ok "in that order" || bad "in that order"
 t "no progress marker is left behind" null "$(jq -r '.updates.run' "$T/log/status.json")"
+H=$T/log/updates-history.json
+t "the update keeps a step-by-step log" "yes" "$(jq -r '[.[]|select(.container=="app1c" and .state=="ok")][-1].log|map(.m)|if (map(test("downloading"))|any) and (map(test("snapshot done"))|any) and (map(test("is healthy"))|any) then "yes" else "no" end' "$H")"
 t "update with the same image is a no-op" "OK: app1c is already up to date" "$(U update app1c)"
 
 # the compose update told MOS its stack is current (nothing else in the stack was waiting)
@@ -144,6 +146,7 @@ t "image is the previous one" sha256:old1 "$(cat "$T/dk/img-app1c")"
 t "the state before the rollback is kept aside" 1 "$(ls -d "$AD"/.mrb-old-app1-* 2>/dev/null | wc -l)"
 t "history says rolled back" rolled_back "$(hist '.[0].state')"
 t "after a rollback the check list shows the update as available again" available "$(jq -r '.containers[]|select(.name=="app1c").status' "$C")"
+t "the rollback keeps its log with the entry" "yes" "$(jq -r '[.[]|select(.container=="app1c" and .state=="rolled_back")][-1].rollback_log|map(.m)|if (map(test("putting the previous image back"))|any) and (map(test("rolled back"))|any) then "yes" else "no" end' "$H")"
 t "nothing left to roll back" "FAILED: there is no update to roll back for app1c" "$(U rollback app1c both)"
 btrfs subvolume show "$AD/app1" >/dev/null 2>&1 && ok "the folder is a subvolume again" || bad "the folder is a subvolume again"
 

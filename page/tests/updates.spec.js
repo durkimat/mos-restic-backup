@@ -19,7 +19,7 @@ const makeUpd = () => ({
     { name: 'tool', image: 'tool:local', state: 'running', status: 'local', version: '', created: hrs(50), source: '', folders: [], can_update: true, blocked_because: '', dependants: [], method: 'compose', reason: 'built on this NAS' },
   ],
   history: [
-    { id: 'jellyfin-1', container: 'jellyfin', image: 'x/jelly:latest', version_from: '12.3', version_to: '12.4', state: 'ok', finished: hrs(5), snapshots: [] },
+    { id: 'jellyfin-1', container: 'jellyfin', image: 'x/jelly:latest', version_from: '12.3', version_to: '12.4', state: 'ok', finished: hrs(5), snapshots: [], log: [{ t: '2026-12-19T10:00:01+00:00', m: 'downloading the new image of x/jelly:latest' }, { t: '2026-12-19T10:01:10+00:00', m: 'jellyfin is healthy' }] },
     { id: 'prowlarr-1', container: 'prowlarr', image: 'x/prow:latest', version_from: '3.0', version_to: '3.1', state: 'rolled_back', finished: hrs(80), snapshots: [] },
   ],
 });
@@ -117,6 +117,13 @@ describe('Updates tab', () => {
     await click(q('[data-test=check]'));
     await vi.waitFor(() => expect(actions()).toEqual([{ type: 'update_check' }]), { timeout: 8000 });
   }, 15000);
+  it('each finished update can show its log of steps', async () => {
+    mountIt(Updates); await flushPromises();
+    expect(q('[data-test=history-log]')).toBeNull();
+    const btn = q('[data-test=history-log-toggle]');
+    expect(btn).toBeTruthy(); btn.click(); await flushPromises();
+    expect(q('[data-test=history-log]').textContent).toContain('10:00:01  downloading the new image');
+  });
   it('lists the history in plain words', async () => {
     mountIt(Updates); await flushPromises();
     const rows = qa('[data-test=history-row]').map((r) => r.textContent.replace(/\s+/g, ' '));
