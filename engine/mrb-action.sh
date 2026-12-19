@@ -11,6 +11,7 @@
 #        snapshot_create {policy} | snapshot_delete {policy, snapshot} | snapshot_run |
 #        snapshot_restore {policy, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
 #        snapshot_rollback {policy, snapshot, confirm: ROLLBACK} |
+#        update_check | update_run {container} | update_rollback {container, mode: both|image, confirm: ROLLBACK (mode both)}
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
 # MRB_ACTION_DRY=1 checks everything and prints what it would do without changing anything.
@@ -185,6 +186,17 @@ refresh_stats)
   k=$(dest_find "$(arg dest)"); [ -n "$k" ] || fail "that backup location is not available"
   record_stats "$k" || fail "could not read ${D_NAME[$k]}"
   ok "size and snapshot count of ${D_NAME[$k]} refreshed" ;;
+update_check|update_run|update_rollback)
+  . "$HERE/mrb-snap.sh"
+  sub() { local out; out=$("$@" 2>>"$MRB_LOG" | tail -1); case "$out" in OK:*) ok "${out#OK: }" ;; FAILED:*) fail "${out#FAILED: }" ;; *) fail "unexpected result: ${out:-nothing}" ;; esac; }
+  CN=$(arg container); case "$CN" in *[!A-Za-z0-9_.-]*) fail "bad container name" ;; esac
+  case "$TYPE" in
+  update_check) [ -n "$DRY" ] && ok "dry run: would look for newer images"; sub bash "$HERE/mrb-updates.sh" check ;;
+  update_run)   [ -n "$DRY" ] && ok "dry run: would update $CN"; sub bash "$HERE/mrb-updates.sh" update "$CN" ;;
+  update_rollback)
+    RM=$(arg mode); [ "$RM" = both ] && [ "$(arg confirm)" != ROLLBACK ] && fail "to put the data back as well type ROLLBACK to confirm"
+    [ -n "$DRY" ] && ok "dry run: would roll $CN back ($RM)"; sub bash "$HERE/mrb-updates.sh" rollback "$CN" "$RM" ;;
+  esac ;;
 measure_tree)
   ok_path=0; for r in ${MRB_TREE_ALLOW:-/mnt /boot /var/lib/docker}; do case "$(arg path)" in "$r"|"$r"/*) ok_path=1 ;; esac; done
   [ $ok_path = 1 ] || fail "that folder cannot be measured"
