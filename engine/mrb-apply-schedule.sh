@@ -19,6 +19,7 @@ JOBS=(
   "restore_verify|mrb-restore-verify.sh|$([ "$MASTER" = true ] && cfg_true .restore_verify.enabled && echo true || echo false)"
   "snapshots|mrb-snapshots.sh run|$([ "$MASTER" = true ] && cfg_true .snapshots.enabled && echo true || echo false)"
   "updates|mrb-updates.sh run|$([ "$MASTER" = true ] && cfg_true .updates.enabled && echo true || echo false)"
+  "cpu|mrb-cpu.sh apply|$([ "$MASTER" = true ] && cfg_true .cpu.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"
   "boot_restore|mrb-auto-restore.sh|true"
 )
@@ -39,4 +40,5 @@ done
 jq . "$TMP" >/dev/null || { echo "generated cron.json invalid, not applied" >&2; exit 1; }
 cat "$TMP" > "$CRON"
 [ -z "${MRB_CRON_JSON:-}" ] && /usr/local/bin/mos-cron_update
+[ -z "${MRB_CRON_JSON:-}" ] && cfg_true .cpu.enabled && bash "$HERE/mrb-cpu.sh" apply >/dev/null 2>&1
 echo "cron updated: $(jq -r '[.[]|select(.name|startswith("MOS Restic Backup:"))|.name]|length' "$CRON") managed entries"

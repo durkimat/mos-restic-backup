@@ -15,7 +15,7 @@ import FolderPicker from '../src/panels/FolderPicker.vue';
 const dir = existsSync('tests/fixtures/settings.json') ? 'tests/fixtures/' : 'tests/fixtures-sample/';
 const fx = (n) => JSON.parse(readFileSync(`${dir}${n}.json`, 'utf8'));
 const H = { '--settings': 'settings', '--remotes': 'remotes', '--containers': 'containers', '--disks': 'disks', '--pools': 'pools', '--sizes': 'sizes',
-  '--tree': 'tree', '--password-status': 'password-status', '--restic-info': 'restic-info', '--appdata': 'appdata', '--ls': 'ls', '--status': 'status' };
+  '--tree': 'tree', '--password-status': 'password-status', '--restic-info': 'restic-info', '--appdata': 'appdata', '--ls': 'ls', '--status': 'status', '--cpu': 'cpu' };
 let posts; let actionResult;
 beforeEach(() => {
   posts = []; actionResult = { state: 'ok', message: 'done', finished: new Date(Date.now() + 5000).toISOString() };

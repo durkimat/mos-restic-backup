@@ -44,6 +44,10 @@
           <v-expansion-panel-text><FlashPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
         <v-expansion-panel>
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-thermometer</v-icon>CPU power and heat</v-expansion-panel-title>
+          <v-expansion-panel-text><CpuPanel :settings="s" /></v-expansion-panel-text>
+        </v-expansion-panel>
+        <v-expansion-panel>
           <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced</v-expansion-panel-title>
           <v-expansion-panel-text><AdvancedPanel :settings="s" @import-settings="applyImport" /></v-expansion-panel-text>
         </v-expansion-panel>
@@ -70,6 +74,7 @@ import SourcesPanel from './panels/SourcesPanel.vue';
 import SchedulePanel from './panels/SchedulePanel.vue';
 import FlashPanel from './panels/FlashPanel.vue';
 import AdvancedPanel from './panels/AdvancedPanel.vue';
+import CpuPanel from './panels/CpuPanel.vue';
 import { fetchSettings, fetchRemotes, fetchContainers, fetchDisks, fetchAppdata, fetchPools, fetchSizes, listFolder, passwordStatus, resticInfo, fetchStatus, saveSettings } from './status.js';
 import { check as runCheck } from './lib/validate.js';
 import { normaliseExcludes } from './lib/model.js';
@@ -111,6 +116,7 @@ function shape(v) {
   v.rclone = { binary: '', config: '', ...(v.rclone || {}) };
   v.alerts = { notify: true, stale_hours: 36, ...(v.alerts || {}) };
   v.schedule = v.schedule || {};
+  v.cpu = { enabled: false, boost: 'limited', max_mhz: 4200, energy: 'balance_power', ...(v.cpu || {}) };
   v.wait_for_lock = { file: '', seconds: 0, ...(v.wait_for_lock || {}) };
   ['second_flash', 'flash_bundle', 'restore_verify', 'publish'].forEach((k) => { v[k] = v[k] || {}; });
   return v;

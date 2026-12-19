@@ -22,6 +22,7 @@
 #   --sizes       cached sizes written by mrb-sizes.sh
 #   --updates     container image updates: last check and history (see mrb-updates.sh)
 #   --tree <path>  sub-folders of a folder with the sizes measured so far (see mrb-tree.sh)
+#   --cpu         CPU temperature, speed, boost and energy preference (see mrb-cpu.sh)
 #   --version     helper present
 # Nothing here writes anything.
 ENGINE=/boot/optional/mos-restic-backup
@@ -108,6 +109,7 @@ case "$1" in
     LOG=$(merged | jq -r '.log_dir // empty'); [ -s "$LOG/sizes.json" ] && cat "$LOG/sizes.json" || echo '{"measured":null,"items":[],"groups":[]}' ;;
   --updates) bash "$ENGINE/mrb-updates.sh" list ;;
   --tree) bash "$ENGINE/mrb-tree.sh" list "$2" ;;
+  --cpu) bash "$ENGINE/mrb-cpu.sh" status ;;
   --version) echo '{"helper":"mos-restic-backup","engine_present":'"$([ -r $ENGINE/mrb-lib.sh ] && echo true || echo false)"'}' ;;
   *) echo '{"error":"usage: --status|--settings|--remotes|--containers|--disks|--appdata|--version"}'; exit 1 ;;
 esac

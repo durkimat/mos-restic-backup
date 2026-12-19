@@ -39,6 +39,7 @@ export const fetchAppdata = () => queryHelper(['--appdata']);
 export const fetchPools = () => queryHelper(['--pools']);
 export const fetchSizes = () => queryHelper(['--sizes']);
 export const fetchUpdates = () => queryHelper(['--updates'], 30);
+export const fetchCpu = () => queryHelper(['--cpu'], 15);
 export const fetchTree = (path) => queryHelper(['--tree', path], 30);
 export const fetchSnapshots = (dest) => queryHelper(['--snapshots', dest], 120);
 export const snapshotLs = (dest, snap, path) => queryHelper(['--snapshot-ls', dest, snap, path || '/'], 120);

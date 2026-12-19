@@ -1,0 +1,1 @@
+{"supported":true,"driver":"amd-pstate-epp","governor":"powersave","epp":"balance_power","epp_choices":["default","performance","balance_performance","balance_power","power"],"dynamic_epp":"disabled","can_epp":true,"boost":false,"hardware_max_mhz":5137,"lowest_mhz":419,"cap_mhz":3801,"busiest_core_mhz":3767,"temperature_c":54}
