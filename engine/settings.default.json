@@ -50,7 +50,10 @@
     "boot_check": "@reboot",
     "snapshots": "5 * * * *",
     "updates": "30 6 * * *",
-    "cpu": "@reboot"
+    "cpu": "@reboot",
+    "rehearsal": "20 4 * * *",
+    "rehearsal_cloud": "50 4 * * 5",
+    "readiness": "55 4 * * *"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -120,5 +123,11 @@
     "boost": "limited",
     "max_mhz": 4200,
     "energy": "balance_power"
+  },
+  "rehearsal": {
+    "enabled": true,
+    "include": ["/boot", "/var/lib/docker/mos"],
+    "defer_while": ["/tmp/media-localize.lock", "/tmp/media-mover.lock"],
+    "scratch_dir": ""
   }
 }

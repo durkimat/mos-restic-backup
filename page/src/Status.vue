@@ -24,6 +24,19 @@
       </div>
     </v-card>
 
+    <!-- recovery readiness -->
+    <h3 class="text-subtitle-1 mb-2">Recovery readiness</h3>
+    <v-card class="pa-4 mb-4" data-test="readiness">
+      <div class="text-body-2 mb-2">For each way the NAS can fail: has the way back been <b>proven</b> recently? A backup nobody has restored is only a hope.</div>
+      <div v-for="i in ready" :key="i.id" class="row-item" :data-test="'ready-' + i.id">
+        <div class="d-flex align-center" style="min-width: 0; gap: 8px">
+          <v-icon :color="readyColor[i.state]" size="small">{{ readyIcon[i.state] }}</v-icon>
+          <div><b>{{ i.title }}</b><div class="text-caption">{{ i.detail }}</div></div>
+        </div>
+        <div class="text-caption text-right">{{ i.proven ? `proven ${ago(i.proven, status && status.now)}` : readyWord[i.state] }}<div v-if="i.how" class="text-medium-emphasis">{{ i.how }}</div></div>
+      </div>
+    </v-card>
+
     <!-- one tile per place backups are kept -->
     <h3 class="text-subtitle-1 mb-2">Where your backups are kept</h3>
     <v-row>
@@ -115,6 +128,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { readiness } from './lib/readiness.js';
 import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
 defineEmits(['restore', 'snapshots']);
@@ -122,6 +136,10 @@ const status = ref(null); const error = ref(''); const busy = ref(''); const act
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
+const ready = computed(() => readiness(status.value));
+const readyColor = { ok: 'success', stale: 'warning', untested: 'grey', problem: 'error' };
+const readyIcon = { ok: 'mdi-check-circle', stale: 'mdi-clock-alert-outline', untested: 'mdi-help-circle-outline', problem: 'mdi-alert-circle' };
+const readyWord = { ok: 'proven', stale: 'overdue', untested: 'not proven yet', problem: 'problem' };
 const snapPools = computed(() => ((status.value && status.value.snapshots && status.value.snapshots.summary && status.value.snapshots.summary.pools) || []).map((p) => ({ ...p, scrub: scrubInfo(p, status.value.now ? new Date(status.value.now).getTime() : Date.now()) })));
 const fromSnap = computed(() => !!(status.value && status.value.backup && status.value.backup.snapshot_source && status.value.backup.snapshot_source.used));
 const flash = computed(() => (status.value && status.value.flash) || {});
@@ -161,3 +179,7 @@ async function maint(d, action, label) {
 onMounted(() => { load(); timer = setInterval(load, 15000); });
 onUnmounted(() => clearInterval(timer));
 </script>
+
+<style scoped>
+.row-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
+</style>

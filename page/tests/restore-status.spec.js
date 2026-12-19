@@ -86,6 +86,13 @@ describe('Status page', () => {
     expect(actionPosts()).toContainEqual({ type: 'check', read_percent: 0, dest: 'local-1' });
     expect(text()).toContain('all good');
   });
+  it('lists how each kind of failure has been proven on the Status page', async () => {
+    status.rehearsal = { local: { result: 'ok', finished: hrs(5), identical: 800, left_out: 0 } };
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Recovery readiness');
+    expect(document.querySelector('[data-test=ready-config]').textContent).toContain('800 files');
+    expect(document.querySelector('[data-test=ready-pool]').textContent).toContain('not proven yet');
+  });
   it('the widget shows the same health with one line per destination', async () => {
     mountIt(Widget); await flushPromises(); await flushPromises();
     expect(text()).toContain('Protected'); expect(text()).toContain('Disk'); expect(text()).toContain('OneDrive'); expect(text()).toContain('Next backup');

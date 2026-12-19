@@ -87,6 +87,7 @@ export async function doAction(settings, action, label, timeoutMs = 600000) {
 }
 
 import { nextRuns, describe, fromCron } from './lib/schedule.js';
+import { readinessReasons } from './lib/readiness.js';
 
 const ageHours = (iso, now) => (iso ? (new Date(now || Date.now()) - new Date(iso)) / 3.6e6 : Infinity);
 
@@ -147,8 +148,9 @@ export function summarize(s) {
   if (s.enabled) {
     destinationRows(s).forEach((r) => { if (r.level === 'bad') bump('bad', r.text); else if (r.level === 'warn') bump('warn', r.text); else if (r.level === 'none' && !running) bump('warn', `${r.name}: ${r.text}`); });
     if (f.second_flash && (!s.flash || !s.flash.sync || s.flash.sync.result !== 'ok')) bump('warn', 'The second boot flash is not in sync');
-    if (f.restore_verify && (!s.restore_verify || s.restore_verify.result !== 'ok')) bump('warn', 'No successful restore test yet');
+    if (f.restore_verify && s.restore_verify && s.restore_verify.finished && ageHours(s.restore_verify.finished, s.now) > 24 * 70) bump('warn', 'The restore test is overdue');
   }
+  if (s.enabled) readinessReasons(s).forEach((r) => bump(r.level, r.why));
   if (f.snapshots) { const h = snapshotHealth(s); h.reasons.forEach((r) => bump(h.level === 'bad' ? 'bad' : 'warn', r)); }
   if (s.flash && s.flash.boot && s.flash.boot.running_from_backup) bump('bad', 'The NAS is running from the BACKUP boot flash');
   Object.values(s.alerts || {}).forEach((a) => bump('bad', a.message));

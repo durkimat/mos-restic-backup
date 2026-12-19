@@ -119,6 +119,7 @@ function shape(v) {
   v.cpu = { enabled: false, boost: 'limited', max_mhz: 4200, energy: 'balance_power', ...(v.cpu || {}) };
   v.wait_for_lock = { file: '', seconds: 0, ...(v.wait_for_lock || {}) };
   ['second_flash', 'flash_bundle', 'restore_verify', 'publish'].forEach((k) => { v[k] = v[k] || {}; });
+  v.rehearsal = { enabled: true, ...(v.rehearsal || {}) };
   return v;
 }
 

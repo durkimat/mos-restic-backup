@@ -33,6 +33,7 @@ const jobs = computed(() => [
   ...(s.second_flash && s.second_flash.enabled ? [{ key: 'flash_sync', title: 'Second boot flash update', help: 'Keeps the spare boot flash identical to the main one.' }] : []),
   ...(s.flash_bundle && s.flash_bundle.enabled ? [{ key: 'flash_bundle', title: 'Boot flash bundle', help: 'Stores an encrypted copy of the boot flash off-site (about 1 GB each time).' }] : []),
   ...(s.updates && s.updates.enabled ? [{ key: 'updates', title: 'App updates', help: 'Looks for newer versions of your apps, tells you, and updates the ones you set to update automatically (a snapshot is taken first, and a version that does not start is undone).' }] : []),
+  ...(s.rehearsal && s.rehearsal.enabled ? [{ key: 'rehearsal', title: 'Nightly restore rehearsal', help: 'Restores the boot flash files and Docker settings from the local backup into a scratch folder and compares every file. Skipped while the library copy or the media mover is running.' }, { key: 'rehearsal_cloud', title: 'Off-site restore rehearsal', help: 'The same, from the off-site copy (downloads about 1 GB).' }] : []),
   ...(s.restore_verify && s.restore_verify.enabled ? [{ key: 'restore_verify', title: 'Restore test', help: 'Proves backups work by restoring a few files and comparing them.' }] : []),
 ]);
 const doms = Array.from({ length: 28 }, (_, i) => i + 1);
