@@ -28,5 +28,17 @@ MOS has an update check and one-click or scheduled update (both switched off on 
 - An image rollback does not undo database migrations; that is what the data snapshot is for. Rolling the data back loses what the app saved after the update.
 - Nothing here replaces the nightly backup.
 
-## Not built yet (option B)
-Per-container mode (notify only / auto-update in a window / pinned), automatic rollback when the health check fails, notifications, update-before-backup ordering.
+## The scheduled job (option B)
+`mrb-updates.sh run`, from cron entry "MOS Restic Backup: updates" (settings `schedule.updates`, default 06:30 daily; entry enabled when `updates.enabled`).
+1. Check every container.
+2. Per container mode (`updates.containers.<name>.mode`, default `updates.default_mode`):
+   - **notify** (default): announced once per new version (digest), never updated by the job;
+   - **auto**: updated by the job, one at a time with `pause_between_seconds` between them, each exactly as a manual update (snapshot first);
+   - **pinned**: ignored.
+   MOS's own flags win: a container with the label `mos.no_autoupdate=true`, or in a stack MOS marks `no_autoupdate`, is announced but never updated automatically.
+3. If an automatic update leaves the app not healthy and `updates.auto_rollback` is on, the job rolls it back (data and image; image only if the data cannot be restored). If the old version is not healthy either, it says so and stops. The failed version is remembered (`updates-state.json`) and not tried again until a newer one appears.
+4. A running backup (or another conversion/rollback) defers an update to the next run without marking the version failed.
+5. Results: MOS notifications (`updates.notify`), dashboard alerts `update_<name>` (cleared by the next good update), `status.json` `.updates.last_run`, and the tab's history.
+
+## Not built yet
+Notification when a pinned app falls far behind, an update window that stops starting new updates after a given time, the "protect before change" action for VMs/LXC, cloning hand-made containers.

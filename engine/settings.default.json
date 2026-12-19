@@ -48,7 +48,8 @@
     "flash_bundle": "45 5 * * 0",
     "restore_verify": "0 6 1 * *",
     "boot_check": "@reboot",
-    "snapshots": "5 * * * *"
+    "snapshots": "5 * * * *",
+    "updates": "30 6 * * *"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -104,5 +105,13 @@
       "container_modes": {}
     },
     "policies": []
+  },
+  "updates": {
+    "enabled": false,
+    "default_mode": "notify",
+    "auto_rollback": true,
+    "notify": true,
+    "pause_between_seconds": 60,
+    "containers": {}
   }
 }

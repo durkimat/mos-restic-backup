@@ -9,7 +9,7 @@ import Plugin from '../src/Plugin.vue';
 
 const sample = (n) => JSON.parse(readFileSync(`tests/fixtures-sample/${n}.json`, 'utf8'));
 const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
-let posts; let upd; let actionResult; let stepText;
+let posts; let upd; let actionResult; let stepText; let statusExtra; let settingsOut;
 const makeUpd = () => ({
   checked: hrs(1),
   containers: [
@@ -24,7 +24,7 @@ const makeUpd = () => ({
   ],
 });
 beforeEach(() => {
-  posts = []; upd = makeUpd(); stepText = '';
+  posts = []; upd = makeUpd(); stepText = ''; statusExtra = {}; settingsOut = { ...sample('settings'), schedule: { ...(sample('settings').schedule || {}), updates: '30 6 * * *' }, updates: { enabled: true, default_mode: 'notify', auto_rollback: true, notify: true, containers: { gluetun: { mode: 'auto' } } } };
   actionResult = { state: 'ok', message: 'gluetun updated to 9.9. The previous version and a snapshot of its data are kept so you can roll back.', finished: new Date(Date.now() + 60000).toISOString() };
   global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   const vv = { width: 1024, height: 768, offsetLeft: 0, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} }; global.visualViewport = vv; window.visualViewport = vv;
@@ -33,8 +33,8 @@ beforeEach(() => {
     if (url.endsWith('/plugins/query')) {
       const a = body.args; let out;
       const acts = {}; ['update_check', 'update_run', 'update_rollback'].forEach((k) => { acts[k] = actionResult; });
-      if (a[0] === '--status') out = { now: new Date().toISOString(), actions: acts, updates: { run: { step: stepText } }, features: {}, destinations: [], backup: {} };
-      else if (a[0] === '--settings') out = sample('settings');
+      if (a[0] === '--status') out = { now: new Date().toISOString(), actions: acts, updates: { run: { step: stepText }, ...(statusExtra.updates || {}) }, alerts: statusExtra.alerts || {}, features: {}, destinations: [], backup: {} };
+      else if (a[0] === '--settings') out = JSON.parse(JSON.stringify(settingsOut));
       else if (a[0] === '--updates') out = upd;
       else return { ok: true, json: async () => ({ success: false, output: 'unknown helper' }) };
       return { ok: true, json: async () => ({ success: true, output: out }) };
@@ -130,6 +130,35 @@ describe('Updates tab', () => {
     expect(q('[data-test=mos-auto]').textContent).toContain('without taking a snapshot');
   });
   it('shows no MOS warning when MOS auto-update is off', async () => { mountIt(Updates); await flushPromises(); expect(q('[data-test=mos-auto]')).toBeNull(); });
+  it('shows the automatic-update options as saved, the schedule in words, and the last scheduled run', async () => {
+    statusExtra = { updates: { last_run: { time: hrs(3), updated: ['gluetun'], rolled_back: ['jellyfin'], failed: [], available: ['prowlarr'] } }, alerts: { update_jellyfin: { message: 'jellyfin was updated, did not start properly and was rolled back automatically.' }, backup_x: { message: 'unrelated' } } };
+    mountIt(Updates); await flushPromises();
+    expect(q('[data-test=opt-enabled] input').checked).toBe(true); expect(q('[data-test=opt-rollback] input').checked).toBe(true);
+    expect(text()).toMatch(/Runs [a-z ]*at 06:30/);
+    expect(q('[data-test=last-run]').textContent).toContain('updated gluetun; rolled back jellyfin; announced prowlarr');
+    expect(qa('[data-test=update-alert]').map((a) => a.textContent.trim())).toEqual(['jellyfin was updated, did not start properly and was rolled back automatically.']);
+  });
+  it('each app has a mode that follows the saved choice (default: tell me only)', async () => {
+    mountIt(Updates); await flushPromises();
+    const sp = (await import('vue')).nextTick; await sp();
+    expect(card('gluetun').querySelector('[data-test=mode-gluetun]').textContent).toContain('Update automatically');
+    expect(card('holyarrs').querySelector('[data-test=mode-holyarrs]').textContent).toContain('Tell me only');
+  });
+  it('choosing a mode saves it with the rest of the settings untouched', async () => {
+    const w = mountIt(Updates); await flushPromises();
+    await w.vm.$.setupState.setMode('holyarrs', 'pinned'); await flushPromises();
+    const saved = posts.find((p) => p.url.includes('settings/mos-restic-backup'));
+    expect(saved.body.updates.containers).toEqual({ gluetun: { mode: 'auto' }, holyarrs: { mode: 'pinned' } });
+    expect(saved.body.updates.enabled).toBe(true); expect(saved.body.sources).toBeTruthy();
+  });
+  it('switching the checking on saves it and the page keeps the schedule', async () => {
+    settingsOut.updates.enabled = false;
+    const w = mountIt(Updates); await flushPromises();
+    expect(text()).toContain('Off. Nothing runs by itself');
+    w.vm.$.setupState.opt.enabled = true; await w.vm.$.setupState.saveOpts(); await flushPromises();
+    const saved = posts.find((p) => p.url.includes('settings/mos-restic-backup'));
+    expect(saved.body.updates.enabled).toBe(true); expect(saved.body.updates.auto_rollback).toBe(true);
+  });
   it('is a tab of the plugin', async () => {
     mountIt(Plugin); await flushPromises();
     const tab = qa('.v-tab').find((t) => t.textContent.includes('Updates')); expect(tab).toBeTruthy();

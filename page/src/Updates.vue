@@ -8,6 +8,18 @@
     <v-alert v-if="data && data.mos_auto_update" type="warning" variant="tonal" class="mb-4" data-test="mos-auto">
       MOS's own automatic container update is switched on (Docker settings). It updates whole stacks without taking a snapshot first, so it bypasses the safety net here. Turn it off there and update from this tab instead.
     </v-alert>
+    <v-alert v-for="(a, k) in updateAlerts" :key="k" type="warning" variant="tonal" class="mb-3" data-test="update-alert">{{ a.message }}</v-alert>
+    <v-card class="pa-4 mb-4" data-test="options">
+      <h3 class="mb-2">Automatic checking</h3>
+      <v-switch v-model="opt.enabled" color="primary" density="compact" hide-details label="Look for updates every day and tell me" data-test="opt-enabled" @update:model-value="saveOpts" />
+      <div class="text-caption ml-12 mb-2">{{ opt.enabled ? `Runs ${scheduleText}. Change the time under Setup, When.` : 'Off. Nothing runs by itself; you can still check and update by hand below.' }} Apps set to "update automatically" below are updated in this run, one at a time, each with a snapshot first.</div>
+      <v-switch v-model="opt.autoRollback" color="primary" density="compact" hide-details label="Undo an automatic update by itself if the app does not start properly" data-test="opt-rollback" @update:model-value="saveOpts" />
+      <div class="text-caption ml-12 mb-2">The app goes back to the old version and its data as it was before the update. That version is not tried again until a newer one appears.</div>
+      <v-switch v-model="opt.notify" color="primary" density="compact" hide-details label="Send me a MOS notification" data-test="opt-notify" @update:model-value="saveOpts" />
+      <div class="text-caption ml-12">Once for each new version, and for every automatic update or rollback.</div>
+      <div v-if="lastRun" class="text-caption mt-2" data-test="last-run">Last scheduled run {{ ago(lastRun.time) }}: {{ lastRunText }}</div>
+      <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
+    </v-card>
     <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px 12px">
       <v-btn color="primary" variant="flat" :loading="checking" data-test="check" @click="check">Check for updates</v-btn>
       <span class="text-caption" data-test="checked">{{ data && data.checked ? `Last checked ${ago(data.checked)}. ${waiting} waiting.` : 'Not checked yet.' }}</span>
@@ -38,6 +50,8 @@
             Last update {{ ago(last(c.name).finished) }}: {{ last(c.name).version_from || 'previous' }} → {{ last(c.name).version_to || 'new' }}
             <b v-if="last(c.name).state === 'failed'" class="text-error"> (it did not start properly)</b>
           </div>
+          <v-select :model-value="modeOf(c.name)" :items="modeItems" density="compact" hide-details class="mt-3" label="When an update is available" :data-test="'mode-' + c.name" @update:model-value="setMode(c.name, $event)" />
+          <div v-if="modeOf(c.name) === 'auto' && c.mos_no_autoupdate" class="text-caption text-warning mt-1">MOS holds this one back (no_autoupdate), so it is only announced.</div>
           <div class="d-flex flex-wrap mt-3" style="gap: 6px">
             <v-btn v-if="c.status === 'available' && c.can_update" size="small" color="primary" variant="flat" :disabled="!!running" data-test="update" @click="openUpdate(c)">Update…</v-btn>
             <v-btn v-if="last(c.name)" size="small" variant="outlined" :disabled="!!running" data-test="rollback" @click="openRollback(c)">Roll back…</v-btn>
@@ -105,10 +119,18 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useDisplay } from 'vuetify';
-import { fetchUpdates, fetchStatus, fetchSettings, doAction, ago } from './status.js';
+import { fetchUpdates, fetchStatus, fetchSettings, saveSettings, doAction, ago } from './status.js';
+import { fromCron, describe } from './lib/schedule.js';
 
 const { xs } = useDisplay();
 const data = ref(null); const error = ref(''); const checking = ref(false); const note = ref(null); const step = ref(''); const running = ref('');
+const opt = reactive({ enabled: false, autoRollback: true, notify: true }); const optNote = ref(null); const cfg = ref(null); const stat = ref(null);
+const modeItems = [{ value: 'notify', title: 'Tell me only' }, { value: 'auto', title: 'Update automatically' }, { value: 'pinned', title: 'Never (stay on this version)' }];
+const modeOf = (name) => ((cfg.value && cfg.value.updates && cfg.value.updates.containers && cfg.value.updates.containers[name] && cfg.value.updates.containers[name].mode) || (cfg.value && cfg.value.updates && cfg.value.updates.default_mode) || 'notify');
+const scheduleText = computed(() => { const c = cfg.value && cfg.value.schedule && cfg.value.schedule.updates; return c ? describe(fromCron(c)).toLowerCase() : 'daily'; });
+const updateAlerts = computed(() => Object.fromEntries(Object.entries((stat.value && stat.value.alerts) || {}).filter(([k]) => k.startsWith('update_'))));
+const lastRun = computed(() => stat.value && stat.value.updates && stat.value.updates.last_run);
+const lastRunText = computed(() => { const r = lastRun.value; if (!r) return ''; const p = []; if (r.updated.length) p.push(`updated ${r.updated.join(', ')}`); if (r.rolled_back.length) p.push(`rolled back ${r.rolled_back.join(', ')}`); if (r.failed.length) p.push(`needs attention: ${r.failed.join(', ')}`); if (r.available.length) p.push(`announced ${r.available.join(', ')}`); return p.join('; ') || 'nothing to do'; });
 const ud = reactive({ open: false, c: null, running: false, result: null });
 const rd = reactive({ open: false, c: null, rec: null, mode: 'both', confirm: '', running: false, result: null });
 const base = (p) => p.split('/').filter(Boolean).pop();
@@ -120,7 +142,22 @@ const chip = (c) => ({ available: { text: 'Update available', color: 'warning' }
 // the newest update of a container that can still be undone
 const last = (name) => { const h = ((data.value && data.value.history) || []).find((r) => r.container === name && (r.state === 'ok' || r.state === 'failed')); return h || null; };
 
-async function load() { try { data.value = await fetchUpdates(); error.value = ''; } catch (e) { error.value = `Could not read the update list: ${e.message || e}`; } }
+async function load() {
+  try {
+    const [d, c, st] = await Promise.all([fetchUpdates(), fetchSettings(), fetchStatus().catch(() => null)]);
+    data.value = d; cfg.value = c; stat.value = st; error.value = '';
+    const u = c.updates || {}; Object.assign(opt, { enabled: !!u.enabled, autoRollback: u.auto_rollback !== false, notify: u.notify !== false });
+  } catch (e) { error.value = `Could not read the update list: ${e.message || e}`; }
+}
+async function mutate(fn) { const cur = await fetchSettings(); cur.updates = cur.updates || {}; cur.updates.containers = cur.updates.containers || {}; fn(cur.updates); await saveSettings(cur); cfg.value = cur; }
+async function saveOpts() {
+  try { await mutate((u) => { u.enabled = opt.enabled; u.auto_rollback = opt.autoRollback; u.notify = opt.notify; }); optNote.value = { ok: true, text: 'Saved.' }; }
+  catch (e) { optNote.value = { ok: false, text: `Could not save: ${e.message || e}` }; }
+}
+async function setMode(name, mode) {
+  try { await mutate((u) => { u.containers[name] = { ...(u.containers[name] || {}), mode }; }); optNote.value = { ok: true, text: 'Saved.' }; }
+  catch (e) { optNote.value = { ok: false, text: `Could not save: ${e.message || e}` }; }
+}
 const act = async (action, label, t) => doAction(await fetchSettings(), action, label, t || 900000);
 async function check() {
   checking.value = true; note.value = null;

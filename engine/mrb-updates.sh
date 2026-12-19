@@ -3,6 +3,8 @@
 #
 #   check                      look for newer images (registry digest vs the image each container runs) and write $LOG_DIR/updates.json
 #   list                       JSON: the last check plus the update history (read by the page)
+#   run                        the scheduled job: check, tell about new updates, update the containers set to "update automatically"
+#                              (one at a time) and roll one back by itself when the new version does not become healthy
 #   update <container>         pull the new image, stop the app (and anything sharing its network), snapshot its data folders,
 #                              recreate it from its compose file, wait until it is healthy, start the dependants
 #   rollback <container> <both|image>   put the previous image back (and, for "both", the data folders as they were before the update)
@@ -103,14 +105,17 @@ check_one() {   # check_one <container> -> one JSON object
   fi
   method_of "$j" "$n"
   deps=$(dependants_of "$n" | jq -R . | jq -sc 'map(select(length>0))')
+  local pinned=false stackn
+  [ "$(echo "$j" | jq -r '.Config.Labels["mos.no_autoupdate"] // empty')" = true ] && pinned=true
+  if [ "$METHOD" = compose ] && [ -s "$MOS_COMPOSE_STATE" ]; then stackn=$(basename "$WDIR" | sed 's/^compose_//'); [ "$(jq -r --arg s "$stackn" '[.[]|select(.stack==$s)|.no_autoupdate]|first // false' "$MOS_COMPOSE_STATE" 2>/dev/null)" = true ] && pinned=true; fi
   compute_roots "$j"
   folders=$(printf '%s\n' "${ROOTS[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')
   if [ "$METHOD" = none ]; then why="it was made by hand (docker run), so there is no recipe to recreate it from"
   elif [ ${#UNCOVERED[@]} -gt 0 ]; then why="its data folder ${UNCOVERED[0]} is not a snapshot subvolume (convert it on the Snapshots tab first)"
   else can=true; fi
   jq -nc --arg n "$n" --arg ref "$ref" --arg st "$st" --arg reason "$reason" --arg ver "$ver" --arg created "$created" --arg src "$src" --arg remote "$remote" \
-     --argjson folders "$folders" --argjson can "$can" --arg why "$why" --argjson deps "$deps" --arg method "$METHOD" --arg project "$(echo "$j" | jq -r '.Config.Labels["com.docker.compose.project"] // empty')" --arg state "$(echo "$j" | jq -r '.State.Status')" \
-     '{name:$n,image:$ref,state:$state,status:$st,reason:$reason,version:$ver,created:$created,source:$src,remote_digest:$remote,folders:$folders,can_update:$can,blocked_because:$why,dependants:$deps,method:$method,project:$project}'
+     --argjson folders "$folders" --argjson can "$can" --arg why "$why" --argjson deps "$deps" --argjson mospin "$pinned" --arg method "$METHOD" --arg project "$(echo "$j" | jq -r '.Config.Labels["com.docker.compose.project"] // empty')" --arg state "$(echo "$j" | jq -r '.State.Status')" \
+     '{name:$n,image:$ref,state:$state,status:$st,reason:$reason,version:$ver,created:$created,source:$src,remote_digest:$remote,folders:$folders,can_update:$can,blocked_because:$why,dependants:$deps,method:$method,project:$project,mos_no_autoupdate:$mospin}'
 }
 check() {
   local out; out=$(mktemp); : > "$out.items"
@@ -287,10 +292,78 @@ rollback() {
   echo "OK: $n is back on its previous version${moved:+ and its data as it was before the update (the data from after the update is kept as ${moved[0]}${moved[1]:+ and others}, remove it on the Snapshots tab when you are sure)}."
 }
 
+# ---- the scheduled job -----------------------------------------------------------------------------------------------
+USTATE=$LOG_DIR/updates-state.json
+ustate_get() { [ -s "$USTATE" ] && jq -r "$1 // empty" "$USTATE"; }
+ustate_set() { local cur='{}'; [ -s "$USTATE" ] && cur=$(cat "$USTATE"); echo "$cur" | jq "$@" > "$USTATE.tmp" && mv "$USTATE.tmp" "$USTATE"; }
+# unotify <priority> <message>: a MOS notification (when switched on in the tab)
+unotify() { cfg_true .updates.notify || return 0; "${MRB_NOTIFY:-/usr/local/bin/notify}" -t "MOS Restic Backup: updates" -m "$2" -p "$1" >/dev/null 2>&1 || true; }
+ualert() { status_set ".alerts[\"update_$1\"]={\"message\":$(jq -Rn --arg m "$2" '$m'),\"since\":\"$(date -Is)\"}"; }
+uclear() { status_set "del(.alerts[\"update_$1\"])"; }
+mode_of() {   # mode_of <container> -> notify | auto | pinned
+  local m; m=$(jq -r --arg n "$1" '.updates.containers[$n].mode // empty' "$MRB_CFG"); [ -n "$m" ] || m=$(cfg .updates.default_mode); [ -n "$m" ] || m=notify
+  case "$m" in notify|auto|pinned) echo "$m" ;; *) echo notify ;; esac
+}
+scheduled() {
+  cfg_true .updates.enabled || { log "scheduled updates are switched off"; echo "OK: scheduled updates are off"; exit 0; }
+  check >/dev/null
+  local names n digest mode ok_n=() fail_n=() back_n=() avail_n=() held_n=() out rec rid pause first=1
+  pause=$(cfg .updates.pause_between_seconds); pause=${pause:-60}
+  mapfile -t names < <(jq -r '.containers[]|select(.status=="available")|.name' "$CACHE")
+  for n in "${names[@]}"; do
+    digest=$(jq -r --arg n "$n" '.containers[]|select(.name==$n)|.remote_digest' "$CACHE"); mode=$(mode_of "$n")
+    [ "$mode" = pinned ] && continue
+    if [ "$mode" = auto ] && [ "$(jq -r --arg n "$n" '.containers[]|select(.name==$n)|.mos_no_autoupdate' "$CACHE")" = true ]; then held_n+=("$n"); mode=notify; fi
+    if [ "$mode" = auto ] && [ "$(jq -r --arg n "$n" '.containers[]|select(.name==$n)|.can_update' "$CACHE")" = true ]; then
+      [ "$(ustate_get ".failed[\"$n\"]")" = "$digest" ] && { log "$n: this version already failed here, waiting for a newer one"; continue; }
+      [ $first = 1 ] || sleep "$pause"; first=0
+      log "updating $n automatically"
+      out=$(bash "$0" update "$n" | tail -1)
+      case "$out" in
+        OK:*) ok_n+=("$n"); uclear "$n"; ustate_set --arg n "$n" 'del(.failed[$n])|del(.notified[$n])'; log "$n: ${out#OK: }" ;;
+        *"a backup is running"*|*"another conversion"*) log "$n: deferred, $out"; avail_n+=("$n") ;;
+        FAILED:*)
+          rec=$(hist_last "$n"); rid=$(echo "$rec" | jq -r '.id // empty')
+          if [ -n "$rec" ] && [ "$(echo "$rec" | jq -r .state)" = failed ] && [ "$(echo "$rec" | jq -r '.finished')" != "" ] && echo "$out" | grep -q "did not become healthy"; then
+            ustate_set --arg n "$n" --arg d "$digest" '.failed[$n]=$d'
+            if cfg_true .updates.auto_rollback; then
+              log "$n: the new version is not healthy: rolling back"
+              out=$(bash "$0" rollback "$n" both | tail -1)
+              case "$out" in FAILED:*"rolled back, but"*) ;; FAILED:*) log "$n: data rollback not possible ($out): trying the image only"; out=$(bash "$0" rollback "$n" image | tail -1) ;; esac
+              case "$out" in
+                OK:*) back_n+=("$n"); hist_set "$rid" '.auto_rollback=true'; ualert "$n" "$n was updated, did not start properly and was rolled back automatically. It will not be tried again until a newer version appears." ;;
+                *"rolled back, but"*) fail_n+=("$n"); hist_set "$rid" '.auto_rollback=true'; ualert "$n" "$n was updated, did not start properly and was rolled back, but the old version is not healthy either: please look at it." ;;
+                *) fail_n+=("$n"); ualert "$n" "$n was updated, did not start properly and could NOT be rolled back automatically: ${out#FAILED: }" ;;
+              esac
+            else fail_n+=("$n"); ualert "$n" "$n was updated but did not start properly. Open the Updates tab to roll it back." ; fi
+          else log "$n: ${out#FAILED: }"; fail_n+=("$n"); fi ;;
+        *) fail_n+=("$n") ;;
+      esac
+    else
+      # notify mode (or an automatic one that cannot be updated here): say so once per new version
+      if [ "$(ustate_get ".notified[\"$n\"]")" != "$digest" ]; then avail_n+=("$n"); ustate_set --arg n "$n" --arg d "$digest" '.notified[$n]=$d'; fi
+    fi
+  done
+  local msg=""
+  [ ${#ok_n[@]} -gt 0 ] && msg="Updated: ${ok_n[*]}. "
+  [ ${#back_n[@]} -gt 0 ] && msg="${msg}Rolled back automatically (the new version did not start properly): ${back_n[*]}. "
+  [ ${#fail_n[@]} -gt 0 ] && msg="${msg}Needs attention: ${fail_n[*]}. "
+  [ ${#avail_n[@]} -gt 0 ] && msg="${msg}Updates available: ${avail_n[*]}. "
+  [ ${#held_n[@]} -gt 0 ] && msg="${msg}Held back by MOS (no_autoupdate): ${held_n[*]}. "
+  local prio=info; [ ${#back_n[@]} -gt 0 ] && prio=normal; [ ${#fail_n[@]} -gt 0 ] && prio=alert
+  [ -n "$msg" ] && unotify "$prio" "${msg% }"
+  status_set '.updates.last_run={time:$t,updated:$u,rolled_back:$b,failed:$f,available:$a}' --arg t "$(date -Is)" \
+     --argjson u "$(printf '%s\n' "${ok_n[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')" --argjson b "$(printf '%s\n' "${back_n[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')" \
+     --argjson f "$(printf '%s\n' "${fail_n[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')" --argjson a "$(printf '%s\n' "${avail_n[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')"
+  log "scheduled updates finished: updated ${#ok_n[@]}, rolled back ${#back_n[@]}, needs attention ${#fail_n[@]}, available ${#avail_n[@]}"
+  echo "OK: updated ${#ok_n[@]}, rolled back ${#back_n[@]}, needs attention ${#fail_n[@]}"
+}
+
 case "$CMD" in
   check) check ;;
+  run) scheduled ;;
   list) list_json ;;
   update) update "${2:-}" ;;
   rollback) rollback "${2:-}" "${3:-both}" ;;
-  *) echo "usage: $0 check|list|update <container>|rollback <container> <both|image>" >&2; exit 1 ;;
+  *) echo "usage: $0 check|run|list|update <container>|rollback <container> <both|image>" >&2; exit 1 ;;
 esac

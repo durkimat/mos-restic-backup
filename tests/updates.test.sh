@@ -26,7 +26,7 @@ case "$1" in
         '{{.Id}}') echo "id-$n-0123456789abcdef" ;;
         '{{.HostConfig.NetworkMode}}') jq -r '.[0].HostConfig.NetworkMode' "$D/c-$n.json" ;;
         '{{.State.Status}}') cat "$D/st-$n" ;;
-        '{{if .State.Health}}'*) cat "$D/health-$n" 2>/dev/null ;;
+        '{{if .State.Health}}'*) f="$D/health-$n"; if [ -f "$f" ]; then [ "$(cat "$D/img-$n")" = "$(cat "$f")" ] && echo unhealthy || echo healthy; fi ;;
         '{{.RestartCount}}') echo 0 ;;
       esac
     else n=$2; [ -f "$D/c-$n.json" ] || exit 1; jq --arg i "$(cat "$D/img-$n")" --arg s "$(cat "$D/st-$n")" '.[0].Image=$i|.[0].State.Status=$s' "$D/c-$n.json"; fi ;;
@@ -74,8 +74,9 @@ echo 1.0 > "$T/dk/ver-sha256:old1"; echo "ex/app1@sha256:d-old1" > "$T/dk/digest
 echo 2.0 > "$T/dk/ver-sha256:new1"; echo "ex/app1@sha256:d-new1" > "$T/dk/digest-sha256:new1"
 echo "ex/plain@sha256:d-plain1" > "$T/dk/digest-sha256:plain1"; echo sha256:d-plain1 > "$T/dk/remote-ex_plain_latest"
 echo "ex/dep@sha256:d-dep1" > "$T/dk/digest-sha256:dep1"; echo sha256:d-dep1 > "$T/dk/remote-ex_dep_latest"
-mkc() {   # mkc <name> <image ref> <image id> <bind or ""> <network mode> <compose yes|no>
+mkc() {   # mkc <name> <image ref> <image id> <bind or ""> <network mode> <compose yes|no> [extra labels json]
   local lab='{}'; [ "$6" = yes ] && lab=$(jq -nc --arg f "$T/compose.yaml" --arg n "$1" '{"com.docker.compose.project":"p","com.docker.compose.service":$n,"com.docker.compose.project.config_files":$f,"com.docker.compose.project.working_dir":"/x/compose_p"}')
+  lab=$(echo "$lab" | jq -c --argjson x "${7:-{\}}" '. + $x')
   jq -nc --arg n "$1" --arg ref "$2" --arg b "$4" --arg nm "$5" --argjson l "$lab" '[{Name:("/"+$n),Image:"",Config:{Image:$ref,Labels:$l},State:{Status:"running"},HostConfig:{NetworkMode:$nm},Mounts:(if $b=="" then [] else [{Type:"bind",Source:$b}] end)}]' > "$T/dk/c-$1.json"
   echo "$3" > "$T/dk/img-$1"; echo running > "$T/dk/st-$1"; echo "$1 x" >> "$T/dk/containers"
 }
@@ -165,7 +166,7 @@ t "and its data is back" t1 "$(cat "$AD/tmpl/t.txt")"
 echo sha256:new1 > "$T/dk/newid"
 
 # ---- failures ----
-echo unhealthy > "$T/dk/health-app1c"; echo sha256:new1 > "$T/dk/newid"; echo "ex/app1:latest sha256:old1" | cat - <(grep -v '^ex/app1:latest ' "$T/dk/tags") > "$T/dk/tags.n"; mv "$T/dk/tags.n" "$T/dk/tags"; echo sha256:old1 > "$T/dk/img-app1c"
+echo sha256:new1 > "$T/dk/health-app1c"; echo sha256:new1 > "$T/dk/newid"; echo "ex/app1:latest sha256:old1" | cat - <(grep -v '^ex/app1:latest ' "$T/dk/tags") > "$T/dk/tags.n"; mv "$T/dk/tags.n" "$T/dk/tags"; echo sha256:old1 > "$T/dk/img-app1c"
 OUT=$(U update app1c); case "$OUT" in "FAILED: the new version did not become healthy"*"Roll back"*) ok "an unhealthy new version is reported with the way back" ;; *) bad "unhealthy update reported ($OUT)" ;; esac
 t "history keeps the failed update so it can be rolled back" failed "$(hist '.[-1].state')"
 rm -f "$T/dk/health-app1c"
@@ -185,6 +186,89 @@ done
 t "older updates expire" 1 "$(hist '[.[]|select(.container=="app1c" and .state=="expired")]|length > 0 | if . then 1 else 0 end')"
 t "at most two rollback tags remain" "true" "$([ "$(awk '$1 ~ /^mrb-rollback\/app1c:/' "$T/dk/tags" | wc -l)" -le 2 ] && echo true || echo false)"
 t "at most two update snapshot folders remain" "true" "$([ "$(ls "$M/.snapshots/update/app1c" | wc -l)" -le 2 ] && echo true || echo false)"
+
+
+# ---- scheduled job: modes, notifications, automatic rollback ----
+mkimg() { echo "ex/$1:latest sha256:$1-1" >> "$T/dk/tags"; echo "$2" > "$T/dk/ver-sha256:$1-1"; echo "ex/$1@sha256:d-$1-1" > "$T/dk/digest-sha256:$1-1"; echo "$3" > "$T/dk/ver-sha256:$1-2"; echo "ex/$1@sha256:d-$1-2" > "$T/dk/digest-sha256:$1-2"; echo "sha256:d-$1-2" > "$T/dk/remote-ex_$1_latest"; }
+for a in auto hold pin; do btrfs subvolume create "$AD/$a" >/dev/null; echo "$a-old" > "$AD/$a/f.txt"; done
+mkimg auto 1.0 2.0; mkimg hold 1.0 2.0; mkimg pin 1.0 2.0
+mkc autoc ex/auto:latest sha256:auto-1 "$AD/auto" default yes
+mkc holdc ex/hold:latest sha256:hold-1 "$AD/hold" default yes '{"mos.no_autoupdate":"true"}'
+mkc pinc ex/pin:latest sha256:pin-1 "$AD/pin" default yes
+echo '[{"stack":"p","no_autoupdate":false}]' > "$T/mos-compose-state"
+: > "$T/notify.log"; cat > "$T/bin/notify" <<'STUB'
+#!/bin/bash
+echo "$*" >> "$NOTIFY_LOG"
+STUB
+chmod +x "$T/bin/notify"; export MRB_NOTIFY=$T/bin/notify NOTIFY_LOG=$T/notify.log
+sched_settings() {   # sched_settings <containers json> [auto_rollback true|false]
+  cat > "$T/settings.json" <<JSON
+{"enabled":true,"log_dir":"$T/log","sources":{"appdata_dir":"$AD","extra_paths":[]},"alerts":{"notify":false},"snapshots":{"enabled":true,"min_free_percent":1},
+ "updates":{"enabled":true,"default_mode":"notify","auto_rollback":${2:-true},"notify":true,"pause_between_seconds":0,"containers":$1}}
+JSON
+}
+R() { bash "$ENG/mrb-updates.sh" run 2>&1 | tail -1; }
+rm -f "$T/dk/newid"; echo sha256:auto-2 > "$T/dk/newid"            # the registry's newest image for whatever is pulled next (stub pulls by ref below)
+# the compose/docker stubs apply $D/newid to any ref: use per-ref ids instead
+sed -i 's#\[ -f "\$D/newid" \] \&\& { grep -v "^\$ref " "\$D/tags" > "\$D/tags.n"; echo "\$ref \$(cat "\$D/newid")"#[ -f "$D/newid-$(echo "$ref" | tr "/:" "__")" ] \&\& { grep -v "^$ref " "$D/tags" > "$D/tags.n"; echo "$ref $(cat "$D/newid-$(echo "$ref" | tr "/:" "__")")"#' "$T/bin/docker" "$T/bin/docker-compose"
+for a in auto hold pin; do echo "sha256:$a-2" > "$T/dk/newid-ex_${a}_latest"; done
+
+sched_settings '{"autoc":{"mode":"auto"},"holdc":{"mode":"auto"},"pinc":{"mode":"pinned"}}'
+U check >/dev/null
+t "MOS's no_autoupdate label is seen" true "$(jq -r '.containers[]|select(.name=="holdc").mos_no_autoupdate' $C)"
+R > "$T/run1.out"; cat "$T/run1.out" | grep -q "updated 1, rolled back 0" && ok "run 1: the automatic container was updated" || bad "run 1: the automatic container was updated ($(cat "$T/run1.out"))"
+t "automatic container runs the new image" sha256:auto-2 "$(cat "$T/dk/img-autoc")"
+t "a container held back by MOS was not touched" sha256:hold-1 "$(cat "$T/dk/img-holdc")"
+t "a pinned container was not touched" sha256:pin-1 "$(cat "$T/dk/img-pinc")"
+grep -q "Updated: autoc" "$T/notify.log" && ok "notification lists the update" || bad "notification lists the update"
+grep -q "Held back by MOS (no_autoupdate): holdc" "$T/notify.log" && ok "and the one MOS holds back" || bad "and the one MOS holds back"
+grep -q "pinc" "$T/notify.log" && bad "a pinned container is never mentioned" || ok "a pinned container is never mentioned"
+: > "$T/notify.log"; R >/dev/null
+grep -q "Updated" "$T/notify.log" && bad "run 2: nothing new, so no repeat of the update message" || ok "run 2: nothing new, so no repeat of the update message"
+
+# a notify-only container is announced once per new version
+sched_settings '{"pinc":{"mode":"notify"}}'; : > "$T/notify.log"; R >/dev/null
+grep -q "Updates available: .*pinc" "$T/notify.log" && ok "notify mode: the new version is announced" || bad "notify mode: the new version is announced"
+: > "$T/notify.log"; R >/dev/null
+grep -q "pinc" "$T/notify.log" && bad "notify mode: not announced again" || ok "notify mode: not announced again"
+t "notify mode never updates" sha256:pin-1 "$(cat "$T/dk/img-pinc")"
+
+# a new version that does not start properly is rolled back by itself
+mkimg bad 1.0 2.0; btrfs subvolume create "$AD/bad" >/dev/null; echo bad-old > "$AD/bad/f.txt"; mkc badc ex/bad:latest sha256:bad-1 "$AD/bad" default yes; echo "sha256:bad-2" > "$T/dk/newid-ex_bad_latest"
+echo sha256:bad-2 > "$T/dk/health-badc"; sched_settings '{"badc":{"mode":"auto"}}'; : > "$T/notify.log"; U check >/dev/null
+RO=$(R); echo "$RO" | grep -q "rolled back 1" && ok "unhealthy automatic update: rolled back by the job" || bad "unhealthy automatic update: rolled back by the job"
+t "back on the old image" sha256:bad-1 "$(cat "$T/dk/img-badc")"
+t "history marks the rollback as automatic" true "$(jq -r '[.[]|select(.container=="badc")]|last|.auto_rollback' "$T/log/updates-history.json")"
+jq -e '.alerts.update_badc' "$T/log/status.json" >/dev/null && ok "a dashboard alert explains it" || bad "a dashboard alert explains it"
+grep -q "Rolled back automatically.*badc" "$T/notify.log" && ok "and a notification" || bad "and a notification"
+: > "$T/notify.log"; R >/dev/null; t "the failed version is not tried again" sha256:bad-1 "$(cat "$T/dk/img-badc")"
+rm -f "$T/dk/health-badc"; echo "sha256:d-bad-3" > "$T/dk/remote-ex_bad_latest"; echo "ex/bad@sha256:d-bad-3" > "$T/dk/digest-sha256:bad-3"; echo sha256:bad-3 > "$T/dk/newid-ex_bad_latest"; echo 3.0 > "$T/dk/ver-sha256:bad-3"
+U check >/dev/null; R >/dev/null; t "a newer version is tried, and now works" sha256:bad-3 "$(cat "$T/dk/img-badc")"
+jq -e '.alerts.update_badc' "$T/log/status.json" >/dev/null && bad "the alert is cleared after a good update" || ok "the alert is cleared after a good update"
+
+# automatic rollback switched off: the failure is reported, nothing is undone
+mkimg off 1.0 2.0; btrfs subvolume create "$AD/off" >/dev/null; mkc offc ex/off:latest sha256:off-1 "$AD/off" default yes; echo sha256:off-2 > "$T/dk/newid-ex_off_latest"
+echo sha256:off-2 > "$T/dk/health-offc"; sched_settings '{"offc":{"mode":"auto"}}' false; U check >/dev/null
+R | grep -q "needs attention 1" && ok "auto_rollback off: reported as needing attention" || bad "auto_rollback off: reported as needing attention"
+t "auto_rollback off: the new version is left for you to judge" sha256:off-2 "$(cat "$T/dk/img-offc")"
+rm -f "$T/dk/health-offc"
+
+# a running backup defers the update to the next run without marking the version as failed
+mkimg wait 1.0 2.0; btrfs subvolume create "$AD/wait" >/dev/null; mkc waitc ex/wait:latest sha256:wait-1 "$AD/wait" default yes; echo sha256:wait-2 > "$T/dk/newid-ex_wait_latest"
+sched_settings '{"waitc":{"mode":"auto"}}'; U check >/dev/null; : > "$T/notify.log"
+( exec 9>/tmp/mrb-backup.lock; flock 9; sleep 8 ) & sleep 1
+R >/dev/null; t "backup running: the update waits" sha256:wait-1 "$(cat "$T/dk/img-waitc")"
+grep -q "Updates available: .*waitc" "$T/notify.log" && ok "and it is announced instead" || bad "and it is announced instead"
+wait; R >/dev/null; t "next run, backup finished: it is updated" sha256:wait-2 "$(cat "$T/dk/img-waitc")"
+
+# switched off
+sched_settings '{}'; sed -i 's/"enabled":true,"default_mode"/"enabled":false,"default_mode"/' "$T/settings.json"
+t "switched off: nothing happens" "OK: scheduled updates are off" "$(R)"
+
+# cron entry
+echo '[]' > "$T/cron.json"; sched_settings '{}'; MRB_CRON_JSON=$T/cron.json bash "$ENG/mrb-apply-schedule.sh" >/dev/null 2>&1
+t "cron job exists, runs the scheduled job, and is enabled" "true /bin/bash $ENG/mrb-updates.sh run > /dev/null 2>&1" "$(jq -r '.[]|select(.name=="MOS Restic Backup: updates")|"\(.enabled) \(.command)"' "$T/cron.json")"
+t "default time is 06:30 daily" "30 6 * * *" "$(jq -r '.[]|select(.name=="MOS Restic Backup: updates")|.schedule' "$T/cron.json")"
 
 # ---- action layer ----
 echo '{"enabled":true}' > "$T/mb.json"; act() { echo "{\"_action\":$1}" > "$T/mb.json"; bash "$ENG/mrb-action.sh" "$T/mb.json" >/dev/null 2>&1; jq -r ".actions[\"$2\"].state + \": \" + .actions[\"$2\"].message" "$T/log/status.json"; }
