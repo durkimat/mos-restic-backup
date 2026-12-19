@@ -46,3 +46,5 @@ Notification when a pinned app falls far behind, an update window that stops sta
 ## Log of what happened
 
 Every update and rollback records its steps with the time (kept the image, downloaded, stopped, snapshot taken, started, healthy, dependants started, and the reason for a failure). The dialog shows them live while it runs and keeps them when it finishes. The same steps are stored with the entry in the History list (`log`, and `rollback_log` once rolled back), where "Show log" opens them. The full engine output is still in `updates.log` in the log folder.
+
+The download shows a progress bar and "x MB of y MB" while it runs. Docker only reports byte counts to a terminal, so the pull runs under `script`; without it the update still works, just without numbers.

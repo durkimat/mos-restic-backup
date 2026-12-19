@@ -82,10 +82,32 @@ recreate() {   # recreate <name> <pull|keep>   (METHOD, CARGS, SVC set by method
     *) return 1 ;;
   esac
 }
+# pull_progress: reads the output of a pull (docker draws its progress bars with carriage returns when it thinks it has a terminal)
+# and turns it into "<percent> <done MB> <total MB>" lines, at most one every 2 seconds
+pull_progress() {
+  awk '
+    function bytes(t,  n, u) { n = t + 0; u = t; sub(/^[0-9.]+/, "", u); if (u ~ /^[kK]/) n *= 1e3; else if (u ~ /^M/) n *= 1e6; else if (u ~ /^G/) n *= 1e9; return n }
+    { id = ""; for (i = 1; i <= NF; i++) { f = $i; sub(/:$/, "", f); if (length(f) == 12 && f ~ /^[0-9a-f]+$/) { id = f; break } }
+      if (id == "") next
+      if ($0 ~ /(Pull complete|Download complete|Already exists)/) { if (tot[id] > 0) cur[id] = tot[id]; seen[id] = 1 }
+      for (i = 1; i <= NF; i++) if ($i ~ /^[0-9.]+[kKMG]?B\/[0-9.]+[kKMG]?B$/) { split($i, a, "/"); cur[id] = bytes(a[1]); tot[id] = bytes(a[2]); seen[id] = 1 } }
+    { c = 0; t = 0; for (k in seen) { c += cur[k]; t += tot[k] }
+      if (t > 0) { now = systime(); if (now - last >= 2) { last = now; printf "%d %d %d\n", c * 100 / t, c / 1e6, t / 1e6; fflush() } } }
+  ' 2>/dev/null
+}
+# pull_run <command...>: run a pull and show its progress on the page (needs `script` for a terminal; without it the pull still works, just without numbers)
+pull_run() {
+  local rc pct done tot
+  if ! command -v script >/dev/null 2>&1 || [ -n "${MRB_NO_PTY:-}" ]; then "$@" >>"$MRB_LOG" 2>&1; return $?; fi
+  { script -qefc "$(printf '%q ' "$@")" /dev/null; echo "$?" > "$LOG_DIR/.pull-rc.$$"; } | tr '\r' '\n' | tee -a "$MRB_LOG" | pull_progress | while read -r pct done tot; do
+    [ -n "${UPD_NAME:-}" ] && status_set '.updates.run.step=$s|.updates.run.pct=($p|tonumber)' --arg s "downloading the new image: $done MB of $tot MB" --arg p "$pct"
+  done
+  rc=$(cat "$LOG_DIR/.pull-rc.$$" 2>/dev/null); rm -f "$LOG_DIR/.pull-rc.$$"; return "${rc:-1}"
+}
 pull_new() {   # pull_new <container json> : download the newer image
   case "$METHOD" in
-    compose) "$COMPOSE" "${CARGS[@]}" pull "$SVC" >>"$MRB_LOG" 2>&1 ;;
-    mos) "$DOCKER" pull "$(echo "$1" | jq -r '.Config.Image')" >>"$MRB_LOG" 2>&1 ;;
+    compose) pull_run "$COMPOSE" "${CARGS[@]}" pull "$SVC" ;;
+    mos) pull_run "$DOCKER" pull "$(echo "$1" | jq -r '.Config.Image')" ;;
     *) return 1 ;;
   esac
 }
@@ -211,6 +233,7 @@ update() {
   "$DOCKER" tag "$old_id" "$tag" || die "could not keep the current image"
   step "downloading the new image of $ref"
   if ! pull_new "$j"; then "$DOCKER" rmi "$tag" >/dev/null 2>&1; die "the new image could not be downloaded (see the log): nothing was changed"; fi
+  step "download finished"
   new_id=$(iinsp "$ref" | jq -r '.Id')
   if [ "$new_id" = "$old_id" ]; then "$DOCKER" rmi "$tag" >/dev/null 2>&1; log "$n is already on the newest image"; echo "OK: $n is already up to date"; exit 0; fi
   ver_to=$(iinsp "$new_id" | jq -r '.Config.Labels["org.opencontainers.image.version"] // empty')

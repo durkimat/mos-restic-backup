@@ -31,7 +31,7 @@ case "$1" in
       esac
     else n=$2; [ -f "$D/c-$n.json" ] || exit 1; jq --arg i "$(cat "$D/img-$n")" --arg s "$(cat "$D/st-$n")" '.[0].Image=$i|.[0].State.Status=$s' "$D/c-$n.json"; fi ;;
   image) [ "$2" = inspect ] && img_json "$3" ;;
-  pull) [ -f "$D/pullfail" ] && exit 1; ref=$2; [ -f "$D/newid" ] && { grep -v "^$ref " "$D/tags" > "$D/tags.n"; echo "$ref $(cat "$D/newid")" >> "$D/tags.n"; mv "$D/tags.n" "$D/tags"; } ;;
+  pull) [ -f "$D/pullfail" ] && exit 1; printf "abcdef012345: Downloading [==>  ]  10.5MB/42MB\r\n"; ref=$2; [ -f "$D/newid" ] && { grep -v "^$ref " "$D/tags" > "$D/tags.n"; echo "$ref $(cat "$D/newid")" >> "$D/tags.n"; mv "$D/tags.n" "$D/tags"; } ;;
   tag) id=$(resolve "$2"); grep -v "^$3 " "$D/tags" > "$D/tags.n"; echo "$3 $id" >> "$D/tags.n"; mv "$D/tags.n" "$D/tags" ;;
   rmi) grep -v "^$2 " "$D/tags" > "$D/tags.n"; mv "$D/tags.n" "$D/tags" ;;
   stop) echo exited > "$D/st-${@: -1}" ;;
@@ -46,7 +46,7 @@ D=$DK_DIR; echo "compose $*" >> "$DK_LOG"
 args=("$@"); cmd=""; svc=""; for a in "${args[@]}"; do case "$a" in pull|up) cmd=$a ;; esac; done; svc=${args[-1]}
 ref=$(jq -r '.[0].Config.Image' "$D/c-$svc.json")
 case "$cmd" in
-  pull) [ -f "$D/pullfail" ] && exit 1; [ -f "$D/newid" ] && { grep -v "^$ref " "$D/tags" > "$D/tags.n"; echo "$ref $(cat "$D/newid")" >> "$D/tags.n"; mv "$D/tags.n" "$D/tags"; } ;;
+  pull) [ -f "$D/pullfail" ] && exit 1; printf "abcdef012345: Downloading [==>  ]  10.5MB/42MB\r\n"; [ -f "$D/newid" ] && { grep -v "^$ref " "$D/tags" > "$D/tags.n"; echo "$ref $(cat "$D/newid")" >> "$D/tags.n"; mv "$D/tags.n" "$D/tags"; } ;;
   up) id=$(awk -v r="$ref" '$1==r{print $2}' "$D/tags" | tail -1); echo "$id" > "$D/img-$svc"; echo running > "$D/st-$svc" ;;
 esac
 exit 0
@@ -130,6 +130,7 @@ grep -q "^compose .* up -d --no-deps depc" "$DK_LOG" && ok "dependant is brought
 [ "$(grep -n 'up -d --no-deps app1c' "$DK_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n 'up -d --no-deps depc' "$DK_LOG" | head -1 | cut -d: -f1)" ] && ok "in that order" || bad "in that order"
 t "no progress marker is left behind" null "$(jq -r '.updates.run' "$T/log/status.json")"
 H=$T/log/updates-history.json
+t "the download output goes to the log and the download is reported finished" "yes" "$(grep -q "Downloading" "$T/log/updates.log" 2>/dev/null && jq -r '[.[]|select(.container=="app1c" and .state=="ok")][-1].log|map(.m)|if (map(test("download finished"))|any) then "yes" else "no" end' "$H")"
 t "the update keeps a step-by-step log" "yes" "$(jq -r '[.[]|select(.container=="app1c" and .state=="ok")][-1].log|map(.m)|if (map(test("downloading"))|any) and (map(test("snapshot done"))|any) and (map(test("is healthy"))|any) then "yes" else "no" end' "$H")"
 t "update with the same image is a no-op" "OK: app1c is already up to date" "$(U update app1c)"
 
