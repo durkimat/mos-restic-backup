@@ -32,6 +32,7 @@ export default defineConfig({
   define: {
     __PLUGIN_VERSION__: JSON.stringify(PLUGIN_VERSION),
     __PLUGIN_NAME__: JSON.stringify(pluginConfig.displayName),
+    __PLUGIN_NAME_ID__: JSON.stringify(pluginConfig.name),
   },
   plugins: [
     vue(),

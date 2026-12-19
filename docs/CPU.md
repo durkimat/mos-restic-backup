@@ -11,7 +11,7 @@ MOS's own CPU setting only chooses the governor (powersave / performance). It ca
 | Boost: full | no limit (the CPU's own maximum) |
 | Energy preference | `power`, `balance_power` (default), `balance_performance`, `performance`, or "leave as it is". Turns off the kernel's dynamic EPP first, which otherwise pins every core to `performance` and refuses writes ("Device or resource busy") |
 
-The cap is the same for every core: Linux has no per-core boost limit, and a single frequency cap is what keeps one busy core from heating the chip.
+The cap is the same for every core. Linux can cap cores one by one, but a lone job moves between cores every few seconds, so any core left free to boost soon gets the job and the chip runs hot again (tested: 80-86 C with the two best cores left free, against 56 C with every core capped at 4.2 GHz).
 
 Measured on an 8845HS with one ffmpeg thread at 100%: boost full 87 °C at 4.9 GHz, limited to 4.5 GHz 62 °C, limited to 4.2 GHz 56 °C, boost off 54 °C at 3.8 GHz.
 

@@ -14,7 +14,11 @@ NAME=${D_NAME[$K]}
 R() { dest_restic "$K" "$@"; }
 N=$(cfg .restore_verify.sample_files); MAXB=$(cfg .restore_verify.max_file_bytes)
 SCR=$(cfg .cache_dir); [ -z "$SCR" ] && SCR=/tmp/mos-restic-backup/cache; SCR=$SCR/verify-tmp; rm -rf "$SCR"; mkdir -p "$SCR"; mrb_atexit 'rm -rf "$SCR"'
-SNAP=$(R snapshots --json --latest 1 2>/dev/null | jq -r 'sort_by(.time)|last|.id // empty')
+# an off-site repository sometimes answers late or not at all (rate limit, busy link): ask up to three times and log why
+for try in 1 2 3; do
+  SNAP=$(R snapshots --json --latest 1 2>>"$MRB_LOG" | jq -r 'sort_by(.time)|last|.id // empty')
+  [ -n "$SNAP" ] && break; log "no answer from $NAME listing snapshots (try $try of 3)"; sleep 20
+done
 [ -n "$SNAP" ] || { log "FAILED: no snapshot found in $NAME"; mrb_alert restore_verify "Restore test: no snapshot found in $NAME"; exit 1; }
 STIME=$(R snapshots --json 2>/dev/null | jq -r --arg id "$SNAP" '.[]|select(.id==$id)|.time'); SEPOCH=$(date -d "$STIME" +%s)
 log "verifying $N random files from snapshot ${SNAP:0:8} ($NAME)"

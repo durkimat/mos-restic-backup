@@ -1,8 +1,9 @@
 <template>
-  <v-card variant="tonal" :color="color" class="pa-3" data-test="widget">
+  <v-card variant="tonal" :color="color" class="pa-3" :href="PAGE" data-test="widget" @click="open">
     <div class="d-flex align-center mb-1">
       <v-icon class="mr-2">{{ icon }}</v-icon>
-      <strong>{{ headline }}</strong>
+      <strong class="flex-grow-1">{{ headline }}</strong>
+      <v-icon size="small" title="Open the plugin page" data-test="widget-open">mdi-chevron-right</v-icon>
     </div>
     <div v-if="error" class="text-caption">Status unavailable</div>
     <template v-else>
@@ -34,6 +35,14 @@ const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
 const headline = computed(() => ({ ok: 'Protected', warn: 'Needs attention', bad: 'Problem', run: 'Backing up' }[lvl.value]));
 const color = computed(() => levelColor[lvl.value]);
 const icon = computed(() => ({ ok: 'mdi-shield-check', warn: 'mdi-shield-alert-outline', bad: 'mdi-shield-off-outline', run: 'mdi-cloud-sync-outline' }[lvl.value]));
+// The widget lives inside the MOS page, whose router listens for browser history changes: go to the plugin page without a reload.
+// A click with a modifier key (new tab) keeps the normal link behaviour.
+const PAGE = `/plugins/${__PLUGIN_NAME_ID__}`;
+function open(e) {
+  if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  try { window.history.pushState({}, '', PAGE); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })); } catch (err) { window.location.assign(PAGE); }
+}
 let timer;
 async function load() { try { status.value = await fetchStatus(); error.value = false; } catch (e) { error.value = true; } }
 onMounted(() => { load(); timer = setInterval(load, 60000); });

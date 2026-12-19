@@ -90,6 +90,17 @@ describe('Status page', () => {
     mountIt(Widget); await flushPromises(); await flushPromises();
     expect(text()).toContain('Protected'); expect(text()).toContain('Disk'); expect(text()).toContain('OneDrive'); expect(text()).toContain('Next backup');
   });
+  it('clicking the widget goes to the plugin page without reloading, and is a real link for a new tab', async () => {
+    mountIt(Widget); await flushPromises(); await flushPromises();
+    const card = document.querySelector('[data-test=widget]');
+    expect(card.getAttribute('href')).toBe('/plugins/mos-restic-backup');
+    const pops = []; window.addEventListener('popstate', () => pops.push(location.pathname), { once: true });
+    card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(location.pathname).toBe('/plugins/mos-restic-backup'); expect(pops).toEqual(['/plugins/mos-restic-backup']);
+    window.history.pushState({}, '', '/');
+    const modified = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+    card.dispatchEvent(modified); expect(location.pathname).toBe('/');
+  });
 });
 
 describe('Restore page', () => {

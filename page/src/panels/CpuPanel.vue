@@ -33,7 +33,7 @@
         <h4 class="mt-4 mb-1">Energy preference</h4>
         <v-select v-model="s.cpu.energy" :items="energyItems" item-title="t" item-value="v" density="compact" hide-details label="How eagerly the CPU speeds up" data-test="cpu-energy" />
         <div class="text-caption mt-1">Turns off the kernel's automatic energy setting so your choice stays. "Leave as it is" changes nothing.</div>
-        <div class="text-caption mt-2">The limit applies to every core, so one busy job can still boost (up to the limit) while lots of busy cores stay cool, because the whole chip is never at full speed together.</div>
+        <div class="text-caption mt-2">The limit applies to every core. A single job moves between cores, so leaving some cores free to boost would only move the heat around.</div>
       </div>
     </template>
   </div>
