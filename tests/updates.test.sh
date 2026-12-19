@@ -143,6 +143,7 @@ t "data is as before the update" one "$(cat "$AD/app1/a.txt")"
 t "image is the previous one" sha256:old1 "$(cat "$T/dk/img-app1c")"
 t "the state before the rollback is kept aside" 1 "$(ls -d "$AD"/.mrb-old-app1-* 2>/dev/null | wc -l)"
 t "history says rolled back" rolled_back "$(hist '.[0].state')"
+t "after a rollback the check list shows the update as available again" available "$(jq -r '.containers[]|select(.name=="app1c").status' "$C")"
 t "nothing left to roll back" "FAILED: there is no update to roll back for app1c" "$(U rollback app1c both)"
 btrfs subvolume show "$AD/app1" >/dev/null 2>&1 && ok "the folder is a subvolume again" || bad "the folder is a subvolume again"
 

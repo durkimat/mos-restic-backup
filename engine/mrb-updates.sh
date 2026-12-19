@@ -287,6 +287,7 @@ rollback() {
   start_deps
   hist_set "$(echo "$rec" | jq -r .id)" '.state="rolled_back"|.rolled_back=$t|.rollback_mode=$m|.old_folders=$o' --arg t "$(date -Is)" --arg m "$mode" --argjson o "$(printf '%s\n' "${moved[@]:-}" | jq -R . | jq -sc 'map(select(length>0))')"
   status_set 'del(.updates.run)'
+  [ -s "$CACHE" ] && jq --arg n "$n" --arg v "$(echo "$rec" | jq -r '.version_from // empty')" '.containers|=map(if .name==$n then .status="available"|(if $v!="" then .version=$v else . end) else . end)' "$CACHE" > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
   [ "$okh" = true ] || die "rolled back, but $n is not healthy yet (see the log)"
   log "rolled back $n ($mode)"
   echo "OK: $n is back on its previous version${moved:+ and its data as it was before the update (the data from after the update is kept as ${moved[0]}${moved[1]:+ and others}, remove it on the Snapshots tab when you are sure)}."
