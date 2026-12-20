@@ -43,50 +43,52 @@
 
       <!-- the lines: what is copied where -->
       <path :d="`M${apps.length ? 240 : 240} 300 H290`" class="line data" marker-end="url(#arr)" data-test="line-data" />
-      <path v-if="local.use" d="M470 364 V420" :class="'line ' + cls(local)" marker-end="url(#arr)" data-test="line-local" />
+      <path v-if="local.use && pools.length > 1" d="M382 364 V382 H578 V364" :class="'line ' + cls(local)" /><path v-if="local.use" :d="pools.length > 1 ? 'M480 382 V420' : 'M382 364 V420'" :class="'line ' + cls(local)" marker-end="url(#arr)" data-test="line-local" />
       <path v-if="local.use && offsite.use" :class="'line ' + cls(offsite)" d="M600 448 H740 V176 H788" marker-end="url(#arr)" data-test="line-offsite" />
       <path v-if="flashcopy.use" :class="'line ' + cls(flashcopy)" d="M720 87 H752 V115 H788" marker-end="url(#arr)" data-test="line-flash" />
       <path v-if="spare.use" class="line sync" d="M691 96 V124" marker-end="url(#arr)" />
     </svg>
 
     <!-- a phone: the same picture, drawn tall -->
-    <svg v-else class="map phone" viewBox="0 0 360 712" role="group" aria-label="A map of your NAS, its boot flashes, disks, apps and the off-site cloud" data-test="map-svg-phone">
+    <svg v-else class="map phone" :viewBox="`0 0 360 ${668 + shift}`" role="group" aria-label="A map of your NAS, its boot flashes, disks, apps and the off-site cloud" data-test="map-svg-phone">
       <defs><marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
-      <!-- apps -->
-      <g class="item" role="button" tabindex="0" :aria-label="'Apps, ' + apps.length" data-test="stack-apps" @click="$emit('go', { tab: 'apps' })" @keydown.enter="$emit('go', { tab: 'apps' })"><rect x="14" y="8" width="332" height="86" rx="12" /><text x="28" y="30" class="t b">Apps ({{ apps.length }})</text><text x="332" y="30" class="t s sub" text-anchor="end">{{ upCount ? upCount + ' update' + (upCount === 1 ? '' : 's') : 'all up to date' }}</text></g>
+      <!-- apps: three columns of named pills -->
+      <g class="item" role="button" tabindex="0" :aria-label="'Apps, ' + apps.length" data-test="stack-apps" @click="$emit('go', { tab: 'apps' })" @keydown.enter="$emit('go', { tab: 'apps' })"><rect x="8" y="8" width="344" :height="42 + Math.ceil(Math.min(apps.length, 12) / 3) * 32 + 4" rx="12" /><text x="22" y="30" class="t b">Apps ({{ apps.length }})</text><text x="338" y="30" class="t s sub" text-anchor="end">{{ upCount ? upCount + ' update' + (upCount === 1 ? '' : 's') + ' ready' : 'all up to date' }}</text></g>
       <g v-for="(a, i) in apps.slice(0, 12)" :key="a.name" class="item" role="button" tabindex="0" :aria-label="a.name" :data-test="'map-app-' + a.name" @click.stop="$emit('app', a.name)" @keydown.enter.stop="$emit('app', a.name)">
-        <circle :cx="40 + (i % 6) * 54" :cy="52 + Math.floor(i / 6) * 32" r="12" class="dot" /><text :x="40 + (i % 6) * 54" :y="56 + Math.floor(i / 6) * 32" class="g dark">{{ a.name.slice(0, 1).toUpperCase() }}</text>
-        <circle v-if="a.update.available" :cx="49 + (i % 6) * 54" :cy="43 + Math.floor(i / 6) * 32" r="5" class="bd-note" /><circle v-else-if="a.attention" :cx="49 + (i % 6) * 54" :cy="43 + Math.floor(i / 6) * 32" r="5" class="bd-warn" />
+        <rect :x="18 + (i % 3) * 110" :y="40 + Math.floor(i / 3) * 32" width="104" height="26" rx="13" class="pill" />
+        <text :x="30 + (i % 3) * 110" :y="57 + Math.floor(i / 3) * 32" class="t s">{{ a.name.length > 11 ? a.name.slice(0, 10) + '…' : a.name }}</text>
+        <circle v-if="a.update.available" :cx="94 + (i % 3) * 110" :cy="53 + Math.floor(i / 3) * 32" r="6" class="bd-note" /><circle v-else-if="a.attention" :cx="94 + (i % 3) * 110" :cy="53 + Math.floor(i / 3) * 32" r="6" class="bd-warn" />
       </g>
-      <path d="M180 94 V128" class="line data" marker-end="url(#arr2)" data-test="line-data" />
 
-      <!-- the NAS: front view -->
-      <g class="zone"><rect x="8" y="108" width="344" height="300" rx="14" /></g><text x="22" y="128" class="zt">Your NAS</text>
-      <rect x="22" y="138" width="316" height="86" rx="10" class="chassis" /><g v-for="i in 4" :key="i"><rect :x="32 + (i - 1) * 76" y="148" width="66" height="50" rx="5" class="bay" /><circle :cx="65 + (i - 1) * 76" cy="212" r="3" class="led" /></g>
-      <g class="item stick" role="button" tabindex="0" aria-label="Main boot flash" data-test="map-flash-main" @click="open('spare')" @keydown.enter="open('spare')"><rect x="40" y="226" width="64" height="22" rx="5" /><text x="72" y="241" class="t s c">MOS</text></g>
-      <g v-if="spare.use" class="item stick" role="button" tabindex="0" aria-label="Spare boot flash" data-test="map-flash-spare" @click="open('spare')" @keydown.enter="open('spare')"><rect x="124" y="226" width="64" height="22" rx="5" /><text x="156" y="241" class="t s c">SPARE</text><circle cx="188" cy="226" r="9" :class="'bd-' + (spare.badge || 'ok')" /><text x="188" y="230" class="g">{{ GLYPH[spare.badge || 'ok'] }}</text></g>
-      <g v-else class="item stick off" data-test="map-flash-spare-off"><rect x="124" y="226" width="64" height="22" rx="5" /><text x="156" y="241" class="t s c">none</text></g>
-      <path v-if="spare.use" d="M104 237 H122" class="line sync" marker-end="url(#arr2)" />
-      <g v-if="boot.use" class="item" role="button" tabindex="0" aria-label="Weekly boot test" data-test="map-boot" @click="open('boot')" @keydown.enter="open('boot')"><rect x="212" y="226" width="118" height="22" rx="6" /><text x="222" y="241" class="t s">Boot test</text><circle cx="316" cy="237" r="7" :class="'bd-' + (boot.badge || 'wait')" /><text x="316" y="241" class="g">{{ GLYPH[boot.badge || 'wait'] }}</text></g>
-      <g v-else class="item off" data-test="map-boot-off"><rect x="212" y="226" width="118" height="22" rx="6" /><text x="222" y="241" class="t s">Boot test: off</text></g>
-      <!-- the pools -->
-      <g v-for="(p, i) in pools" :key="p.mount" class="item pool" role="button" tabindex="0" :aria-label="p.name + ', ' + p.state" :data-test="'map-pool-' + p.name" @click="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.enter="$emit('go', { tab: 'home', path: 'home/disks' })">
-        <rect :x="22 + i * 164" y="264" width="152" height="130" rx="10" :class="p.bad ? 'pbad' : ''" />
-        <text :x="32 + i * 164" y="284" class="t b">{{ p.name.replace('_raid1', '') }}</text><text :x="32 + i * 164" y="300" class="t s sub">{{ p.profile }} · {{ p.present }}/{{ p.devices }} disks</text>
-        <g v-for="d in p.devices" :key="d"><rect :x="34 + i * 164 + (d - 1) * 64" y="312" width="54" height="26" rx="5" :class="'disk' + (d > p.present ? ' gone' : '')" /><text :x="61 + i * 164 + (d - 1) * 64" y="329" class="t s c">{{ d > p.present ? 'missing' : 'disk' }}</text></g>
-        <path v-if="p.devices > 1" :d="`M${61 + i * 164} 342 v8 h64 v-8`" class="mirror" /><text :x="93 + i * 164" y="368" class="t s c sub">mirror</text>
-        <circle :cx="150 + i * 164" cy="276" r="8" :class="'bd-' + (p.bad ? 'bad' : 'ok')" /><text :x="150 + i * 164" y="280" class="g">{{ p.bad ? '!' : '✓' }}</text>
+      <g :transform="`translate(0 ${shift})`">
+        <path d="M180 56 V86" class="line data" marker-end="url(#arr2)" data-test="line-data" />
+        <!-- the NAS: front view, the flashes plugged in below it, the pools, and the local backup -->
+        <g class="zone"><rect x="8" y="90" width="344" height="382" rx="14" /></g><text x="22" y="112" class="zt">Your NAS</text>
+        <rect x="22" y="122" width="316" height="86" rx="10" class="chassis" /><g v-for="i in 4" :key="i"><rect :x="32 + (i - 1) * 76" y="132" width="66" height="50" rx="5" class="bay" /><circle :cx="65 + (i - 1) * 76" cy="196" r="3" class="led" /></g>
+        <g class="item stick" role="button" tabindex="0" aria-label="Main boot flash" data-test="map-flash-main" @click="open('spare')" @keydown.enter="open('spare')"><rect x="40" y="210" width="64" height="22" rx="5" /><text x="72" y="225" class="t s c">MOS</text></g>
+        <g v-if="spare.use" class="item stick" role="button" tabindex="0" aria-label="Spare boot flash" data-test="map-flash-spare" @click="open('spare')" @keydown.enter="open('spare')"><rect x="128" y="210" width="64" height="22" rx="5" /><text x="160" y="225" class="t s c">SPARE</text><circle cx="192" cy="212" r="8" :class="'bd-' + (spare.badge || 'ok')" /><text x="192" y="216" class="g">{{ GLYPH[spare.badge || 'ok'] }}</text></g>
+        <g v-else class="item stick off" data-test="map-flash-spare-off"><rect x="128" y="210" width="64" height="22" rx="5" /><text x="160" y="225" class="t s c">none</text></g>
+        <path v-if="spare.use" d="M104 221 H126" class="line sync" marker-end="url(#arr2)" />
+        <g v-if="boot.use" class="item" role="button" tabindex="0" aria-label="Weekly boot test" data-test="map-boot" @click="open('boot')" @keydown.enter="open('boot')"><rect x="216" y="210" width="118" height="22" rx="6" /><text x="226" y="225" class="t s">Boot test</text><circle cx="320" cy="221" r="7" :class="'bd-' + (boot.badge || 'wait')" /><text x="320" y="225" class="g">{{ GLYPH[boot.badge || 'wait'] }}</text></g>
+        <g v-else class="item off" data-test="map-boot-off"><rect x="216" y="210" width="118" height="22" rx="6" /><text x="226" y="225" class="t s">Boot test: off</text></g>
+        <g v-for="(p, i) in pools" :key="p.mount" class="item pool" role="button" tabindex="0" :aria-label="p.name + ', ' + p.state" :data-test="'map-pool-' + p.name" @click="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.enter="$emit('go', { tab: 'home', path: 'home/disks' })">
+          <rect :x="22 + i * 164" y="248" width="152" height="122" rx="10" :class="p.bad ? 'pbad' : ''" />
+          <text :x="32 + i * 164" y="268" class="t b">{{ p.name.replace('_raid1', '') }}</text><text :x="32 + i * 164" y="284" class="t s sub">{{ p.profile }} · {{ p.present }}/{{ p.devices }} disks</text>
+          <g v-for="d in p.devices" :key="d"><rect :x="34 + i * 164 + (d - 1) * 64" y="296" width="54" height="26" rx="5" :class="'disk' + (d > p.present ? ' gone' : '')" /><text :x="61 + i * 164 + (d - 1) * 64" y="313" class="t s c">{{ d > p.present ? 'missing' : 'disk' }}</text></g>
+          <path v-if="p.devices > 1" :d="`M${61 + i * 164} 326 v8 h64 v-8`" class="mirror" /><text :x="93 + i * 164" y="354" class="t s c sub">mirror</text>
+          <circle :cx="150 + i * 164" cy="260" r="8" :class="'bd-' + (p.bad ? 'bad' : 'ok')" /><text :x="150 + i * 164" y="264" class="g">{{ p.bad ? '!' : '✓' }}</text>
+        </g>
+        <path v-if="local.use && pools.length > 1" d="M98 370 V382 H262 V370" :class="'line ' + cls(local)" /><path v-if="local.use" :d="pools.length > 1 ? 'M180 382 V392' : 'M180 370 V392'" :class="'line ' + cls(local)" marker-end="url(#arr2)" data-test="line-local" />
+        <g v-if="local.use" class="item" role="button" tabindex="0" aria-label="Local backup" data-test="map-local" @click="open('local')" @keydown.enter="open('local')"><rect x="60" y="396" width="240" height="46" rx="10" /><text x="76" y="416" class="t b">Local backup</text><text x="76" y="432" class="t s sub">{{ short(local, 26) }}</text><circle cx="282" cy="419" r="9" :class="'bd-' + local.badge" /><text x="282" y="423" class="g">{{ GLYPH[local.badge] }}</text></g>
+
+        <!-- the cloud, right under the NAS -->
+        <g class="cloudg" aria-hidden="true"><circle cx="100" cy="556" r="52" /><circle cx="180" cy="538" r="62" /><circle cx="262" cy="556" r="52" /><rect x="48" y="548" width="264" height="104" rx="46" /></g>
+        <text x="180" y="506" class="zt" text-anchor="middle">OneDrive (off-site)</text>
+        <g v-if="flashcopy.use" class="item" role="button" tabindex="0" aria-label="Off-site copy of the boot flash" data-test="map-flashcopy" @click="open('flashcopy')" @keydown.enter="open('flashcopy')"><rect x="60" y="518" width="240" height="44" rx="8" /><text x="74" y="538" class="t s">Boot flash copy</text><text x="74" y="554" class="t s sub">{{ short(flashcopy, 26) }}</text><circle cx="284" cy="530" r="8" :class="'bd-' + flashcopy.badge" /><text x="284" y="534" class="g">{{ GLYPH[flashcopy.badge] }}</text></g>
+        <g v-if="offsite.use" class="item" role="button" tabindex="0" aria-label="Off-site backups" data-test="map-offsite" @click="open('offsite')" @keydown.enter="open('offsite')"><rect x="60" y="574" width="240" height="44" rx="8" /><text x="74" y="594" class="t s">Backups</text><text x="74" y="610" class="t s sub">{{ short(offsite, 26) }}</text><circle cx="284" cy="586" r="8" :class="'bd-' + offsite.badge" /><text x="284" y="590" class="g">{{ GLYPH[offsite.badge] }}</text></g>
+        <path v-if="local.use && offsite.use" :class="'line ' + cls(offsite)" d="M300 419 H338 V596 H304" marker-end="url(#arr2)" data-test="line-offsite" />
+        <path v-if="flashcopy.use" :class="'line ' + cls(flashcopy)" d="M72 232 V240 H14 V540 H58" marker-end="url(#arr2)" data-test="line-flash" />
       </g>
-      <g v-if="local.use" class="item" role="button" tabindex="0" aria-label="Local backup" data-test="map-local" @click="open('local')" @keydown.enter="open('local')"><rect x="60" y="428" width="240" height="46" rx="10" /><text x="76" y="448" class="t b">Local backup</text><text x="76" y="464" class="t s sub">{{ short(local, 26) }}</text><circle cx="282" cy="451" r="9" :class="'bd-' + local.badge" /><text x="282" y="455" class="g">{{ GLYPH[local.badge] }}</text></g>
-      <path v-if="local.use" d="M180 394 V428" :class="'line ' + cls(local)" marker-end="url(#arr2)" data-test="line-local" />
-
-      <!-- the cloud -->
-      <g class="cloudg" aria-hidden="true"><circle cx="100" cy="612" r="58" /><circle cx="180" cy="592" r="72" /><circle cx="262" cy="612" r="58" /><rect x="44" y="604" width="272" height="86" rx="43" /></g>
-      <text x="180" y="546" class="zt" text-anchor="middle">OneDrive (off-site)</text>
-      <g v-if="flashcopy.use" class="item" role="button" tabindex="0" aria-label="Off-site copy of the boot flash" data-test="map-flashcopy" @click="open('flashcopy')" @keydown.enter="open('flashcopy')"><rect x="60" y="562" width="240" height="44" rx="8" /><text x="74" y="582" class="t s">Boot flash copy</text><text x="74" y="598" class="t s sub">{{ short(flashcopy, 26) }}</text><circle cx="284" cy="574" r="8" :class="'bd-' + flashcopy.badge" /><text x="284" y="578" class="g">{{ GLYPH[flashcopy.badge] }}</text></g>
-      <g v-if="offsite.use" class="item" role="button" tabindex="0" aria-label="Off-site backups" data-test="map-offsite" @click="open('offsite')" @keydown.enter="open('offsite')"><rect x="60" y="620" width="240" height="44" rx="8" /><text x="74" y="640" class="t s">Backups</text><text x="74" y="656" class="t s sub">{{ short(offsite, 26) }}</text><circle cx="284" cy="632" r="8" :class="'bd-' + offsite.badge" /><text x="284" y="636" class="g">{{ GLYPH[offsite.badge] }}</text></g>
-      <path v-if="local.use && offsite.use" :class="'line ' + cls(offsite)" d="M300 451 H340 V642 H302" marker-end="url(#arr2)" data-test="line-offsite" />
-      <path v-if="flashcopy.use" :class="'line ' + cls(flashcopy)" d="M72 248 V262 H14 V584 H58" marker-end="url(#arr2)" data-test="line-flash" />
     </svg>
 
     <TileSheet :tile="sheet" @close="sheet = null" @go="go" @hide="$emit('hide', $event)" />
@@ -109,6 +111,7 @@ const spare = computed(() => tile('spare')); const boot = computed(() => tile('b
 const offsite = computed(() => tile('offsite')); const flashcopy = computed(() => tile('flashcopy'));
 const nasTiles = computed(() => ['spare', 'boot', 'local'].map((id) => (props.tiles || []).find((x) => x.id === id)).filter(Boolean));
 const cloudTiles = computed(() => ['offsite', 'flashcopy'].map((id) => (props.tiles || []).find((x) => x.id === id)).filter(Boolean));
+const shift = computed(() => Math.ceil(Math.min(props.apps.length, 12) / 3) * 32 + 8);
 const shownApps = computed(() => props.apps.slice(0, 11));
 const upCount = computed(() => props.apps.filter((a) => a.update.available).length);
 const pools = computed(() => {
@@ -145,6 +148,7 @@ function go(l) { sheet.value = null; emit('go', l); }
 .g.dark { fill: rgb(var(--v-theme-on-surface)); font-size: 12px; }
 .dot { fill: rgba(var(--v-theme-primary), 0.16); stroke: rgba(var(--v-border-color), 0.5); }
 .phone { max-width: 420px; margin: 0 auto; }
+.pill { fill: rgb(var(--v-theme-surface)); }
 .cloudg { fill: rgb(var(--v-theme-primary)); opacity: 0.09; }
 .line { fill: none; stroke-width: 2.5; color: rgba(var(--v-border-color), 0.9); stroke: currentColor; }
 .line.data { stroke-dasharray: 2 5; }
