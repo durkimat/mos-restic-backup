@@ -13,12 +13,13 @@ const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
 let status; let posts;
 const makeStatus = () => ({
   now: new Date().toISOString(), enabled: true, stale_hours: 36, schedule: { backup: '30 3 * * *' },
-  features: { local: true, cloud: true, second_flash: true, flash_bundle: true, snapshots: true, rehearsal: true, boot_test: false, cpu: true },
-  destinations: [{ id: 'l', name: 'Local copy', role: 'local', type: 'folder' }, { id: 'c', name: 'OneDrive', role: 'offsite', type: 'rclone' }],
-  backup: { last_run: hrs(6), destinations: { l: { result: 'ok', finished: hrs(6), last_ok: hrs(6) }, c: { result: 'ok', finished: hrs(5), last_ok: hrs(5) } } },
+  features: { local: true, cloud: true, second_flash: true, flash_bundle: true, snapshots: true, rehearsal: true, boot_test: false, cpu: true, media: true, media_mode: 'keep_both' },
+  media: { mode: 'keep_both', health: { mount: { ok: true }, cloud: { ok: true }, pool: { ok: true }, staging: { ok: true, free_percent: 60 } }, sync: { result: 'ok', finished: hrs(5), files: 0 }, check: { result: 'ok', finished: hrs(20), dirs: { movies: { local_bytes: 1e12, cloud_bytes: 1e12 } } } },
+  destinations: [{ id: 'l', name: 'Local copy', role: 'local', type: 'folder', path: '/mnt/HDD_raid1/backups/restic-local' }, { id: 'c', name: 'OneDrive', role: 'offsite', type: 'rclone' }],
+  backup: { last_run: hrs(6), destinations: { l: { result: 'ok', finished: hrs(6), last_ok: hrs(6), stats: { size_bytes: 17e9, snapshots: 5 } }, c: { result: 'ok', finished: hrs(5), last_ok: hrs(5) } } },
   flash: { boot: { label: 'MOS' }, sync: { result: 'ok', finished: hrs(4) }, bundle: { result: 'ok', finished: hrs(72) }, compare: { result: 'ok', finished: hrs(2) } },
   readiness: { disks: { smart: [], pools: [{ mount: '/mnt/NVME_raid1', data_profile: 'RAID1', devices: 2, present: 2, missing: 0 }, { mount: '/mnt/HDD_raid1', data_profile: 'RAID1', devices: 2, present: 2, missing: 0 }] } },
-  snapshots: { summary: { policies: [], pools: [] } },
+  snapshots: { summary: { policies: [{ id: 'p', path: '/mnt/NVME_raid1/appdata/jellyfin', enabled: true }], pools: [] } },
 });
 const apps = [{ name: 'holyarrs', update: { available: false }, attention: false }, { name: 'gluetun', update: { available: true }, attention: false }, { name: 'oldapp', update: { available: false }, attention: true }];
 beforeEach(() => {
@@ -44,6 +45,16 @@ describe('system map', () => {
     expect(q('[data-test=map-offsite]')).toBeTruthy(); expect(q('[data-test=map-flashcopy]')).toBeTruthy(); expect(q('[data-test=map-local]')).toBeTruthy();
     expect(qa('[data-test^=map-app-]').length).toBe(3);
   });
+  it('shows where the apps keep their data and where the backup copy lives, with its size', async () => {
+    map(); await flushPromises();
+    const t = q('[data-test=map-local]').textContent; expect(t).toContain('Backup copy'); expect(t).toContain('17.0 GB'); expect(t).toContain('5 points');
+    expect(q('[data-test=map-svg]').textContent).toContain('Apps\' data');
+  });
+  it('shows the media library with its state, and the media line carries it', async () => {
+    map(); await flushPromises(); expect(q('[data-test=map-media]').textContent).toContain('Media library'); expect(q('[data-test=line-media]').getAttribute('class')).toContain('ok');
+    document.body.innerHTML = ''; status.media.sync = { result: 'failed', finished: hrs(1), message: 'no' }; map(); await flushPromises(); expect(q('[data-test=line-media]').getAttribute('class')).toContain('warn');
+  });
+  it('a media library that is not managed here is greyed out', async () => { status.features.media = false; map(); await flushPromises(); expect(q('[data-test=map-media]')).toBeNull(); expect(q('[data-test=map-media-off]')).toBeTruthy(); });
   it('lines carry the state of what they copy', async () => {
     map(); await flushPromises();
     expect(q('[data-test=line-offsite]').getAttribute('class')).toContain('ok'); expect(q('[data-test=line-flash]').getAttribute('class')).toContain('ok');
@@ -78,7 +89,7 @@ describe('system map', () => {
   it('on a phone the same picture is drawn tall, with the same parts, and nothing needs the wide drawing', async () => {
     map({ compact: true }); await flushPromises();
     expect(q('[data-test=map-svg]')).toBeNull(); expect(q('[data-test=map-svg-phone]')).toBeTruthy();
-    ['map-flash-main', 'map-flash-spare', 'map-local', 'map-flashcopy', 'map-offsite', 'map-pool-NVME_raid1', 'map-pool-HDD_raid1', 'line-offsite', 'line-flash', 'line-local'].forEach((id) => expect(q(`[data-test=${id}]`), id).toBeTruthy());
+    ['map-flash-main', 'map-flash-spare', 'map-local', 'map-media', 'map-media-cloud', 'map-flashcopy', 'map-offsite', 'map-pool-NVME_raid1', 'map-pool-HDD_raid1', 'line-offsite', 'line-flash', 'line-local', 'line-media'].forEach((id) => expect(q(`[data-test=${id}]`), id).toBeTruthy());
     await click(q('[data-test=map-offsite]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
   });
 });

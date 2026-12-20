@@ -6,7 +6,8 @@
       <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning" inline class="ml-1" data-test="apps-badge" /></v-tab>
     </v-tabs>
 
-    <ObjectPage v-if="tab === 'home' && objectKind" :kind="objectKind" @back="go('home')" />
+    <MediaPage v-if="tab === 'home' && objectKind === 'media'" @back="go('home')" />
+    <ObjectPage v-else-if="tab === 'home' && objectKind" :kind="objectKind" @back="go('home')" />
     <Status v-show="tab === 'home' && !objectKind" @restore="openRestore" @snapshots="go('settings/undo')" @go="onGo" />
     <Apps v-if="tab === 'apps'" :selected="appName" @open="openApp" @go="onGo" />
     <RestoreHub v-if="tab === 'restore'" :section="restoreSection" :initial-dest="restoreDest" @section="go('restore/' + $event)" />
@@ -37,6 +38,7 @@ import Setup from './Setup.vue';
 import Snapshots from './Snapshots.vue';
 import Apps from './Apps.vue';
 import ObjectPage from './ObjectPage.vue';
+import MediaPage from './MediaPage.vue';
 import { fetchUpdates } from './status.js';
 
 const { xs } = useDisplay();
@@ -66,7 +68,7 @@ function openApp(name) { go(name ? `apps/${encodeURIComponent(name)}` : 'apps');
 // a tile or card on Home asks to open another place
 function onGo(l) { if (!l) return; go(l.path || l.tab || 'home'); }
 const restoreSection = computed(() => (tab.value === 'restore' && ['files', 'app', 'last', 'worst'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : 'files'));
-const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
+const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash', 'media'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
 const undoFocus = computed(() => (tab.value === 'settings' ? decodeURIComponent(here.value.split('/')[2] || '') : ''));
 const restoreDest = ref('');
 function openRestore(id) { restoreDest.value = id; go('restore'); }

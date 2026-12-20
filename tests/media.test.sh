@@ -1,0 +1,104 @@
+#!/bin/bash
+# media.test.sh - the media library engine against two plain folders standing in for the staging area and the cloud.
+# Touches nothing outside a temp folder.
+set -u
+HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
+RB=${RCLONE_BIN:-/usr/bin/rcloneorig}; [ -x "$RB" ] || { echo "SKIP: no rclone at $RB"; exit 0; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/staging" "$T/cloud" "$T/mount" "$T/log" "$T/conf"; : > "$T/rclone.conf"
+settings() { # settings <mode> [extra jq filter]
+  cat > "$T/settings.json" <<JSON
+{"enabled":true,"log_dir":"$T/log","alerts":{"notify":false},"rclone":{"config":"$T/rclone.conf"},
+ "media":{"enabled":true,"mode":"$1","remote":"$T/cloud/","staging":"$T/staging","mount":"$T/mount","pool":"$T/pool","dirs":["movies","TV"],"min_age":"2h","bandwidth_limit":"off","max_duration":"1h","rc":"127.0.0.1:59999","rclone_binary":"$RB","rclone_config":"$T/rclone.conf"}}
+JSON
+}
+export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
+fail=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
+t() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$3', want '$2')"; }
+st() { jq -r "$1" "$T/log/status.json"; }
+M() { bash "$ENG/mrb-media.sh" "$@" >>"$T/out.log" 2>&1; }
+old() { touch -d '5 hours ago' "$@"; }
+mk() { mkdir -p "$(dirname "$T/staging/$1")"; echo "$1 $2" > "$T/staging/$1"; }
+
+# ---- the facts
+settings keep_both; mkdir -p "$T/staging/movies" "$T/staging/TV"
+M status
+t "the staging folder is found" true "$(st '.media.health.staging.ok')"
+t "with its free space" true "$(st '.media.health.staging.free_percent | type == "number"')"
+t "the mount answers" true "$(st '.media.health.mount.ok')"
+t "the cloud answers" true "$(st '.media.health.cloud.ok')"
+t "a pool that is not mounted is reported as not there" false "$(st '.media.health.pool.ok')"
+rm -rf "$T/cloud"; M status; t "a cloud that cannot be listed is reported" false "$(st '.media.health.cloud.ok')"; mkdir -p "$T/cloud"
+
+# ---- keep both: copy up, keep the local file
+mk movies/A/a.mkv one; old "$T/staging/movies/A/a.mkv"; mk movies/B/new.mkv fresh; mk movies/A/c.mkv.partial half; old "$T/staging/movies/A/c.mkv.partial"; mk TV/S/e1.mkv ep; old "$T/staging/TV/S/e1.mkv"
+M sync
+t "an old file was copied to the cloud" "movies/A/a.mkv one" "$(cat "$T/cloud/movies/A/a.mkv" 2>/dev/null)"
+t "and the local copy is still there" "movies/A/a.mkv one" "$(cat "$T/staging/movies/A/a.mkv")"
+t "files in the second folder too" "TV/S/e1.mkv ep" "$(cat "$T/cloud/TV/S/e1.mkv" 2>/dev/null)"
+t "a file younger than two hours waits" 0 "$(ls "$T/cloud/movies/B/new.mkv" 2>/dev/null | wc -l)"
+t "a partial file is never sent" 0 "$(ls "$T/cloud/movies/A/c.mkv.partial" 2>/dev/null | wc -l)"
+t "the run is recorded" "ok keep_both 2" "$(st '.media.sync | "\(.result) \(.mode) \(.files)"')"
+echo "changed locally" > "$T/staging/movies/A/a.mkv"; old "$T/staging/movies/A/a.mkv"; M sync
+t "an existing cloud file is never overwritten" "movies/A/a.mkv one" "$(cat "$T/cloud/movies/A/a.mkv")"
+t "a second run with nothing new copies nothing" 0 "$(st '.media.sync.files')"
+
+# ---- check: both ways
+echo "movies/A/a.mkv one" > "$T/staging/movies/A/a.mkv"; old "$T/staging/movies/A/a.mkv"
+M check; t "when both sides match the check is ok" ok "$(st '.media.check.result')"
+t "it counted the files it matched" true "$(st '.media.check.dirs.movies.matching >= 1')"
+t "and measured both sides" true "$(st '.media.check.dirs.movies | .local_bytes > 0 and .cloud_bytes > 0')"
+mkdir -p "$T/cloud/movies/D"; echo cloudonly > "$T/cloud/movies/D/d.mkv"; old "$T/cloud/movies/D/d.mkv"
+mk movies/E/e.mkv localonly; old "$T/staging/movies/E/e.mkv"
+M check
+t "a file only in the cloud is found" 1 "$(st '.media.check.only_cloud')"
+t "a file only here is found" 1 "$(st '.media.check.only_local')"
+t "so the result says there are differences" differences "$(st '.media.check.result')"
+t "and an alert is raised" true "$(st '.alerts.media_check != null')"
+
+mkdir -p "$T/staging/downloads/x"; echo dl > "$T/staging/downloads/x/f"; M check
+t "folders that are only kept here are listed, not mirrored" "downloads" "$(st '.media.extras[0].name')"
+rm -rf "$T/staging/downloads"
+# ---- pull: bring it down, delete nothing
+M pull
+t "a cloud-only file comes down" "cloudonly" "$(cat "$T/staging/movies/D/d.mkv" 2>/dev/null)"
+t "nothing local was removed" "movies/E/e.mkv localonly" "$(cat "$T/staging/movies/E/e.mkv")"
+t "nothing in the cloud was removed" 1 "$(ls "$T/cloud/movies/D/d.mkv" | wc -l)"
+M sync; M check; t "after a sync and a pull both sides match" ok "$(st '.media.check.result')"
+t "and the alert clears" null "$(st '.alerts.media_check')"
+
+# ---- cloud only: move, remove the local copy after the upload
+settings cloud_only; mk movies/F/f.mkv moveme; old "$T/staging/movies/F/f.mkv"; M sync
+t "a file is uploaded" "movies/F/f.mkv moveme" "$(cat "$T/cloud/movies/F/f.mkv" 2>/dev/null)"
+t "and its local copy is removed after the upload" 0 "$(ls "$T/staging/movies/F/f.mkv" 2>/dev/null | wc -l)"
+t "files that were already in the cloud are left in place" "movies/A/a.mkv one" "$(cat "$T/staging/movies/A/a.mkv")"
+M pull; t "pulling is refused in cloud-only mode" refused "$(st '.media.pull.result')"
+
+# ---- local only
+settings local_only; mk movies/G/g.mkv stay; old "$T/staging/movies/G/g.mkv"; M sync
+t "local only sends nothing" 0 "$(ls "$T/cloud/movies/G/g.mkv" 2>/dev/null | wc -l)"; t "and says so" skipped "$(st '.media.sync.result')"
+
+# ---- failures and overlap
+settings keep_both; MRB_MEDIA_NOMOUNTCHECK= M sync
+t "a mount that is not mounted stops the sync" failed "$(st '.media.sync.result')"; t "with a clear reason" true "$(st '.media.sync.message | contains("mount")')"
+t "and an alert" true "$(st '.alerts.media_sync != null')"
+( exec 8>/tmp/media-mover.lock; flock 8; M sync ); t "a second job waits when one is running" "another media job is running" "$(st '.media.deferred.reason')"
+
+# ---- set-up
+cat > "$T/cron.json" <<JSON
+[{"id":"1","name":"Media mover","scriptPath":"/boot/optional/scripts/cron/media-mover.sh","enabled":true},{"id":"2","name":"Other","scriptPath":"/x/other.sh","enabled":true}]
+JSON
+M setup-plan
+t "the checklist is written" true "$(st '.media.setup.steps | length >= 6')"
+t "the old mover is flagged" todo "$(st '.media.setup.steps[] | select(.id=="mover") | .state')"
+t "the missing pool is flagged with how to fix it" true "$(st '.media.setup.steps[] | select(.id=="pool") | .how | contains("virtual pool")')"
+t "the remote is found" ok "$(st '.media.setup.steps[] | select(.id=="reach") | .state')"
+rm -rf "$T/staging"; M setup-plan; t "a missing staging folder is flagged" todo "$(st '.media.setup.steps[] | select(.id=="staging") | .state')"
+M mkdirs; t "the folders can be created" "1 1" "$(ls -d "$T/staging/movies" 2>/dev/null | wc -l) $(ls -d "$T/staging/TV" 2>/dev/null | wc -l)"
+M retire-legacy
+t "the old mover job is switched off" false "$(jq '.[0].enabled' "$T/cron.json")"; t "other jobs are left alone" true "$(jq '.[1].enabled' "$T/cron.json")"
+t "a backup of the cron file was kept" 1 "$(ls "$T"/cron.json.bak-mrb-media-* 2>/dev/null | wc -l)"
+M setup-plan; t "so the mover step is now fine" ok "$(st '.media.setup.steps[] | select(.id=="mover") | .state')"
+
+[ $fail -eq 0 ] && echo "ALL MEDIA TESTS PASSED" || echo "SOME MEDIA TESTS FAILED"
+exit $fail

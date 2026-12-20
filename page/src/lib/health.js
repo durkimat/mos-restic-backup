@@ -9,6 +9,7 @@
 //     stopped working, or a test that failed (another layer still covers you).
 // Everything is a pure function of status.json, so it can be tested row by row.
 import { destinationRows, nextBackup, snapshotHealth, scrubInfo, ago } from '../status.js';
+import { mediaIssues } from './media.js';
 
 const HOUR = 3.6e6; const DAY = 864e5;
 const nowOf = (s) => (s && s.now ? new Date(s.now).getTime() : Date.now());
@@ -39,6 +40,7 @@ export const TEST_ACTIONS = {
   compare: { fn: 'run_flash_compare', off: ['second_flash', 'enabled'] },
   boot: { fn: 'run_boot_test', confirm: true, off: ['boot_test', 'enabled'] },
   bundle: { fn: 'run_bundle_check', off: ['flash_bundle', 'enabled'] },
+  media: { fn: 'run_media_check', off: ['media', 'enabled'] },
   disks: { page: 'settings' },
   kit: { page: 'home' },
 };
@@ -65,6 +67,10 @@ export function tests(s) {
   if (f.second_flash) add('compare', 'Spare flash comparison', 'every week', testState(s.flash && s.flash.compare, 7, now));
   if (f.boot_test) add('boot', 'Spare flash boot test', 'every week', testState(s.boot_test, 7, now));
   if (f.flash_bundle) add('bundle', 'Off-site boot flash check', 'every month', testState(s.bundle_check, 31, now));
+  if (f.media) {
+    const c = s.media && s.media.check; const mode = (s.media && s.media.mode) || f.media_mode;
+    add('media', 'Media library check', 'every week', testState(c ? { result: c.result === 'ok' || mode !== 'keep_both' && c.result === 'differences' ? 'ok' : (c.result === 'differences' || c.result === 'failed') ? 'failed' : c.result, finished: c.finished, message: c.message, deferred: s.media.deferred } : undefined, 7, now));
+  }
   if (f.snapshots) {
     const pools = (s.snapshots && s.snapshots.summary && s.snapshots.summary.pools) || [];
     const sc = pools.map((p) => scrubInfo(p, now));
@@ -163,8 +169,10 @@ export function headline(s) {
     else if (t.state === 'due') add('note', `Check due: ${t.title.toLowerCase()} last passed ${ago(t.finished, s.now)}. It normally runs ${t.how}.`, x);
   });
 
+  mediaIssues(s).filter((i) => i.id !== 'check').forEach((i) => add(i.level, i.why));   // a failed weekly check is reported with the other tests
+
   // alerts the engine raised that no rule above already covers
-  const covered = /^(rehearsal|boot_test|flash_compare|bundle_check|kit|backup|flash_sync|flash_bundle|boot_device|check_|restore_verify|snapshots)/;
+  const covered = /^(rehearsal|boot_test|flash_compare|bundle_check|kit|backup|flash_sync|flash_bundle|boot_device|check_|restore_verify|snapshots|media_)/;
   Object.entries(s.alerts || {}).forEach(([k, a]) => { if (!covered.test(k)) add('warn', a.message); });
 
   const rank = { bad: 0, warn: 1, note: 2 };

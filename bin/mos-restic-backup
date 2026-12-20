@@ -37,11 +37,11 @@ case "$1" in
     BASE='{}'; [ -s "$LOG/status.json" ] && BASE=$(cat "$LOG/status.json")
     echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$(merged)" '
       . + {now:$now, ui:($cfg.ui // {}), enabled:($cfg.enabled // false), schedule:($cfg.schedule // {}),
-           destinations:[$cfg.destinations[]? | select(.enabled != false) | {id, name, role, type}],
+           destinations:[$cfg.destinations[]? | select(.enabled != false) | {id, name, role, type, path:(.path // null)}],
            stale_hours:($cfg.alerts.stale_hours // 36),
            features:{local:([$cfg.destinations[]? | select(.enabled != false and .role=="local")] | length > 0),
                      cloud:([$cfg.destinations[]? | select(.enabled != false and .role=="offsite")] | length > 0),
-                     snapshots:($cfg.snapshots.enabled // false), snapshot_backup:($cfg.snapshots.backup_source.enabled // false), second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false), restore_verify:($cfg.restore_verify.enabled // false), rehearsal:($cfg.rehearsal.enabled // false), cpu:($cfg.cpu.enabled // false), boot_test:(($cfg.boot_test.enabled // false) and ($cfg.second_flash.enabled // false))}}' ;;
+                     snapshots:($cfg.snapshots.enabled // false), snapshot_backup:($cfg.snapshots.backup_source.enabled // false), second_flash:($cfg.second_flash.enabled // false), flash_bundle:($cfg.flash_bundle.enabled // false), restore_verify:($cfg.restore_verify.enabled // false), rehearsal:($cfg.rehearsal.enabled // false), cpu:($cfg.cpu.enabled // false), media:(($cfg.media.enabled // false)), media_mode:($cfg.media.mode // ""), boot_test:(($cfg.boot_test.enabled // false) and ($cfg.second_flash.enabled // false))}}' ;;
   --settings) merged ;;
   --snap-list) bash "$ENGINE/mrb-snapshots.sh" list ;;
   --snap-ls) case "$2$3" in *[!A-Za-z0-9_.-]*) echo '{"error":"bad name"}'; exit 1 ;; esac; bash "$ENGINE/mrb-snapshots.sh" ls "$2" "$3" "${4:-/}" ;;

@@ -128,12 +128,12 @@ describe('Status page', () => {
     document.querySelector('[data-test=turn-off-yes]').click(); await flushPromises(); await flushPromises();
     expect(posts.filter((p) => p.body && p.body.rehearsal && p.body.rehearsal.enabled === false).length).toBe(1);
   });
-  it('Home shows a strip of eleven tiles, the unused one greyed out, and a tap explains it', async () => {
+  it('Home shows a strip of twelve tiles, the unused one greyed out, and a tap explains it', async () => {
     status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'tiles');
     mountIt(Status); await flushPromises(); await flushPromises();
-    const tiles = document.querySelectorAll('[data-test=strip] .tile'); expect(tiles.length).toBe(11);
+    const tiles = document.querySelectorAll('[data-test=strip] .tile'); expect(tiles.length).toBe(12);
     expect(document.querySelector('[data-test=tile-boot]').className).toContain('off'); expect(document.querySelector('[data-test=tile-boot] .badge')).toBeNull();
-    expect(document.querySelector('[data-test=strip-summary]').textContent).toMatch(/of 11 in use/);
+    expect(document.querySelector('[data-test=strip-summary]').textContent).toMatch(/of 12 in use/);
     document.querySelector('[data-test=tile-offsite]').click(); await flushPromises();
     expect(document.querySelector('[data-test=tile-sheet]').textContent).toContain('OneDrive'.slice(0, 0) + 'Off-site copy');
     document.querySelector('[data-test=legend-btn]').click(); await flushPromises();

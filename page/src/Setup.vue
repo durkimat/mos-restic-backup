@@ -39,6 +39,10 @@
           <v-expansion-panel-title><v-icon class="mr-3">mdi-folder-multiple-outline</v-icon>3. What to back up</v-expansion-panel-title>
           <v-expansion-panel-text><SourcesPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
+        <v-expansion-panel data-test="grp-media">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-movie-open-outline</v-icon>Media library</v-expansion-panel-title>
+          <v-expansion-panel-text><MediaPanel :settings="s" /></v-expansion-panel-text>
+        </v-expansion-panel>
         <v-expansion-panel data-test="grp-schedule">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-calendar-clock</v-icon>4. Schedules</v-expansion-panel-title>
           <v-expansion-panel-text><SchedulePanel :settings="s" /></v-expansion-panel-text>
@@ -84,6 +88,7 @@ import FlashPanel from './panels/FlashPanel.vue';
 import AdvancedPanel from './panels/AdvancedPanel.vue';
 import CpuPanel from './panels/CpuPanel.vue';
 import TestsPanel from './panels/TestsPanel.vue';
+import MediaPanel from './panels/MediaPanel.vue';
 import UpdatesPanel from './panels/UpdatesPanel.vue';
 import { fetchSettings, fetchRemotes, fetchContainers, fetchDisks, fetchAppdata, fetchPools, fetchSizes, listFolder, passwordStatus, resticInfo, fetchStatus, saveSettings } from './status.js';
 import { check as runCheck } from './lib/validate.js';

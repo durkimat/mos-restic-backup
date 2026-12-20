@@ -3,6 +3,7 @@
 // greyed out and carry no status at all. The order never changes, so people learn where things are.
 import { destinationRows, snapshotHealth, ago } from '../status.js';
 import { tests } from './health.js';
+import { MODES, moverState, mediaIssues, fmtMediaBytes } from './media.js';
 
 const HOUR = 3.6e6; const DAY = 864e5;
 const nowOf = (s) => (s && s.now ? new Date(s.now).getTime() : Date.now());
@@ -31,7 +32,7 @@ function testedMark(list) {
   return ok || list.some((t) => t.state === 'partly') ? 'half' : 'dashed';
 }
 
-const WHEN = { config: 'every night', offsite: 'every week', apps: 'one app a night', pool: 'every month', spot: 'every month', compare: 'every week', boot: 'every week', bundle: 'every month', disks: 'set in MOS', kit: 'when you choose' };
+const WHEN = { media: 'every week', config: 'every night', offsite: 'every week', apps: 'one app a night', pool: 'every month', spot: 'every month', compare: 'every week', boot: 'every week', bundle: 'every month', disks: 'set in MOS', kit: 'when you choose' };
 const testLine = (t, s) => {
   const w = WHEN[t.id] || ''; const when = t.finished ? ` ${ago(t.finished, s.now)}` : '';
   const word = { passed: 'passed', old: 'passed', due: 'check due', failed: 'FAILED', waiting: 'waiting', notyet: 'not tested yet', partly: 'partly tested', you: 'you choose when', snoozed: 'failed, snoozed' }[t.state] || t.state;
@@ -62,7 +63,17 @@ export function buildStrip(s, extra = {}) {
     add({ id, label, icon, use: !!p, badge: p ? p.state : null, tested: p ? testedMark(tl) : 'none', sum,
       lines: p ? [p.state === 'ok' ? `Backed up ${ago(p.row.lastOk, s.now)}. ${p.row.stats && p.row.stats.snapshots ? `${p.row.stats.snapshots} restore points kept.` : ''}`.trim() : (p.why || p.row.text), ...tl.map((t) => testLine(t, s))] : [`No ${role === 'local' ? 'local' : 'off-site'} backup place is set up.`], link: { tab: 'home', path: 'home/places' } });
   });
-  // 5 mirrored disks
+  // 5 the media library: local staging + cloud, joined by mergerfs, kept in step by the mover
+  {
+    const m = s.media || {}; const mode = m.mode || f.media_mode || 'keep_both'; const mv = moverState(s); const is = mediaIssues(s); const worst = is.find((i) => i.level === 'bad') ? 'bad' : is.find((i) => i.level === 'warn') ? 'warn' : is.find((i) => i.level === 'note') ? 'note' : null;
+    const ck = m.check; const totals = ck && ck.dirs ? Object.values(ck.dirs).reduce((a, d) => ({ l: a.l + (d.local_bytes || 0), c: a.c + (d.cloud_bytes || 0) }), { l: 0, c: 0 }) : null;
+    const badge = !f.media ? null : mv.state === 'running' ? 'run' : worst || (mv.state === 'failed' ? 'warn' : (!ck && !(m.sync && m.sync.finished)) ? 'wait' : 'ok');
+    add({ id: 'media', label: 'Media library', icon: 'mdi-movie-open-outline', use: !!f.media, badge, tested: f.media ? testedMark(byId('media')) : 'none', hereSum: totals ? `${fmtMediaBytes(totals.l)} here` : 'size not measured', cloudSum: totals ? `${fmtMediaBytes(totals.c)} in the cloud` : 'size not measured',
+      sum: !f.media ? '' : mv.state === 'running' ? 'Copying now' : (ck && ck.result === 'ok') ? (mode === 'keep_both' ? 'Both copies match' : MODES[mode].short) : MODES[mode].short,
+      lines: f.media ? [`${MODES[mode].title}.`, totals ? `${fmtMediaBytes(totals.l)} here, ${fmtMediaBytes(totals.c)} in the cloud.` : 'Sizes are measured by the weekly check.', `The mover: ${mv.title}${mv.detail ? `. ${mv.detail}` : ''}`, ...is.map((i) => i.why), ...byId('media').map((t) => testLine(t, s))] : ['Your media library (local disks plus the cloud, joined as one) is not managed here yet.'],
+      link: { tab: 'home', path: 'home/media' }, off: 'Set up the media library' });
+  }
+  // 6 mirrored disks
   const dp = (s.readiness && s.readiness.disks && s.readiness.disks.pools) || []; const smart = (s.readiness && s.readiness.disks && s.readiness.disks.smart) || [];
   const diskBad = dp.some((p) => p.missing > 0 || p.present < p.devices || /^(single|raid0)$/i.test(p.data_profile || '')) || (((s.snapshots && s.snapshots.summary && s.snapshots.summary.pools) || []).some((p) => p.device_errors > 0));
   const diskWarn = smart.some((d) => !d.ok);

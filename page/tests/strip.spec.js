@@ -16,8 +16,8 @@ const base = () => ({
 const by = (s, x) => Object.fromEntries(buildStrip(s, x).map((t) => [t.id, t]));
 
 describe('status strip', () => {
-  it('has eleven tiles in a fixed order', () => {
-    expect(buildStrip(base()).map((t) => t.id)).toEqual(['updates', 'undo', 'local', 'offsite', 'disks', 'spare', 'boot', 'flashcopy', 'testrestores', 'kit', 'heat']);
+  it('has twelve tiles in a fixed order', () => {
+    expect(buildStrip(base()).map((t) => t.id)).toEqual(['updates', 'undo', 'local', 'offsite', 'media', 'disks', 'spare', 'boot', 'flashcopy', 'testrestores', 'kit', 'heat']);
   });
   it('a feature that is not in use is greyed out with no badge and no tested mark', () => {
     const t = by(base()).boot; expect(t.use).toBe(false); expect(t.badge).toBeNull(); expect(t.tested).toBe('none');
@@ -60,7 +60,7 @@ describe('status strip', () => {
   it('hidden safeguards are left out of the strip', () => { const s = base(); s.ui = { hidden_safeguards: ['boot', 'heat'] }; expect(buildStrip(s).map((t) => t.id)).not.toContain('boot'); });
   it('the one-line summary counts what is in use and what has been tested', () => {
     const s = base(); const line = stripSummary(buildStrip(s), confidence(s), s);
-    expect(line).toMatch(/10 of 11 in use · tested \d+ of \d+/);
+    expect(line).toMatch(/10 of 12 in use · tested \d+ of \d+/);
   });
   it('turning update checking off greys that tile out', () => { expect(by(base(), { updatesOn: false }).updates.use).toBe(false); });
 });

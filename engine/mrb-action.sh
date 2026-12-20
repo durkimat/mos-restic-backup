@@ -14,6 +14,7 @@
 #        update_check | update_run {container} | update_rollback {container, mode: both|image, confirm: ROLLBACK (mode both)}
 #        recover_plan {container, source} | recover_app {container, source: local|cloud|auto, confirm: RECOVER}
 #        rehearse_app {container}   (a practice restore of one app, started by hand)
+#        media_mkdirs | media_retire_legacy   (set-up helpers for the media library)
 #        verify_kit {password}   (checks the copy of the password kept off the NAS; never stored)
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
@@ -50,6 +51,12 @@ find_usb() {
 }
 
 case "$TYPE" in
+media_mkdirs|media_retire_legacy)
+  [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = media_mkdirs ] && echo create the media folders || echo switch off the old media mover)"
+  out=$(bash "$HERE/mrb-media.sh" "$([ "$TYPE" = media_mkdirs ] && echo mkdirs || echo retire-legacy)" 2>>"$MRB_LOG" | tail -1)
+  bash "$HERE/mrb-media.sh" setup-plan >>"$MRB_LOG" 2>&1
+  case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "${out#FAILED: }" ;; esac
+  ;;
 rehearse_app)
   CN=$(arg container); case "$CN" in ''|*[!A-Za-z0-9_.-]*) fail "bad container name" ;; esac
   [ -n "$DRY" ] && ok "dry run: would restore $CN into a sandbox with no network and start a copy of it"

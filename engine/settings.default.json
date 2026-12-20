@@ -60,7 +60,10 @@
     "boot_test": "30 5 * * 6",
     "boot_test_retry": "30 8,11,14,17 * * 6",
     "bundle_check": "0 7 3 * *",
-    "rebuild_plan": "58 4 * * *"
+    "rebuild_plan": "58 4 * * *",
+    "media_status": "*/30 * * * *",
+    "media_sync": "0 2 * * *",
+    "media_check": "30 0 * * 0"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -163,5 +166,32 @@
   "ui": {
     "snoozed": {},
     "hidden_safeguards": []
+  },
+  "media": {
+    "enabled": false,
+    "mode": "keep_both",
+    "remote": "onedrive-union:",
+    "staging": "/mnt/HDD_raid1/media-staging",
+    "mount": "/mnt/remotes/onedrive",
+    "pool": "/mnt/media-virtual-pool",
+    "dirs": [
+      "movies",
+      "TV",
+      "music"
+    ],
+    "min_age": "2h",
+    "bandwidth_limit": "8M",
+    "max_duration": "5h",
+    "rc": "127.0.0.1:5573",
+    "rclone_binary": "/usr/bin/rcloneorig",
+    "rclone_config": "",
+    "skip": [
+      ".holyarrs-replaced/**",
+      "downloads/**",
+      "*.part",
+      "*.!qB",
+      "*.tmp",
+      "*.partial"
+    ]
   }
 }
