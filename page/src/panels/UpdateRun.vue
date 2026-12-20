@@ -2,7 +2,7 @@
   <v-card v-if="u.run.kind" class="pa-3 mb-3" variant="tonal" :color="u.run.result ? (u.run.result.state === 'ok' ? 'success' : 'error') : 'primary'" data-test="update-run">
     <div class="d-flex align-center" style="gap: 8px">
       <v-icon :class="{ spin: !u.run.result }">{{ u.run.result ? (u.run.result.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert') : 'mdi-sync' }}</v-icon>
-      <strong class="flex-grow-1">{{ u.run.kind === 'update' ? 'Updating' : 'Undoing the update of' }} {{ u.run.name }}</strong>
+      <strong class="flex-grow-1">{{ u.run.kind === 'update' ? 'Updating' : 'Undoing the update of' }} {{ u.run.name }}<span v-if="u.queue.active && u.queue.names.length > 1" class="text-caption ml-2" data-test="queue-pos">{{ u.queue.index + 1 }} of {{ u.queue.names.length }}</span></strong>
       <v-btn v-if="u.run.result" size="x-small" variant="text" data-test="run-dismiss" @click="u.dismissRun()">Close</v-btn>
     </div>
     <div v-if="!u.run.result" class="stages mt-2" data-test="stages">
@@ -11,6 +11,7 @@
     <v-progress-linear v-if="!u.run.result" :indeterminate="u.run.pct === null" :model-value="u.run.pct || 0" class="mt-2" data-test="pct" />
     <div v-if="!u.run.result" class="text-caption mt-1" data-test="step">{{ u.run.step || 'Starting…' }}</div>
     <div v-if="u.run.result" class="text-body-2 mt-1" data-test="update-result">{{ u.run.result.message }}</div>
+    <div v-if="!u.queue.active && u.queue.names.length > 1" class="text-body-2 mt-1" data-test="queue-summary">{{ u.queue.stopped ? `Updated ${u.queue.done.length} of ${u.queue.names.length}. Stopped at ${u.queue.stopped} The rest were not touched.` : `All ${u.queue.names.length} apps were updated: ${u.queue.done.join(', ')}.` }}</div>
     <v-btn v-if="u.run.log.length" size="x-small" variant="text" class="mt-1" data-test="run-log-toggle" @click="show = !show">{{ show ? 'Hide the log' : 'Show the log' }}</v-btn>
     <pre v-if="show && u.run.log.length" class="runlog" data-test="update-log">{{ u.logText(u.run.log) }}</pre>
   </v-card>

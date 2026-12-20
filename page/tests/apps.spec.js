@@ -95,6 +95,11 @@ describe('Apps tab', () => {
     w = mountIt(Apps, { selected: 'solo' }); await flushPromises();
     expect(q('[data-test=test-text]').textContent).toContain('Not tried yet'); expect(page().textContent).toContain('Not protected by undo points yet');
   });
+  it('an app\'s undo points card links to the schedule of its folder, and that opens the folder\'s dialog', async () => {
+    const w = mountIt(Apps, { selected: 'holyarrs' }); await flushPromises();
+    await click(q('[data-test=change-schedule]'));
+    expect(w.emitted('go')[0][0]).toEqual({ tab: 'settings', path: 'settings/undo/p1' });
+  });
   it('"Test it now" sends the practice restore for that app', async () => {
     mountIt(Apps, { selected: 'holyarrs' }); await flushPromises();
     await click(q('[data-test=test-now]'));
@@ -125,6 +130,29 @@ describe('Apps tab', () => {
     expect(actions()).toEqual([{ type: 'update_run', container: 'gluetun' }]);
     expect(q('[data-test=update-result]').textContent).toContain('updated to 9.9');
   }, 15000);
+  it('Update all asks once, then updates one app at a time and says how it went', async () => {
+    mountIt(Apps); await flushPromises();
+    expect(q('[data-test=update-all]').textContent).toContain('Update all (2)');
+    await click(q('[data-test=update-all]'));
+    expect(text()).toContain('Update 2 apps?'); expect(text()).toContain('gluetun, solo'); expect(text()).toContain('also stops qbittorrent, prowlarr'.replace('also stops', 'This also stops'));
+    expect(actions()).toEqual([]);
+    await click(q('[data-test=update-all-go]'));
+    await vi.waitFor(() => expect(q('[data-test=queue-summary]')).toBeTruthy(), { timeout: 12000 });
+    expect(actions()).toEqual([{ type: 'update_run', container: 'gluetun' }, { type: 'update_run', container: 'solo' }]);
+    expect(q('[data-test=queue-summary]').textContent).toContain('All 2 apps were updated');
+  }, 20000);
+  it('Update all stops at the first problem and leaves the rest alone', async () => {
+    actionResult = { state: 'failed', message: 'the new version did not become healthy.', finished: new Date(Date.now() + 60000).toISOString() };
+    mountIt(Apps); await flushPromises();
+    await click(q('[data-test=update-all]')); await click(q('[data-test=update-all-go]'));
+    await vi.waitFor(() => expect(q('[data-test=queue-summary]')).toBeTruthy(), { timeout: 12000 });
+    expect(actions()).toEqual([{ type: 'update_run', container: 'gluetun' }]);
+    expect(q('[data-test=queue-summary]').textContent).toContain('Updated 0 of 2. Stopped at gluetun'); expect(q('[data-test=queue-summary]').textContent).toContain('The rest were not touched');
+  }, 20000);
+  it('there is no Update all when only one app has an update', async () => {
+    upd.containers.find((c) => c.name === 'solo').status = 'current'; mountIt(Apps); await flushPromises();
+    expect(q('[data-test=update-all]')).toBeNull();
+  });
   it('shows the four steps and the step text while an update runs', async () => {
     stepText = 'taking a snapshot of 1 data folder(s)';
     let release; const slow = new Promise((r) => { release = r; });

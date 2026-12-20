@@ -208,12 +208,15 @@ const policies = computed(() => ((list.value && list.value.policies) || []).map(
   return { ...p, name: p.path.split('/').filter(Boolean).pop(), level, text };
 }));
 
-let timer;
+const props = defineProps({ focus: { type: String, default: '' } });
+let timer; let focused = false;
 async function load() {
   try {
     const [l, s] = await Promise.all([fetchSnapList(), fetchSettings()]);
     list.value = l; settings.value = s; error.value = '';
     const sn = s.snapshots || {};
+    // arriving from an app's page: open that folder's schedule straight away
+    if (props.focus && !focused && !pd.value) { const p = policies.value.find((x) => x.id === props.focus); if (p) { focused = true; openPolicy(p); } }
     Object.assign(opt, { enabled: !!sn.enabled, backup: !!(sn.backup_source && sn.backup_source.enabled), mode: (sn.backup_source && sn.backup_source.container_mode) || 'pause', auto: !!sn.auto_convert_new_apps });
   } catch (e) { error.value = `Could not read the snapshots: ${e.message || e}`; }
 }

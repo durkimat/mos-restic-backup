@@ -16,7 +16,7 @@
         <v-btn value="undo" prepend-icon="mdi-camera-timer" data-test="sub-undo">Undo points</v-btn>
       </v-btn-toggle>
       <Setup v-if="sub === 'setup'" />
-      <Snapshots v-else />
+      <Snapshots v-else :focus="undoFocus" />
     </div>
 
     <!-- phone: a bar at the bottom of the plugin (thumbs reach it; four items never get cut off) -->
@@ -67,6 +67,7 @@ function openApp(name) { go(name ? `apps/${encodeURIComponent(name)}` : 'apps');
 function onGo(l) { if (!l) return; go(l.path || l.tab || 'home'); }
 const restoreSection = computed(() => (tab.value === 'restore' && ['files', 'app', 'last', 'worst'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : 'files'));
 const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
+const undoFocus = computed(() => (tab.value === 'settings' ? decodeURIComponent(here.value.split('/')[2] || '') : ''));
 const restoreDest = ref('');
 function openRestore(id) { restoreDest.value = id; go('restore'); }
 // the number of apps with an update waiting, shown on the Apps tab

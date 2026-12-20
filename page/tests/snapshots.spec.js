@@ -62,6 +62,11 @@ const actionPosts = () => posts.filter((p) => p.body && p.body._action).map((p) 
 const settingsPosts = () => posts.filter((p) => p.url.includes('/plugins/settings/') && p.body && !p.body._action).map((p) => p.body);
 const waitAction = async () => { await new Promise((r) => setTimeout(r, 1800)); await flushPromises(); };
 const open = async () => { mountIt(Snapshots); await flushPromises(); await flushPromises(); };
+it('opens the schedule dialog of one folder when it is linked to from an app page', async () => {
+  mountIt(Snapshots, { focus: 'appdata__jelly' }); await flushPromises(); await flushPromises();
+  expect(document.querySelector('[data-test="policy-dialog"]')).toBeTruthy();
+  expect(document.querySelector('[data-test="policy-dialog"]').textContent).toContain('jelly');
+});
 
 describe('snapshot health (status model)', () => {
   it('is off without the feature, ok when fresh, amber when stale or a pool is nearly full, red on disk errors', () => {

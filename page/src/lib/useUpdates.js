@@ -10,6 +10,8 @@ export function useUpdates() {
   const optNote = ref(null);
   const model = computed(() => buildApps({ updates: data.value, status: stat.value, settings: cfg.value }));
   const confirm = reactive({ open: false, app: null });
+  const allConfirm = reactive({ open: false, apps: [], others: [] });
+  const queue = reactive({ active: false, names: [], index: 0, done: [], stopped: '' });
   const running = computed(() => (run.kind && !run.result ? run.name : ''));
 
   async function load() {
@@ -46,11 +48,27 @@ export function useUpdates() {
   const update = (name) => go('update', name, { type: 'update_run', container: name }, `Update ${name}`);
   // "Undo update" keeps the data as it is now in a hidden folder, so no typing is needed to confirm it
   const rollback = (name, mode) => go('rollback', name, { type: 'update_rollback', container: name, mode, confirm: mode === 'both' ? 'ROLLBACK' : '' }, `Undo the update of ${name}`);
-  const dismissRun = () => Object.assign(run, { name: '', kind: '', result: null, step: '', pct: null, log: [] });
+  const dismissRun = () => { Object.assign(run, { name: '', kind: '', result: null, step: '', pct: null, log: [] }); Object.assign(queue, { names: [], done: [], stopped: '' }); };
   const testRestore = (name) => act({ type: 'rehearse_app', container: name }, `Practice restore of ${name}`, 1800000);
   // one tap starts an update; it only asks first when other apps have to stop with it
   function request(a) { if (a.dependants.length) { Object.assign(confirm, { open: true, app: a }); return; } update(a.name); }
   function confirmGo() { const a = confirm.app; confirm.open = false; if (a) update(a.name); }
+  // update every app that has one waiting, one at a time, each with its own undo point; stop at the first problem
+  function requestAll() {
+    const apps = model.value.apps.filter((a) => a.update.available && a.update.can); const names = apps.map((a) => a.name);
+    if (apps.length < 2) return;
+    Object.assign(allConfirm, { open: true, apps, others: [...new Set(apps.flatMap((a) => a.dependants))].filter((d) => !names.includes(d)) });
+  }
+  async function allGo() {
+    const names = allConfirm.apps.map((a) => a.name); allConfirm.open = false;
+    Object.assign(queue, { active: true, names, index: 0, done: [], stopped: '' });
+    for (let i = 0; i < names.length; i++) {
+      queue.index = i; const r = await update(names[i]);
+      if (!r || r.state !== 'ok') { queue.stopped = `${names[i]}: ${(r && r.message) || 'it did not finish'}`; break; }
+      queue.done.push(names[i]);
+    }
+    queue.active = false;
+  }
   onBeforeUnmount(stopWatch);
-  return { confirm, request, confirmGo, data, cfg, stat, error, checking, note, run, running, optNote, model, load, setMode, check, update, rollback, dismissRun, testRestore, logOf, logText };
+  return { allConfirm, queue, requestAll, allGo, confirm, request, confirmGo, data, cfg, stat, error, checking, note, run, running, optNote, model, load, setMode, check, update, rollback, dismissRun, testRestore, logOf, logText };
 }

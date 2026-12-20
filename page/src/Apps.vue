@@ -10,6 +10,7 @@
       <v-col cols="12" :md="selectedApp && wide ? 5 : 12" v-show="!selectedApp || wide">
         <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px 12px">
           <v-btn color="primary" variant="flat" :loading="u.checking.value" prepend-icon="mdi-magnify" data-test="check" @click="u.check()">Check for updates</v-btn>
+          <v-btn v-if="updatable > 1" variant="tonal" color="primary" :disabled="!!u.running.value || u.queue.active" prepend-icon="mdi-arrow-up-bold-circle-outline" data-test="update-all" @click="u.requestAll()">Update all ({{ updatable }})</v-btn>
           <span class="text-caption" data-test="checked">{{ u.data.value && u.data.value.checked ? `Last checked ${ago(u.data.value.checked)}. ${waiting}.` : 'Not checked yet.' }}</span>
         </div>
         <v-alert v-if="u.note.value" :type="u.note.value.ok ? 'success' : 'error'" variant="tonal" class="mb-3" closable data-test="note" @click:close="u.note.value = null">{{ u.note.value.text }}</v-alert>
@@ -34,7 +35,7 @@
               <v-icon size="small" :color="testColor[a.test.state]" :title="'Practice restore: ' + (a.test.text || a.test.state)">{{ ['passed', 'old'].includes(a.test.state) ? 'mdi-check-decagram' : a.test.state === 'failed' ? 'mdi-alert' : 'mdi-decagram-outline' }}</v-icon>
             </div>
           </div>
-          <v-btn v-if="a.update.available && a.update.can" size="small" color="primary" variant="flat" :disabled="!!u.running.value" data-test="update" @click.stop="u.request(a)">Update</v-btn>
+          <v-btn v-if="a.update.available && a.update.can" size="small" color="primary" variant="flat" :disabled="!!u.running.value || u.queue.active" data-test="update" @click.stop="u.request(a)">Update</v-btn>
           <v-icon v-else size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </div>
         <div v-if="u.data.value && !shown.length" class="text-body-2" data-test="none">{{ filter === 'all' ? 'No apps found.' : 'Nothing to show here.' }}</div>
@@ -50,11 +51,11 @@
       </v-col>
 
       <v-col v-if="selectedApp" cols="12" :md="wide ? 7 : 12">
-        <AppPage :app="selectedApp" :u="u" :back="!wide" @back="$emit('open', '')" @update="u.request" />
+        <AppPage :app="selectedApp" :u="u" :back="!wide" @back="$emit('open', '')" @update="u.request" @go="$emit('go', $event)" />
       </v-col>
     </v-row>
 
-    <UpdateConfirm :u="u" />
+    <UpdateConfirm :u="u" /><UpdateAllConfirm :u="u" />
   </div>
 </template>
 
@@ -64,6 +65,7 @@ import { useDisplay } from 'vuetify';
 import AppPage from './AppPage.vue';
 import UpdateRun from './panels/UpdateRun.vue';
 import UpdateConfirm from './panels/UpdateConfirm.vue';
+import UpdateAllConfirm from './panels/UpdateAllConfirm.vue';
 import { useUpdates } from './lib/useUpdates.js';
 import { ago } from './status.js';
 
@@ -76,6 +78,7 @@ const filter = ref('all');
 const model = computed(() => u.model.value);
 const selectedApp = computed(() => (props.selected ? model.value.apps.find((a) => a.name === props.selected) || null : null));
 const shown = computed(() => model.value.apps.filter((a) => filter.value === 'all' || (filter.value === 'updates' && a.update.available) || (filter.value === 'look' && a.attention)));
+const updatable = computed(() => model.value.apps.filter((a) => a.update.available && a.update.can).length);
 const waiting = computed(() => (model.value.ready ? `${model.value.ready} update${model.value.ready === 1 ? '' : 's'} waiting` : 'No updates waiting'));
 const updateAlerts = computed(() => Object.fromEntries(Object.entries((u.stat.value && u.stat.value.alerts) || {}).filter(([k]) => k.startsWith('update_'))));
 const autoText = computed(() => {
