@@ -972,3 +972,17 @@ Downsides, plainly:
 - **It is generic, not the AOOSTAR's exact front.** Bay and port positions follow the data, not the real case, so the owner may notice differences.
 - **The desktop drawing needs at least 1000 px.** Narrower screens get the simpler zone layout.
 - **Not render-checked.** Look at it at 1280, 768 and 360 before deciding.
+
+---
+
+## (n) What is built (0.12.0)
+
+All seven phases of section (k) are in, plus the system map. Differences from this spec, so nobody is surprised:
+
+- **Home:** the banner and strip follow section (d). The system map (`panels/SystemMap.vue`) is the default on a computer, the tiles on a phone; the choice is remembered per device (`mrb.homeView`). The map draws pools and disks from `readiness.disks.pools` only, because `status.json` does not say which disk sits in which bay; it therefore draws pools as mirrored pairs, not individual bays. The lines show the real state of the copies they stand for.
+- **Failed tests:** from the banner a person can run the test again, snooze it until the next result (`ui.snoozed`, keyed to the failed result so a new result ends it), or switch the test off. Nothing can be dismissed for good.
+- **Apps:** one-tap update, the four-step strip, "Undo the last update" without typing, and per-app practice restore (`rehearse_app` action).
+- **Restore:** Get files back (from a backup or from an undo point), Put an app back (`recover_plan`, `recover_app`), If the worst happens (built from the rebuild plan), Last restore, and the phone emergency list.
+- **Settings:** Apps and updates, Where backups are kept, Password, What to back up, Schedules, Boot flash, Practice restores and the recovery guide, Heat and power, Advanced (with hidden safeguards).
+- **Object pages:** Backups (`#/home/places`), Disks and pools (`#/home/disks`), Boot flash (`#/home/flash`); the six risks open a sheet listing their safeguards.
+- **Not built:** "Update all", a count of undo points per app in the app list beyond the folder match, and moving the Snapshots page's folder management (conversion, policies) into the app pages. That stays under Settings, Undo points.

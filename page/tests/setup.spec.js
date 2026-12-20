@@ -60,6 +60,32 @@ describe('Setup page', () => {
     expect(posts.some((p) => p.body && p.body.function === 'apply_settings')).toBe(true);
     w.unmount();
   });
+  it('the update options live in Settings, under Apps and updates, and save with everything else', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    expect(document.querySelector('[data-test=grp-apps]').textContent).toContain('Apps and updates');
+    expect(document.querySelector('[data-test=updates-panel]')).toBeTruthy();
+    w.vm.$.setupState.s.updates.enabled = true; w.vm.$.setupState.s.updates.default_mode = 'auto'; await flushPromises();
+    [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Save and apply')).click(); await flushPromises(); await flushPromises();
+    const save = posts.find((p) => p.url.includes('/plugins/settings/mos-restic-backup'));
+    expect(save.body.updates.enabled).toBe(true); expect(save.body.updates.default_mode).toBe('auto'); expect(save.body.updates.auto_rollback).toBe(true);
+    w.unmount();
+  });
+  it('hidden safeguards are listed in Settings and can be shown again', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    expect(document.querySelector('[data-test=hidden-panel]').textContent).toContain('Nothing is hidden');
+    w.vm.$.setupState.s.ui.hidden_safeguards.push('boot'); await flushPromises();
+    expect(document.querySelector('[data-test=hidden-row]').textContent).toContain('Weekly boot test');
+    document.querySelector('[data-test=show-boot]').click(); await flushPromises();
+    expect(w.vm.$.setupState.s.ui.hidden_safeguards).toEqual([]);
+    w.unmount();
+  });
+  it('practice restores and the recovery guide have their own group, apart from the boot flash', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    expect(document.querySelector('[data-test=tests-panel]').textContent).toContain('Nightly practice restore');
+    expect(document.querySelector('[data-test=grp-flash]').textContent).not.toContain('Nightly practice restore');
+    expect(document.querySelector('[data-test=grp-flash]').textContent).toContain('Weekly boot test');
+    w.unmount();
+  });
   it('shows an error and disables saving when a required field is empty', async () => {
     const w = mountIt(Setup); await flushPromises(); await flushPromises();
     const s = w.vm.$.setupState.s; s.destinations[0].path = ''; await flushPromises();

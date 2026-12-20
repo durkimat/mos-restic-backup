@@ -46,6 +46,22 @@ describe('headline: tests never alarm unless one FAILED', () => {
   it('the boot test that is switched off has no effect and no segment', () => { const s = base(); const c = confidence(s); expect(c.list.find((t) => t.id === 'boot')).toBeUndefined(); });
 });
 
+describe('headline: snooze', () => {
+  it('a failed test that is snoozed becomes a note until the next result replaces it', () => {
+    const s = base(); s.rehearsal.local = { result: 'failed', finished: hrs(3), message: '2 files differ' };
+    expect(H(s).state).toBe('attention');
+    s.ui = { snoozed: { config: s.rehearsal.local.finished } };
+    let h = H(s); expect(h.state).toBe('protected'); expect(texts(h, 'note')).toContain('Snoozed until the next test'); expect(h.testsNote).toContain('1 snoozed');
+    s.rehearsal.local = { result: 'failed', finished: hrs(1), message: 'again' };   // the next run failed too: the snooze no longer applies
+    expect(H(s).state).toBe('attention');
+    s.rehearsal.local = { result: 'ok', finished: hrs(1) }; expect(H(s).reasons).toEqual([]);
+  });
+  it('reasons that come from a test say which test, so the page can offer to run it again', () => {
+    const s = base(); s.rehearsal.local = { result: 'failed', finished: hrs(3), message: 'x' };
+    expect(H(s).reasons[0]).toMatchObject({ test: 'config', level: 'warn' });
+  });
+});
+
 describe('headline: backups', () => {
   it('P4: nothing fresh anywhere is a problem', () => { const s = base(); s.backup.destinations.l.last_ok = hrs(80); s.backup.destinations.c.last_ok = hrs(90); const h = H(s); expect(h.state).toBe('problem'); expect(h.title).toContain('Nothing has been backed up'); });
   it('A3: one place late while the other is fine is amber', () => { const s = base(); s.backup.destinations.c = { result: 'failed', finished: hrs(2), last_ok: hrs(60) }; const h = H(s); expect(h.state).toBe('attention'); expect(h.title).toContain('OneDrive has not updated'); expect(h.title).toContain('Your other copy is fine'); });

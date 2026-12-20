@@ -8,10 +8,11 @@
         <v-icon size="56">{{ heroIcon }}</v-icon>
         <div class="flex-grow-1">
           <div class="text-h5" data-test="hero-title">{{ heroTitle }}</div>
+          <ReasonActions v-if="sum.items[0] && sum.items[0].level !== 'note'" :reason="sum.items[0]" @changed="load" @confirm-test="bootConfirm = true" />
           <div v-if="sum.testsNote && sum.level === 'ok'" class="text-body-2 mt-1" data-test="hero-tests"><v-icon size="x-small" class="mr-1">mdi-decagram-outline</v-icon>{{ sum.testsNote }}</div>
           <div v-for="t in sum.strips" :key="t" class="text-body-1 mt-1" data-test="hero-strip"><v-icon size="small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
-          <ul v-if="sum.reasons.length > 1" class="pl-4 text-body-1"><li v-for="r in sum.reasons.slice(1)" :key="r">{{ r }}</li></ul>
-          <div v-for="n in sum.notes" :key="n" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ n }}</div>
+          <div v-for="r in sum.items.filter((x, i) => i > 0 && x.level !== 'note')" :key="r.why" class="text-body-1 mt-1" data-test="hero-reason"><v-icon size="small" class="mr-1">mdi-circle-small</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
+          <div v-for="r in sum.items.filter((x) => x.level === 'note')" :key="r.why" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-if="!sum.reasons.length && !sum.notes.length && !sum.strips.length && sum.level === 'ok'" class="text-body-1">Everything the plugin checks looks healthy.</div>
           <div class="text-body-2 mt-1">
             <span v-if="newest">Last backup {{ ago(newest, status && status.now) }}. </span>
@@ -26,6 +27,20 @@
       </div>
     </v-card>
 
+    <UpdatesReady :u="u" @go="$emit('go', $event)" />
+    <div class="d-flex align-center mb-2" style="gap: 8px"><v-spacer />
+      <v-btn-toggle :model-value="view" mandatory density="compact" divided data-test="view-toggle" @update:model-value="setView">
+        <v-btn value="map" size="small" prepend-icon="mdi-map-outline" data-test="view-map">Map</v-btn>
+        <v-btn value="tiles" size="small" prepend-icon="mdi-view-grid-outline" data-test="view-tiles">Tiles</v-btn>
+      </v-btn-toggle></div>
+    <SystemMap v-if="view === 'map'" :tiles="tiles" :status="status" :apps="u.model.value.apps" :compact="xs" class="mb-4" @go="$emit('go', $event)" @app="$emit('go', { tab: 'apps', path: 'apps/' + encodeURIComponent($event) })" @hide="hideTile" />
+    <StatusStrip v-else :tiles="tiles" :summary="stripLine" class="mb-4" @go="$emit('go', $event)" @hide="hideTile" />
+    <ProtectPath :status="status" :tiles="tiles" class="mb-4" @go="$emit('go', $event)" @risk="risk = $event" />
+    <RiskSheet :risk="risk" :tiles="tiles" :status="status" @close="risk = null" @go="risk = null; $emit('go', $event)" @changed="load" />
+
+    <v-expansion-panels class="mb-4" data-test="details"><v-expansion-panel eager>
+      <v-expansion-panel-title><v-icon class="mr-2">mdi-view-list-outline</v-icon>All the details</v-expansion-panel-title>
+      <v-expansion-panel-text>
     <!-- recovery readiness -->
     <h3 class="text-subtitle-1 mb-2">Recovery readiness</h3>
     <v-card class="pa-4 mb-4" data-test="readiness">
@@ -162,6 +177,8 @@
       </v-col>
     </v-row>
 
+      </v-expansion-panel-text>
+    </v-expansion-panel></v-expansion-panels>
     <p class="text-caption mt-4">Status as of {{ time(status && status.now) }}.</p>
   </div>
 </template>
@@ -169,9 +186,33 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { readiness } from './lib/readiness.js';
-import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
+import ReasonActions from './panels/ReasonActions.vue';
+import StatusStrip from './panels/StatusStrip.vue';
+import SystemMap from './panels/SystemMap.vue';
+import { useDisplay } from 'vuetify';
+import UpdatesReady from './panels/UpdatesReady.vue';
+import ProtectPath from './panels/ProtectPath.vue';
+import RiskSheet from './panels/RiskSheet.vue';
+import { useUpdates } from './lib/useUpdates.js';
+import { buildStrip, stripSummary } from './lib/strip.js';
+import { confidence } from './lib/health.js';
+import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
-defineEmits(['restore', 'snapshots']);
+defineEmits(['restore', 'snapshots', 'go']);
+const { xs } = useDisplay();
+// the picture suits a computer and the tiles suit a phone; the choice is remembered on this device
+const stored = (() => { try { return window.localStorage.getItem('mrb.homeView'); } catch (e) { return null; } })();
+const choice = ref(stored === 'map' || stored === 'tiles' ? stored : '');
+const view = computed(() => choice.value || (xs.value ? 'tiles' : 'map'));
+function setView(v) { choice.value = v; try { window.localStorage.setItem('mrb.homeView', v); } catch (e) { /* not remembered */ } }
+const risk = ref(null);
+const u = useUpdates();
+const tiles = computed(() => buildStrip(status.value, { ready: u.model.value.ready, updatesOn: u.cfg.value ? !!(u.cfg.value.updates && u.cfg.value.updates.enabled) : true }));
+async function hideTile(id) {
+  try { const s = await fetchSettings(); s.ui = s.ui || {}; s.ui.hidden_safeguards = [...new Set([...(s.ui.hidden_safeguards || []), id])]; await saveSettings(s); } catch (e) { error.value = String(e.message || e); }
+  load();
+}
+const stripLine = computed(() => stripSummary(tiles.value, status.value ? confidence(status.value) : null, status.value));
 const kitPw = ref(''); const kitNote = ref(null); const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
@@ -222,7 +263,7 @@ async function maint(d, action, label) {
   } catch (e) { actionNote.value = { ...actionNote.value, [d.id]: { ok: false, text: String(e.message || e) } }; }
   busy.value = ''; load();
 }
-onMounted(() => { load(); timer = setInterval(load, 15000); });
+onMounted(() => { load(); u.load(); timer = setInterval(load, 15000); });
 onUnmounted(() => clearInterval(timer));
 </script>
 

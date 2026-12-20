@@ -17,6 +17,7 @@
     <v-text-field v-model="s.rclone.binary" density="compact" class="mt-2" label="rclone program" />
     <v-text-field v-model="s.rclone.config" density="compact" label="rclone connections file" />
 
+    <HiddenPanel :settings="s" />
     <h4 class="mt-4 mb-1">Notifications</h4>
     <v-switch v-model="s.alerts.notify" color="primary" density="compact" hide-details label="Send a MOS notification when something goes wrong" />
     <v-text-field v-model.number="s.alerts.stale_hours" type="number" min="1" density="compact" label="Warn when the last backup is older than (hours)" />
@@ -43,6 +44,7 @@
 import { ref, inject } from 'vue';
 import { doAction, resticInfo } from '../status.js';
 import { exportSettings, parseSettingsFile } from '../lib/model.js';
+import HiddenPanel from './HiddenPanel.vue';
 
 const props = defineProps({ settings: Object });
 const emit = defineEmits(['import-settings']);

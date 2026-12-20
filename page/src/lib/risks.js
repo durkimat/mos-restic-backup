@@ -1,0 +1,10 @@
+// The six ways things go wrong, and which safeguards answer each one (docs/redesign/SPEC.md, section d).
+// A risk is opened from the "If it breaks" part of Home; it lists its safeguards with where each stands.
+export const RISKS = [
+  { id: 'app', icon: 'mdi-application-outline', title: 'An app breaks', happens: 'You put it back from an undo point in seconds, or from a backup.', tiles: ['updates', 'undo', 'local'], tests: ['apps'], open: { tab: 'restore', path: 'restore/app' }, openText: 'Put an app back' },
+  { id: 'disk', icon: 'mdi-harddisk', title: 'A disk dies', happens: 'The NAS keeps running on the other disk of the pair. You fit a new disk and MOS copies the data across.', tiles: ['disks'], tests: ['disks'], open: { tab: 'home', path: 'home/disks' }, openText: 'Open the disks page' },
+  { id: 'pool', icon: 'mdi-database-remove-outline', title: 'A whole pool is lost', happens: 'You make a new pool in MOS and the NAS restores the apps and their data from the backups.', tiles: ['local', 'offsite'], tests: ['pool', 'apps'], open: { tab: 'restore', path: 'restore/worst' }, openText: 'Open the recovery steps' },
+  { id: 'boot', icon: 'mdi-usb-flash-drive-outline', title: 'The boot flash dies', happens: 'You start from the spare flash, which is a copy kept up to date every night.', tiles: ['spare', 'boot', 'flashcopy'], tests: ['compare', 'boot', 'bundle'], open: { tab: 'home', path: 'home/flash' }, openText: 'Open the boot flash page' },
+  { id: 'config', icon: 'mdi-cog-transfer-outline', title: 'The NAS settings are lost', happens: 'The settings and boot flash files come back from the local backup, exactly as they were.', tiles: ['local'], tests: ['config'], open: { tab: 'home', path: 'home/places' }, openText: 'Open the backups page' },
+  { id: 'all', icon: 'mdi-fire-alert', title: 'Everything is lost', happens: 'You rebuild from the off-site copy and the encrypted boot flash copy. You will need your backup password.', tiles: ['offsite', 'flashcopy', 'kit'], tests: ['offsite', 'bundle', 'kit'], open: { tab: 'restore', path: 'restore/worst' }, openText: 'Open the recovery steps' },
+];

@@ -11,6 +11,8 @@ import Widget from '../src/Widget.vue';
 import AdvancedPanel from '../src/panels/AdvancedPanel.vue';
 import { exportSettings } from '../src/lib/model.js';
 
+// localStorage stand-in (the test environment may not provide one)
+const mem = {}; Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; }, clear: () => { Object.keys(mem).forEach((k) => delete mem[k]); } } });
 const sample = (n) => JSON.parse(readFileSync(`tests/fixtures-sample/${n}.json`, 'utf8'));
 const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
 let posts; let status; let actionResult;
@@ -112,6 +114,45 @@ describe('Status page', () => {
     expect(sent.length).toBe(1); expect(sent[0].body._action.password).toBe('my-typed-password');
     expect(document.querySelector('[data-test=kit-note]').textContent).toContain('all good');
   });
+  it('a failed test offers to run again, snooze until the next test, or switch the test off', async () => {
+    status.features.rehearsal = true; status.rehearsal = { local: { result: 'failed', finished: hrs(2), message: '2 files differ' } };
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=hero-title]').textContent).toContain('Needs attention');
+    document.querySelector('[data-test=retest]').click(); await flushPromises();
+    expect(posts.filter((p) => p.body && p.body.function === 'run_rehearsal').length).toBe(1);
+    document.querySelector('[data-test=snooze]').click(); await flushPromises(); await flushPromises();
+    const saved = posts.filter((p) => p.body && p.body.ui && p.body.ui.snoozed && p.body.ui.snoozed.config === status.rehearsal.local.finished);
+    expect(saved.length).toBe(1);
+    document.querySelector('[data-test=turn-off]').click(); await flushPromises();
+    expect(document.body.textContent).toContain('Stop running this test?');
+    document.querySelector('[data-test=turn-off-yes]').click(); await flushPromises(); await flushPromises();
+    expect(posts.filter((p) => p.body && p.body.rehearsal && p.body.rehearsal.enabled === false).length).toBe(1);
+  });
+  it('Home shows a strip of eleven tiles, the unused one greyed out, and a tap explains it', async () => {
+    status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'tiles');
+    mountIt(Status); await flushPromises(); await flushPromises();
+    const tiles = document.querySelectorAll('[data-test=strip] .tile'); expect(tiles.length).toBe(11);
+    expect(document.querySelector('[data-test=tile-boot]').className).toContain('off'); expect(document.querySelector('[data-test=tile-boot] .badge')).toBeNull();
+    expect(document.querySelector('[data-test=strip-summary]').textContent).toMatch(/of 11 in use/);
+    document.querySelector('[data-test=tile-offsite]').click(); await flushPromises();
+    expect(document.querySelector('[data-test=tile-sheet]').textContent).toContain('OneDrive'.slice(0, 0) + 'Off-site copy');
+    document.querySelector('[data-test=legend-btn]').click(); await flushPromises();
+    expect(document.querySelector('[data-test=legend]').textContent).toContain('Greyed out');
+  });
+  it('"Don\'t show this" on a feature that is not in use hides it, and Settings can show it again', async () => {
+    window.localStorage.setItem('mrb.homeView', 'tiles');
+    mountIt(Status); await flushPromises(); await flushPromises();
+    document.querySelector('[data-test=tile-boot]').click(); await flushPromises();
+    document.querySelector('[data-test=tile-hide]').click(); await flushPromises(); await flushPromises();
+    const saved = posts.filter((p) => p.body && p.body.ui && p.body.ui.hidden_safeguards && p.body.ui.hidden_safeguards.includes('boot'));
+    expect(saved.length).toBe(1);
+  });
+  it('the Protect, Test and If it breaks path is on Home, with the calm count of tests', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    const path = document.querySelector('[data-test=path]'); expect(path).toBeTruthy();
+    expect(path.querySelector('[data-test=path-protect]').textContent).toContain('Local backup'); expect(path.querySelector('[data-test=confidence]').textContent).toMatch(/Tested \d+ of \d+ ways back/);
+    expect(path.querySelector('[data-test=path-recover]').textContent).toContain('An app breaks');
+  });
   it('asks before booting the spare flash, then runs the test', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     document.querySelector('[data-test=boot-test-btn]').click(); await flushPromises();
@@ -189,12 +230,34 @@ describe('Restore page: ticking the stop-apps box', () => {
 });
 
 describe('plugin shell and settings file', () => {
-  it('has Status, Restore, Snapshots, Updates and Setup tabs; the destination button jumps to Restore', async () => {
+  it('has Home, Apps, Restore and Settings; the destination button jumps to Restore', async () => {
     mountIt(Plugin); await flushPromises(); await flushPromises();
     const tabs = [...document.querySelectorAll('.v-tab')].map((x) => x.textContent.trim());
-    expect(tabs).toEqual(['Status', 'Restore', 'Snapshots', 'Updates', 'Setup']);
+    expect(tabs).toEqual(['Home', 'Apps', 'Restore', 'Settings']);
     await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
+  });
+  it('old tab names still work as links, and settings holds both Setup and Undo points', async () => {
+    window.location.hash = '#/updates';
+    let w = mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=check]')).toBeTruthy();   // the Updates page is now inside Apps
+    w.unmount(); document.body.innerHTML = '';
+    window.location.hash = '#/settings/undo';
+    w = mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=settings-page]')).toBeTruthy();
+    expect(text()).toContain('Folders with undo points');
+    document.querySelector('[data-test=sub-setup]').click(); await flushPromises(); await flushPromises();
+    expect(window.location.hash).toBe('#/settings'); expect(text()).toContain('Where backups are kept');
+    w.unmount(); document.body.innerHTML = ''; window.location.hash = '';
+  });
+  it('on a phone the four places are a bar at the bottom, not tabs', async () => {
+    const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
+    const w = mountIt(Plugin); await flushPromises(); await flushPromises();
+    const items = [...document.querySelectorAll('[data-test=bottomnav] .bn-item')].map((b) => b.textContent.trim());
+    expect(items).toEqual(['Home', 'Apps', 'Restore', 'Settings']); expect(document.querySelectorAll('.v-tab').length).toBe(0);
+    document.querySelectorAll('[data-test=bottomnav] .bn-item')[2].click(); await flushPromises(); await flushPromises();
+    expect(text()).toContain('Choose a restore point');
+    w.unmount(); document.body.innerHTML = ''; window.innerWidth = was; window.dispatchEvent(new Event('resize')); window.location.hash = '';
   });
   it('exports settings without secrets and loads them back into the form', async () => {
     const s = JSON.parse(JSON.stringify(sample('settings')));

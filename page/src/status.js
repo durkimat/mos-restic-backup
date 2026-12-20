@@ -140,7 +140,7 @@ export function nextBackup(s, from) {
 // The rules live in lib/health.js (a test that has not run yet, or ran a while ago, never colours the answer).
 export function summarize(s) {
   const h = headline(s);
-  return { level: h.level, state: h.state, reasons: h.reasons.filter((r) => r.level !== 'note').map((r) => r.why), notes: h.reasons.filter((r) => r.level === 'note').map((r) => r.why), running: h.running, title: h.title, strips: h.strips, testsNote: h.testsNote };
+  return { level: h.level, state: h.state, items: h.reasons, reasons: h.reasons.filter((r) => r.level !== 'note').map((r) => r.why), notes: h.reasons.filter((r) => r.level === 'note').map((r) => r.why), running: h.running, title: h.title, strips: h.strips, testsNote: h.testsNote };
 }
 
 // Scrub (disk integrity check) of one pool. MOS schedules it in its own pool settings; the engine reports the last run and that schedule.

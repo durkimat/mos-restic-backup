@@ -23,32 +23,40 @@
       </div>
 
       <v-expansion-panels v-model="open" multiple class="mb-4">
-        <v-expansion-panel>
+        <v-expansion-panel data-test="grp-apps">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-apps</v-icon>Apps and updates</v-expansion-panel-title>
+          <v-expansion-panel-text><UpdatesPanel :settings="s" /></v-expansion-panel-text>
+        </v-expansion-panel>
+        <v-expansion-panel data-test="grp-places">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-database-outline</v-icon>1. Where backups are kept</v-expansion-panel-title>
           <v-expansion-panel-text><DestinationsPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
+        <v-expansion-panel data-test="grp-password">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-key-outline</v-icon>2. Encryption password</v-expansion-panel-title>
           <v-expansion-panel-text><PasswordPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
+        <v-expansion-panel data-test="grp-sources">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-folder-multiple-outline</v-icon>3. What to back up</v-expansion-panel-title>
           <v-expansion-panel-text><SourcesPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-calendar-clock</v-icon>4. When</v-expansion-panel-title>
+        <v-expansion-panel data-test="grp-schedule">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-calendar-clock</v-icon>4. Schedules</v-expansion-panel-title>
           <v-expansion-panel-text><SchedulePanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
+        <v-expansion-panel data-test="grp-flash">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-usb-flash-drive-outline</v-icon>5. Boot flash protection</v-expansion-panel-title>
           <v-expansion-panel-text><FlashPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-thermometer</v-icon>CPU power and heat</v-expansion-panel-title>
+        <v-expansion-panel data-test="grp-tests">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-check-decagram-outline</v-icon>Practice restores and the recovery guide</v-expansion-panel-title>
+          <v-expansion-panel-text><TestsPanel :settings="s" /></v-expansion-panel-text>
+        </v-expansion-panel>
+        <v-expansion-panel data-test="grp-nas">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-thermometer</v-icon>This NAS: heat and power</v-expansion-panel-title>
           <v-expansion-panel-text><CpuPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel>
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced</v-expansion-panel-title>
+        <v-expansion-panel data-test="grp-advanced">
+          <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced: notifications, save and load</v-expansion-panel-title>
           <v-expansion-panel-text><AdvancedPanel :settings="s" @import-settings="applyImport" /></v-expansion-panel-text>
         </v-expansion-panel>
       </v-expansion-panels>
@@ -75,6 +83,8 @@ import SchedulePanel from './panels/SchedulePanel.vue';
 import FlashPanel from './panels/FlashPanel.vue';
 import AdvancedPanel from './panels/AdvancedPanel.vue';
 import CpuPanel from './panels/CpuPanel.vue';
+import TestsPanel from './panels/TestsPanel.vue';
+import UpdatesPanel from './panels/UpdatesPanel.vue';
 import { fetchSettings, fetchRemotes, fetchContainers, fetchDisks, fetchAppdata, fetchPools, fetchSizes, listFolder, passwordStatus, resticInfo, fetchStatus, saveSettings } from './status.js';
 import { check as runCheck } from './lib/validate.js';
 import { normaliseExcludes } from './lib/model.js';
@@ -87,7 +97,7 @@ const ctx = reactive({
 });
 provide('ctx', ctx);
 
-const open = ref([0, 1]);
+const open = ref([1, 2]);
 const steps = computed(() => {
   const v = s.value; if (!v) return [];
   const dests = (v.destinations || []).filter((d) => d.enabled !== false);

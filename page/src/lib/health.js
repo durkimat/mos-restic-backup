@@ -28,6 +28,21 @@ export function testState(rec, cadenceDays, now) {
   return { state, finished: rec.finished };
 }
 
+// What the person can do about a test, from the banner: run it again, switch it off, or look at its settings.
+//   fn = the plugin function that runs it; confirm = ask first (it restarts the NAS); off = the setting that switches it off
+export const TEST_ACTIONS = {
+  config: { fn: 'run_rehearsal', off: ['rehearsal', 'enabled'] },
+  offsite: { fn: 'run_rehearsal_cloud', off: ['rehearsal', 'enabled'] },
+  apps: { fn: 'run_rehearsal_apps', off: ['rehearsal', 'enabled'] },
+  pool: { fn: 'run_rehearsal_pool', off: ['rehearsal', 'enabled'] },
+  spot: { fn: 'run_restore_verify', off: ['restore_verify', 'enabled'] },
+  compare: { fn: 'run_flash_compare', off: ['second_flash', 'enabled'] },
+  boot: { fn: 'run_boot_test', confirm: true, off: ['boot_test', 'enabled'] },
+  bundle: { fn: 'run_bundle_check', off: ['flash_bundle', 'enabled'] },
+  disks: { page: 'settings' },
+  kit: { page: 'home' },
+};
+
 // The tests that are switched on for this NAS, each with where it stands. This is the "confidence" list.
 export function tests(s) {
   const now = nowOf(s); const f = (s && s.features) || {}; const reh = (s && s.rehearsal) || {}; const out = [];
@@ -58,12 +73,14 @@ export function tests(s) {
     add('disks', 'Disk check (scrub)', 'set in MOS', t);
   }
   add('kit', 'Password kept outside the NAS', 'when you choose', testState(s && s.kit, null, now));
+  const snoozed = (s && s.ui && s.ui.snoozed) || {};
+  out.forEach((t) => { if (t.state === 'failed' && t.finished && snoozed[t.id] === t.finished) t.state = 'snoozed'; });
   return out;
 }
 
 // The calm summary of testing: counts only, never a grade or a percentage.
 export function confidence(s) {
-  const list = tests(s); const c = { total: list.length, passed: 0, notyet: 0, waiting: 0, due: 0, failed: 0, partly: 0, you: 0 };
+  const list = tests(s); const c = { total: list.length, passed: 0, notyet: 0, waiting: 0, due: 0, failed: 0, partly: 0, you: 0, snoozed: 0 };
   let newest = null;
   list.forEach((t) => {
     if (t.state === 'passed' || t.state === 'old') c.passed++; else if (c[t.state] != null) c[t.state]++;
@@ -73,6 +90,7 @@ export function confidence(s) {
   const bits = [];
   if (notRun) bits.push(`${notRun} test${notRun === 1 ? '' : 's'} not run yet`);
   if (c.waiting) bits.push(`${c.waiting} waiting`);
+  if (c.snoozed) bits.push(`${c.snoozed} snoozed`);
   return { ...c, newest, list, notRun, note: bits.join(' · '), line: `Tested ${c.passed} of ${c.total} ways back${newest ? ` · newest ${ago(newest, s && s.now)}` : ''}${bits.length ? ` · ${bits.join(', ')}` : ''}` };
 }
 
@@ -83,7 +101,7 @@ export function confidence(s) {
 export function headline(s) {
   if (!s) return { state: 'unknown', level: 'none', title: "Can't read the status right now", reasons: [], strips: [], running: false, testsNote: '', conf: confidence(null) };
   const now = nowOf(s); const f = s.features || {}; const reasons = [];
-  const add = (level, why) => reasons.push({ level, why });
+  const add = (level, why, extra) => reasons.push({ level, why, ...(extra || {}) });
   const running = !!(s.backup && s.backup.running);
   const strips = [];
   if (running) strips.push(`Backing up now (started ${ago(s.backup.running.started, s.now)})`);
@@ -137,10 +155,12 @@ export function headline(s) {
 
   // tests: only a FAILED one speaks up; a test overdue by far more than its rhythm is a note
   tests(s).forEach((t) => {
-    if (t.id === 'disks') { if (t.state === 'due') add('note', 'Check due: the last disk check was a long time ago.'); return; }
-    if (t.state === 'failed') add(t.id === 'kit' ? 'warn' : 'warn', t.id === 'kit' ? 'The password you keep elsewhere does not open the backups.' : `${t.title} failed${t.message ? `: ${t.message}` : ''}.`);
-    else if (t.state === 'due' && t.waitingLong) add('note', `${t.title} has been waiting ${Math.round(ageMs(t.finished, now) / DAY)} days${t.reason ? ` (${t.reason})` : ''}.`);
-    else if (t.state === 'due') add('note', `Check due: ${t.title.toLowerCase()} last passed ${ago(t.finished, s.now)}. It normally runs ${t.how}.`);
+    const x = { test: t.id, finished: t.finished };
+    if (t.id === 'disks') { if (t.state === 'due') add('note', 'Check due: the last disk check was a long time ago.', x); return; }
+    if (t.state === 'failed') add('warn', t.id === 'kit' ? 'The password you keep elsewhere does not open the backups.' : `${t.title} failed${t.message ? `: ${t.message}` : ''}.`, x);
+    else if (t.state === 'snoozed') add('note', `${t.title} failed ${ago(t.finished, s.now)}. Snoozed until the next test.`, { ...x, snoozed: true });
+    else if (t.state === 'due' && t.waitingLong) add('note', `${t.title} has been waiting ${Math.round(ageMs(t.finished, now) / DAY)} days${t.reason ? ` (${t.reason})` : ''}.`, x);
+    else if (t.state === 'due') add('note', `Check due: ${t.title.toLowerCase()} last passed ${ago(t.finished, s.now)}. It normally runs ${t.how}.`, x);
   });
 
   // alerts the engine raised that no rule above already covers

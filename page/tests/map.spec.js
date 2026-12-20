@@ -1,0 +1,99 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createVuetify } from 'vuetify';
+import * as components from 'vuetify/components';
+import * as directives from 'vuetify/directives';
+import SystemMap from '../src/panels/SystemMap.vue';
+import Status from '../src/Status.vue';
+import { buildStrip } from '../src/lib/strip.js';
+
+// localStorage stand-in (the test environment may not provide one)
+const mem = {}; Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; }, clear: () => { Object.keys(mem).forEach((k) => delete mem[k]); } } });
+const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
+let status; let posts;
+const makeStatus = () => ({
+  now: new Date().toISOString(), enabled: true, stale_hours: 36, schedule: { backup: '30 3 * * *' },
+  features: { local: true, cloud: true, second_flash: true, flash_bundle: true, snapshots: true, rehearsal: true, boot_test: false, cpu: true },
+  destinations: [{ id: 'l', name: 'Local copy', role: 'local', type: 'folder' }, { id: 'c', name: 'OneDrive', role: 'offsite', type: 'rclone' }],
+  backup: { last_run: hrs(6), destinations: { l: { result: 'ok', finished: hrs(6), last_ok: hrs(6) }, c: { result: 'ok', finished: hrs(5), last_ok: hrs(5) } } },
+  flash: { boot: { label: 'MOS' }, sync: { result: 'ok', finished: hrs(4) }, bundle: { result: 'ok', finished: hrs(72) }, compare: { result: 'ok', finished: hrs(2) } },
+  readiness: { disks: { smart: [], pools: [{ mount: '/mnt/NVME_raid1', data_profile: 'RAID1', devices: 2, present: 2, missing: 0 }, { mount: '/mnt/HDD_raid1', data_profile: 'RAID1', devices: 2, present: 2, missing: 0 }] } },
+  snapshots: { summary: { policies: [], pools: [] } },
+});
+const apps = [{ name: 'holyarrs', update: { available: false }, attention: false }, { name: 'gluetun', update: { available: true }, attention: false }, { name: 'oldapp', update: { available: false }, attention: true }];
+beforeEach(() => {
+  status = makeStatus(); posts = [];
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  const vv = { width: 1024, height: 768, offsetLeft: 0, offsetTop: 0, scale: 1, addEventListener() {}, removeEventListener() {} }; global.visualViewport = vv; window.visualViewport = vv;
+  global.fetch = vi.fn(async (url, opts = {}) => { const body = opts.body ? JSON.parse(opts.body) : null;
+    if (url.endsWith('/plugins/query')) { const a = body.args; let out; if (a[0] === '--status') out = { ...status, actions: {} }; else if (a[0] === '--settings') out = { destinations: [], updates: { enabled: true } }; else if (a[0] === '--updates') out = { containers: [], history: [] }; else return { ok: true, json: async () => ({ success: false, output: 'x' }) }; return { ok: true, json: async () => ({ success: true, output: out }) }; }
+    posts.push({ url, body }); return { ok: true, json: async () => ({ status: 'started' }) }; });
+});
+afterEach(() => { document.body.innerHTML = ''; try { window.localStorage.clear(); } catch (e) { /* ignore */ } });
+const vuetify = createVuetify({ components, directives });
+const mountIt = (C, props) => mount(C, { props, global: { plugins: [vuetify] }, attachTo: document.body });
+const q = (s) => document.querySelector(s); const qa = (s) => [...document.querySelectorAll(s)];
+const click = async (el) => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flushPromises(); };
+const map = (props = {}) => mountIt(SystemMap, { tiles: buildStrip(status), status, apps, ...props });
+
+describe('system map', () => {
+  it('draws the NAS, both flashes, the pools as mirrored pairs, the cloud and the apps', async () => {
+    map(); await flushPromises();
+    expect(q('[data-test=map-svg]')).toBeTruthy(); expect(q('[data-test=map-flash-main]')).toBeTruthy(); expect(q('[data-test=map-flash-spare]')).toBeTruthy();
+    expect(q('[data-test=map-pool-NVME_raid1]').textContent).toContain('2/2 disks'); expect(q('[data-test=map-pool-HDD_raid1]')).toBeTruthy();
+    expect(q('[data-test=map-offsite]')).toBeTruthy(); expect(q('[data-test=map-flashcopy]')).toBeTruthy(); expect(q('[data-test=map-local]')).toBeTruthy();
+    expect(qa('[data-test^=map-app-]').length).toBe(3);
+  });
+  it('lines carry the state of what they copy', async () => {
+    map(); await flushPromises();
+    expect(q('[data-test=line-offsite]').getAttribute('class')).toContain('ok'); expect(q('[data-test=line-flash]').getAttribute('class')).toContain('ok');
+  });
+  it('a running backup makes the lines move, and a failed copy is a broken red line', async () => {
+    status.backup.running = { started: hrs(0.1) }; let w = map(); await flushPromises();
+    expect(q('[data-test=line-offsite]').getAttribute('class')).toContain('run'); w.unmount(); document.body.innerHTML = '';
+    status = makeStatus(); status.backup.destinations.c = { result: 'ok', finished: hrs(90), last_ok: hrs(90) }; status.backup.destinations.l = { result: 'ok', finished: hrs(90), last_ok: hrs(90) };
+    w = map(); await flushPromises(); expect(q('[data-test=line-offsite]').getAttribute('class')).toContain('bad');
+  });
+  it('no spare flash is drawn as an empty, greyed port; a feature not in use is greyed with no badge', async () => {
+    status.features.second_flash = false; map(); await flushPromises();
+    expect(q('[data-test=map-flash-spare]')).toBeNull(); expect(q('[data-test=map-flash-spare-off]')).toBeTruthy(); expect(q('[data-test=map-boot-off]').textContent).toContain('not in use');
+  });
+  it('a missing disk is drawn missing, and the pool is red', async () => {
+    status.readiness.disks.pools[0].present = 1; status.readiness.disks.pools[0].missing = 1; map(); await flushPromises();
+    expect(q('[data-test=map-pool-NVME_raid1]').textContent).toContain('missing'); expect(q('[data-test=map-pool-NVME_raid1] rect.pbad')).toBeTruthy();
+  });
+  it('a tap or Enter on a part opens its explanation, and apps open their page', async () => {
+    const w = map(); await flushPromises();
+    await click(q('[data-test=map-flash-spare]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Spare boot flash');
+    await click(q('[data-test=map-app-gluetun]')); expect(w.emitted('app')[0]).toEqual(['gluetun']);
+  });
+  it('shows update and attention marks on apps', async () => {
+    map(); await flushPromises();
+    expect(q('[data-test=map-app-gluetun]').textContent).toContain('↑'); expect(q('[data-test=map-app-oldapp]').textContent).toContain('!');
+  });
+  it('has a text list of everything for screen readers and small screens', async () => {
+    map(); await flushPromises(); await click(q('[data-test=map-list-btn]'));
+    expect(q('[data-test=map-list]').textContent).toContain('Off-site copy: Working'); expect(q('[data-test=map-list]').textContent).toContain('Weekly boot test: not in use');
+  });
+  it('on a phone the same things are stacked, not drawn', async () => {
+    map({ compact: true }); await flushPromises();
+    expect(q('[data-test=map-svg]')).toBeNull(); expect(q('[data-test=map-stack]')).toBeTruthy();
+    await click(q('[data-test=stack-offsite]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
+  });
+});
+
+describe('Home view', () => {
+  it('shows the map by default on a computer, switches to tiles, and remembers it', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeNull();
+    await click(q('[data-test=view-tiles]')); await flushPromises();
+    expect(q('[data-test=strip]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('tiles');
+    document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises();
+    expect(q('[data-test=strip]')).toBeTruthy();
+  });
+  it('defaults to the tiles on a phone', async () => {
+    const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(q('[data-test=strip]')).toBeTruthy(); window.innerWidth = was; window.dispatchEvent(new Event('resize'));
+  });
+});

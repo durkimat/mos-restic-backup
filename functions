@@ -61,6 +61,7 @@ run_restore_verify() { _detach bash "$ENGINE_DIR/mrb-restore-verify.sh"; }
 run_snapshots()      { _detach bash "$ENGINE_DIR/mrb-snapshots.sh" run; }
 # rehearsals started by hand do not wait for the library copy or the media mover (a backup running still holds them back)
 run_rehearsal()      { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-rehearse.sh" --repo local; }
+run_rehearsal_cloud() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-rehearse.sh" --repo cloud; }
 run_rehearsal_apps() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-recover.sh" rehearse; }
 run_bundle_check()   { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-bundle-check.sh"; }
 run_rebuild_plan()   { _detach bash "$ENGINE_DIR/mrb-rebuild.sh" plan; }

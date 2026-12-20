@@ -159,5 +159,9 @@
     "rclone_rc": "http://127.0.0.1:5572",
     "wait_containers_seconds": 600,
     "overall_seconds": 1500
+  },
+  "ui": {
+    "snoozed": {},
+    "hidden_safeguards": []
   }
 }
