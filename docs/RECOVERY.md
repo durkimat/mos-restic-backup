@@ -53,3 +53,13 @@ Safety:
 - if the spare never reports back, the main flash notices on its next start (the marker is still armed and the boot is later than the marker) and records a failed test;
 - a marker older than three hours is ignored, so a genuine failover to the spare is never mistaken for a test;
 - what it cannot cover: a flash that does not start at all before Linux (firmware or boot loader hang, a BIOS that waits at a prompt). The machine would stay down until someone power cycles it; the first test is attended for that reason.
+
+## Rebuilding from scratch: what is proven and what stays with you
+
+Everything after the disks and a bootable flash exist is automatic (the restore flag makes `mrb-auto-restore.sh` wait for the pools, restore the apps and their data, and start them; `mrb-recover.sh` proves the same steps on a throw-away pool every month). What is left is checked by three small tools:
+
+- **`mrb-kit.sh verify <file>`** ("The password you keep outside the NAS" on the Status page). Everything off-site is encrypted with the repository password, and a NAS that is gone cannot hand it over. You type the copy from your password manager; it is tried against every backup and then forgotten (never written to status, settings or logs). Result `.kit`, alert `kit`; due yearly.
+- **`mrb-bundle-check.sh`** (monthly, 07:00 on the 3rd, or "Test the off-site boot flash copy now"). Downloads the newest encrypted flash bundle from the off-site destination at the lowest priority, checks its checksum, decrypts and unpacks it, and compares the settings and system files with the live `/boot`. A file changed on `/boot` since the bundle was made is not a difference; one that did not change but differs is. A bundle older than 10 days fails (it is made weekly). It waits while the library copy or the media mover is running unless you start it by hand. Result `.bundle_check`, alert `bundle_check`.
+- **`mrb-rebuild.sh plan`** (daily, read-only, or "Work it out now"). Compares the pools MOS has on record (`/boot/config/pools.json`) with what is mounted, looks for empty disks (no partitions, no signature, not USB, not the boot flash) of at least the recorded size, and writes the exact steps. The pool layout (names, RAID profile, disk models, serials, sizes) is also kept as `layout.json` on the boot flash by the readiness job, so it travels with the flash bundle and the spare. Result `.rebuild.plan`.
+
+Deliberately not automated: creating a storage pool or replacing a disk. Both erase disks and go through MOS's own bookkeeping, which cannot be exercised here without risking real data. The plan tells you exactly what to click; the rest follows by itself.

@@ -32,7 +32,7 @@ beforeEach(() => {
     const body = opts.body ? JSON.parse(opts.body) : null;
     if (url.endsWith('/plugins/query')) {
       const a = body.args; let out;
-      if (a[0] === '--status') out = { ...status, actions: { restore: actionResult, check: actionResult, unlock: actionResult, refresh_stats: actionResult } };
+      if (a[0] === '--status') out = { ...status, actions: { restore: actionResult, check: actionResult, unlock: actionResult, refresh_stats: actionResult, verify_kit: actionResult } };
       else if (a[0] === '--settings') out = sample('settings');
       else if (a[0] === '--snapshots') out = sample('snapshots');
       else if (a[0] === '--snapshot-ls') out = sample(a[3] === '/' ? 'snapshot-ls-top' : 'snapshot-ls-mnt');
@@ -97,6 +97,16 @@ describe('Status page', () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     const btns = [...document.querySelectorAll('[data-test=rehearse-buttons] button')].map((b) => b.textContent.trim());
     expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now', 'Check the spare flash now', 'Boot-test the spare flash now']);
+  });
+  it('shows what a rebuild would need and checks the password kept outside the NAS', async () => {
+    status.rebuild = { plan: { at: new Date().toISOString(), blank_disks: [{ dev: '/dev/sdz' }], steps: ['Create the pool "NVME_raid1" in the MOS web page.', 'Then do nothing.'] } };
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=rebuild-steps]').textContent).toContain('Create the pool "NVME_raid1"');
+    const input = document.querySelector('[data-test=kit-input] input'); input.value = 'my-typed-password'; input.dispatchEvent(new Event('input')); await flushPromises();
+    document.querySelector('[data-test=kit-btn]').click(); await flushPromises(); await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
+    const sent = posts.filter((p) => p.body && p.body._action && p.body._action.type === 'verify_kit');
+    expect(sent.length).toBe(1); expect(sent[0].body._action.password).toBe('my-typed-password');
+    expect(document.querySelector('[data-test=kit-note]').textContent).toContain('all good');
   });
   it('asks before booting the spare flash, then runs the test', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();

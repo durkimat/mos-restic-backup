@@ -13,6 +13,7 @@
 #        snapshot_rollback {policy, snapshot, confirm: ROLLBACK} |
 #        update_check | update_run {container} | update_rollback {container, mode: both|image, confirm: ROLLBACK (mode both)}
 #        recover_plan {container, source} | recover_app {container, source: local|cloud|auto, confirm: RECOVER}
+#        verify_kit {password}   (checks the copy of the password kept off the NAS; never stored)
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
 # MRB_ACTION_DRY=1 checks everything and prints what it would do without changing anything.
@@ -48,6 +49,12 @@ find_usb() {
 }
 
 case "$TYPE" in
+verify_kit)
+  TYPED=$(arg password); [ ${#TYPED} -ge 1 ] || fail "type the password from your password manager"
+  KF=$(mktemp); chmod 600 "$KF"; mrb_atexit 'rm -f "$KF"'; printf '%s' "$TYPED" > "$KF"
+  [ -n "$DRY" ] && ok "dry run: would check the typed password against the backups"
+  if bash "$HERE/mrb-kit.sh" verify "$KF" >>"$MRB_LOG" 2>&1; then ok "$(jq -r '.kit.message' "$STATUS_FILE")"; else fail "$(jq -r '.kit.message // "the check could not run (see the log)"' "$STATUS_FILE")"; fi
+  ;;
 set_password)
   NEW=$(arg password); [ ${#NEW} -ge 12 ] || fail "the password must be at least 12 characters"
   PW=$(cfg .password_file); [ -n "$PW" ] || fail "the password file location is not set"

@@ -26,6 +26,8 @@ JOBS=(
   "flash_compare|mrb-boot-test.sh compare|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && echo true || echo false)"
   "boot_test|mrb-boot-test.sh boot --scheduled|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && cfg_true .boot_test.enabled && echo true || echo false)"
   "boot_test_retry|mrb-boot-test.sh boot --retry|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && cfg_true .boot_test.enabled && echo true || echo false)"
+  "bundle_check|mrb-bundle-check.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
+  "rebuild_plan|mrb-rebuild.sh plan|$MASTER"
   "readiness|mrb-readiness.sh|$MASTER"
   "cpu|mrb-cpu.sh apply|$([ "$MASTER" = true ] && cfg_true .cpu.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"

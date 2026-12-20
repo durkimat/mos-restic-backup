@@ -58,7 +58,9 @@
     "rehearsal_pool": "30 3 1 * *",
     "flash_compare": "20 3 * * 5",
     "boot_test": "30 5 * * 6",
-    "boot_test_retry": "30 8,11,14,17 * * 6"
+    "boot_test_retry": "30 8,11,14,17 * * 6",
+    "bundle_check": "0 7 3 * *",
+    "rebuild_plan": "58 4 * * *"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",

@@ -153,6 +153,12 @@ dest_size() {  # size in bytes of <sub>/<name>
   local tgt; tgt=$(dest_fpath "$1" "$2")
   if [ "${D_TYPE[$1]}" = folder ]; then stat -c %s "$tgt/$3" 2>/dev/null; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" lsjson "$tgt" --tpslimit 5 2>/dev/null | jq -r --arg n "$3" '.[]|select(.Name==$n)|.Size'; fi
 }
+dest_get() {   # dest_get <k> <sub> <name> <local dir>: fetch one file from a destination's side folder
+  local src; src=$(dest_fpath "$1" "$2")/$3; mkdir -p "$4"
+  if [ "${D_TYPE[$1]}" = folder ]; then cp -f "$src" "$4"/
+  else local bw; bw=$(jq -r ".destinations[${D_IDX[$1]}].bandwidth_limit // empty" "$MRB_CFG")
+    "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" copyto "$src" "$4/$3" --tpslimit 5 ${bw:+--bwlimit $bw}; fi
+}
 dest_delete() {  # delete <sub>/<name>
   local tgt; tgt=$(dest_fpath "$1" "$2")
   if [ "${D_TYPE[$1]}" = folder ]; then rm -f "$tgt/$3"; else "$(cfg .rclone.binary)" --config "$(cfg .rclone.config)" deletefile "$tgt/$3" --tpslimit 5 >/dev/null 2>&1; fi

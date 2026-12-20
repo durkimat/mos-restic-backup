@@ -46,6 +46,27 @@
       </div>
     </v-card>
 
+    <h3 class="text-subtitle-1 mb-2">If you had to rebuild</h3>
+    <v-card class="pa-4 mb-4" data-test="rebuild">
+      <div class="text-body-2 mb-3">What a rebuild would need from you today. After the disks are in place, restoring the apps and their data is automatic.</div>
+      <div v-if="plan" data-test="rebuild-steps">
+        <div v-for="(st, i) in plan.steps" :key="i" class="text-body-2 mb-1">{{ i + 1 }}. {{ st }}</div>
+        <div class="text-caption text-medium-emphasis mt-1">Worked out {{ ago(plan.at, status && status.now) }}. Empty disks found: {{ plan.blank_disks.length }}.</div>
+      </div>
+      <div v-else class="text-body-2">Not worked out yet.</div>
+      <div class="d-flex flex-wrap mt-3" style="gap: 8px">
+        <v-btn size="small" variant="outlined" :loading="busy === 'run_rebuild_plan'" @click="act('run_rebuild_plan', 'Rebuild plan')" data-test="plan-btn">Work it out now</v-btn>
+        <v-btn v-if="status && status.features && status.features.flash_bundle" size="small" variant="outlined" :loading="busy === 'run_bundle_check'" @click="act('run_bundle_check', 'Flash bundle check')" data-test="bundle-btn">Test the off-site boot flash copy now</v-btn>
+      </div>
+      <h4 class="text-subtitle-2 mt-4 mb-1">The password you keep outside the NAS</h4>
+      <div class="text-caption mb-2">Everything off-site is encrypted with the backup password. Type the copy from your password manager to prove it opens the backups. It is checked and then forgotten; it is not stored.</div>
+      <div class="d-flex align-center" style="gap: 8px; max-width: 520px">
+        <v-text-field v-model="kitPw" type="password" density="compact" hide-details label="Password from your password manager" autocomplete="off" data-test="kit-input" />
+        <v-btn size="small" color="primary" :disabled="!kitPw" :loading="busy === 'kit'" @click="checkKit" data-test="kit-btn">Check</v-btn>
+      </div>
+      <v-alert v-if="kitNote" :type="kitNote.ok ? 'success' : 'error'" variant="tonal" density="compact" class="mt-2" data-test="kit-note">{{ kitNote.text }}</v-alert>
+    </v-card>
+
     <v-dialog v-model="bootConfirm" max-width="480">
       <v-card class="pa-4" data-test="boot-confirm">
         <h3 class="text-subtitle-1 mb-2">Boot the spare flash now?</h3>
@@ -149,7 +170,7 @@ import { readiness } from './lib/readiness.js';
 import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
 defineEmits(['restore', 'snapshots']);
-const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
+const kitPw = ref(''); const kitNote = ref(null); const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
@@ -183,6 +204,13 @@ const nextText = computed(() => {
 const bytes = fmtBytes; const time = fmtTime;
 const res = (o) => (o && o.result ? o.result : 'never run');
 let timer;
+const plan = computed(() => (status.value && status.value.rebuild && status.value.rebuild.plan) || null);
+async function checkKit() {
+  busy.value = 'kit'; kitNote.value = null;
+  try { const r = await doAction(await fetchSettings(), { type: 'verify_kit', password: kitPw.value }, 'Password check', 300000); kitNote.value = { ok: r.state === 'ok', text: r.message }; if (r.state === 'ok') kitPw.value = ''; }
+  catch (e) { kitNote.value = { ok: false, text: String(e.message || e) }; }
+  busy.value = ''; load();
+}
 async function load() { try { status.value = await fetchStatus(); error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function act(fn, label) { busy.value = fn; try { await runAction(fn, label); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000); }
 async function maint(d, action, label) {

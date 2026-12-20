@@ -98,6 +98,18 @@ export function readiness(s) {
     if (r && r.result === 'ok' && p.state === 'ok') p = { ...p, detail: `Restored from the off-site copy and compared: ${r.identical} files identical.` };
     items.push({ id: 'offsite', title: 'Everything is lost', ...p, how: 'Restore from the off-site copy' });
   }
+  // 7. a new boot flash can be built from the off-site bundle
+  if (f.flash_bundle) {
+    const r = s && s.bundle_check; let p = proof(r, 31 * DAY, now, 'The flash bundle check');
+    if (r && r.result === 'ok' && p.state === 'ok') p = { ...p, detail: `The newest off-site flash bundle (${r.age_days} days old) downloaded, decrypted and matched this NAS.` };
+    else if (p.state === 'untested') p = { ...p, detail: 'The off-site flash bundle has not been downloaded and unpacked as a test yet.' };
+    items.push({ id: 'bundle', title: 'A new boot flash is built from scratch', ...p, how: 'Monthly download and unpack' });
+  }
+  // 8. the password can be found without the NAS
+  {
+    const r = s && s.kit; const p = proof(r, 365 * DAY, now, 'The password check');
+    items.push({ id: 'kit', title: 'You can get in without the NAS', ...p, detail: p.state === 'ok' ? 'The password in your password manager opens the backups.' : (p.state === 'untested' ? 'Type the password from your password manager to prove the backups can be opened without this NAS.' : p.detail), how: 'Check the password you keep elsewhere' });
+  }
   return items;
 }
 
