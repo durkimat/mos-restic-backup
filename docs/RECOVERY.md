@@ -9,7 +9,7 @@ The Status tab lists six failure types. Each is *proven* (green), *overdue* (amb
 | An app or its data goes wrong | snapshots, update rollback | newest snapshot |
 | One disk fails | mirrored pools | SMART health, disks present, redundancy profile, last scrub, error counters (`mrb-readiness.sh`, scrub from MOS) |
 | A whole pool is lost | restore from the backups | *not built yet* (restore an app into a scratch volume and start a copy) |
-| The boot flash dies | boot the spare flash | spare in sync; *a boot test is not built yet* |
+| The boot flash dies | boot the spare flash | weekly file-by-file comparison of the spare, and a weekly boot test of it (`mrb-boot-test.sh`) |
 | Settings and the boot flash restore exactly | restic | nightly rehearsal from the local backup |
 | Everything is lost | off-site backup | weekly rehearsal from the off-site copy |
 
@@ -39,3 +39,17 @@ Not rehearsed (marked "skipped", never red): privileged apps, apps that control 
 All three do nothing while a lock in `rehearsal.defer_while` is held (the library copy, the media mover) or a backup is running, run at the lowest CPU and disk priority, and a run started by hand from the Status page waits only for a running backup.
 
 Tests: `tests/recover.test.sh` (fake Docker, loopback btrfs, real restic), `page/tests/readiness.spec.js`.
+
+## The spare boot flash: comparison and boot test (`mrb-boot-test.sh`)
+
+**`compare`** (Fridays 03:20, or "Check the spare flash now"). Syncs the spare, then reads it back without changing it: every file by checksum against `/boot`, the boot menu (it must name the spare itself and otherwise match the main one), `EFI/BOOT/BOOTX64.EFI`, the spare's own boot loader files, the FAT file system (`fsck.vfat -n`) and that the firmware has a boot entry for it. The `grub/` folder is left out of the byte comparison on purpose: `grub-install` makes it on the spare itself. Result in `.flash.compare`, alert `flash_compare`.
+
+**`boot`** (Saturdays 05:30; retried 08:30, 11:30, 14:30 and 17:30 if it had to wait). Compares first, then writes a marker (`config/mos-restic-backup/boot-test.json`, copied to the spare by the normal sync), sets the UEFI one-shot `BootNext` to the spare's entry and reboots. The entry is found by the partition signature in the firmware's boot entries, not by name, because both flashes are called "SanDisk". On the spare, `mrb-boot-check.sh` hands over to `mrb-boot-test.sh arrived`, which waits for the apps and then checks: it really started from the spare, same system version, every pool mounted with all its disks, the same containers running as before, network, the MOS web page and the settings. It writes the answer to the main flash and reboots. `BootNext` is used up by the firmware, so the normal boot order brings the main flash back. The main flash records `.boot_test` (read by the readiness card) and alert `boot_test`.
+
+Safety:
+- the very first test must be started by you ("Boot-test the spare flash now"); after it passes, `boot_test.unattended` becomes true and the weekly one runs alone;
+- it waits (and says why) while a file copy is running in rclone, the media mover or a backup or rehearsal holds its lock, so it never interrupts the library copy;
+- a reboot is forced if the spare has not finished within `overall_seconds` (25 minutes), and the spare's boot menu carries `panic=60`, so a crash restarts the NAS instead of hanging;
+- if the spare never reports back, the main flash notices on its next start (the marker is still armed and the boot is later than the marker) and records a failed test;
+- a marker older than three hours is ignored, so a genuine failover to the spare is never mistaken for a test;
+- what it cannot cover: a flash that does not start at all before Linux (firmware or boot loader hang, a BIOS that waits at a prompt). The machine would stay down until someone power cycles it; the first test is attended for that reason.

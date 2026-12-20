@@ -17,7 +17,7 @@ _sync_engine() {
   mkdir -p "$ENGINE_DIR" "$CONF_DIR"
   if [ -d "$PKG_ENGINE" ]; then
     cp -f "$PKG_ENGINE"/mrb-*.sh "$ENGINE_DIR"/ 2>/dev/null
-    cp -f "$PKG_ENGINE"/settings.default.json "$PKG_ENGINE"/mrb-normalize.jq "$ENGINE_DIR"/ 2>/dev/null
+    cp -f "$PKG_ENGINE"/settings.default.json "$PKG_ENGINE"/mrb-*.jq "$PKG_ENGINE"/mrb-*.py "$ENGINE_DIR"/ 2>/dev/null
   fi
 }
 
@@ -62,6 +62,8 @@ run_snapshots()      { _detach bash "$ENGINE_DIR/mrb-snapshots.sh" run; }
 # rehearsals started by hand do not wait for the library copy or the media mover (a backup running still holds them back)
 run_rehearsal()      { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-rehearse.sh" --repo local; }
 run_rehearsal_apps() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-recover.sh" rehearse; }
+run_flash_compare() { _detach bash "$ENGINE_DIR/mrb-boot-test.sh" compare; }
+run_boot_test()     { _detach bash "$ENGINE_DIR/mrb-boot-test.sh" boot; }   # reboots the NAS into the spare flash and back
 run_rehearsal_pool() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-recover.sh" rehearse-pool; }
 
 run_action()         { _detach bash "$ENGINE_DIR/mrb-action.sh" "$PLG_DIR/settings.json"; }

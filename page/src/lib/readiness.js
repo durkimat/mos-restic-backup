@@ -73,14 +73,17 @@ export function readiness(s) {
   }
   // 4. the boot flash dies
   {
-    const sy = s && s.flash && s.flash.sync; const bt = s && s.boot_test;
+    const sy = s && s.flash && s.flash.sync; const bt = s && s.boot_test; const cmp = s && s.flash && s.flash.compare;
     let st = 'untested'; let detail = 'The spare flash has never been booted as a test.'; let proven = null;
     if (!f.second_flash) detail = 'No spare boot flash is set up.';
     else if (!sy || sy.result !== 'ok') { st = 'problem'; detail = 'The spare boot flash is not in sync.'; }
     else if (now - t(sy.finished) > 48 * HOUR) { st = 'stale'; detail = `The spare flash was last synced ${ago(sy.finished, new Date(now).toISOString())}.`; }
+    else if (cmp && cmp.result === 'failed') { st = 'problem'; detail = `The spare flash does not match the main one: ${(cmp.problems && cmp.problems[0]) || 'see the log'}.`; }
     else detail = `The spare flash is in sync (${ago(sy.finished, new Date(now).toISOString())}). It has never been booted as a test.`;
     if (bt) { const p = proof(bt, 8 * DAY, now, 'The spare boot test'); if (p.state === 'ok') { st = 'ok'; detail = 'The spare flash is in sync and booted fine in the last test.'; proven = bt.finished; } else if (p.state !== 'untested') { st = p.state; detail = p.detail; } }
-    items.push({ id: 'flash', title: 'The boot flash dies', state: st, detail, proven, how: 'Boot the spare flash' });
+    if (s && s.boot_test_run) detail = 'A boot test of the spare flash is in progress; the NAS restarts twice.';
+    else if (bt && bt.deferred && st !== 'problem') detail += ` The next test is waiting: ${bt.deferred.reason}.`;
+    items.push({ id: 'flash', title: 'The boot flash dies', state: st, detail, proven, how: 'Boot the spare flash weekly' });
   }
   // 5. configuration restores exactly (nightly, local copy)
   {

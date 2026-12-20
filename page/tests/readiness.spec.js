@@ -74,4 +74,12 @@ describe('recovery readiness', () => {
     const s = base(); s.rehearsal.local.finished = hrs(60);
     expect(readinessReasons(s).map((r) => r.level)).toEqual(['warn']);
   });
+  it('a spare flash that no longer matches the main one is a problem', () => {
+    const r = Object.fromEntries(readiness({ ...base(), flash: { sync: { result: 'ok', finished: hrs(4) }, compare: { result: 'failed', problems: ['differs: image'] } } }).map((x) => [x.id, x]));
+    expect(r.flash.state).toBe('problem'); expect(r.flash.detail).toContain('differs: image');
+  });
+  it('a passed boot test makes the flash item green, and a waiting one is mentioned', () => {
+    const r = Object.fromEntries(readiness({ ...base(), boot_test: { result: 'ok', finished: hrs(30), deferred: { at: hrs(1), reason: 'a file copy is running' } } }).map((x) => [x.id, x]));
+    expect(r.flash.state).toBe('ok'); expect(r.flash.detail).toContain('file copy is running');
+  });
 });

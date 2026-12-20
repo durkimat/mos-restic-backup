@@ -56,7 +56,7 @@ jobs:
           cp -R page/dist/${NAME}/* "${PKG_DIR}/var/www/mos-plugins/${NAME}/"
           cp images/mos-restic-backup.png "${PKG_DIR}/var/www/mos-plugins/${NAME}/icon.png"
           # the engine is copied to the boot flash by the plugin's install function
-          cp engine/mrb-*.sh engine/mrb-normalize.jq engine/settings.default.json "${PKG_DIR}/usr/share/mos-restic-backup/engine/"
+          cp engine/mrb-*.sh engine/mrb-*.jq engine/mrb-*.py engine/settings.default.json "${PKG_DIR}/usr/share/mos-restic-backup/engine/"
           cat > "${PKG_DIR}/DEBIAN/control" << EOF2
           Package: mos-restic-backup-plugin
           Version: ${VERSION}-1+mos-plugin

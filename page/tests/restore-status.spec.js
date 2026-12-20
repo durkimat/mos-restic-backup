@@ -96,7 +96,15 @@ describe('Status page', () => {
   it('has buttons to run the rehearsals by hand', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     const btns = [...document.querySelectorAll('[data-test=rehearse-buttons] button')].map((b) => b.textContent.trim());
-    expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now']);
+    expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now', 'Check the spare flash now', 'Boot-test the spare flash now']);
+  });
+  it('asks before booting the spare flash, then runs the test', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    document.querySelector('[data-test=boot-test-btn]').click(); await flushPromises();
+    expect(document.body.textContent).toContain('Boot the spare flash now?');
+    expect(posts.filter((p) => p.body && p.body.function === 'run_boot_test').length).toBe(0);
+    document.querySelector('[data-test=boot-go]').click(); await flushPromises();
+    expect(posts.filter((p) => p.body && p.body.function === 'run_boot_test').length).toBe(1);
   });
   it('the widget shows the same health with one line per destination', async () => {
     mountIt(Widget); await flushPromises(); await flushPromises();

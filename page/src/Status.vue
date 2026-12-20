@@ -39,8 +39,20 @@
         <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal'" @click="act('run_rehearsal', 'Restore rehearsal')">Check settings restore now</v-btn>
         <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal_apps'" @click="act('run_rehearsal_apps', 'App recovery rehearsal')">Rehearse the next app now</v-btn>
         <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal_pool'" @click="act('run_rehearsal_pool', 'New pool rehearsal')">Rebuild a test pool now</v-btn>
+        <template v-if="status && status.features && status.features.second_flash">
+          <v-btn size="small" variant="outlined" :loading="busy === 'run_flash_compare'" @click="act('run_flash_compare', 'Spare flash check')" data-test="compare-btn">Check the spare flash now</v-btn>
+          <v-btn size="small" variant="outlined" color="warning" :disabled="!!(status && status.boot_test_run)" @click="bootConfirm = true" data-test="boot-test-btn">Boot-test the spare flash now</v-btn>
+        </template>
       </div>
     </v-card>
+
+    <v-dialog v-model="bootConfirm" max-width="480">
+      <v-card class="pa-4" data-test="boot-confirm">
+        <h3 class="text-subtitle-1 mb-2">Boot the spare flash now?</h3>
+        <div class="text-body-2">The NAS restarts from the spare flash, checks itself, and restarts again onto the main flash. It is unavailable for about 10 minutes and your apps stop and start twice. Stay near the NAS for the first test, in case it needs a power cycle.</div>
+        <v-card-actions><v-spacer /><v-btn @click="bootConfirm = false">Cancel</v-btn><v-btn color="warning" data-test="boot-go" @click="bootConfirm = false; act('run_boot_test', 'Spare flash boot test')">Start the test</v-btn></v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- one tile per place backups are kept -->
     <h3 class="text-subtitle-1 mb-2">Where your backups are kept</h3>
@@ -137,7 +149,7 @@ import { readiness } from './lib/readiness.js';
 import { fetchStatus, fetchSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
 defineEmits(['restore', 'snapshots']);
-const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
+const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));

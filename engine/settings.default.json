@@ -55,7 +55,10 @@
     "rehearsal_cloud": "50 4 * * 5",
     "readiness": "55 4 * * *",
     "rehearsal_apps": "40 4 * * *",
-    "rehearsal_pool": "30 3 1 * *"
+    "rehearsal_pool": "30 3 1 * *",
+    "flash_compare": "20 3 * * 5",
+    "boot_test": "30 5 * * 6",
+    "boot_test_retry": "30 8,11,14,17 * * 6"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -141,5 +144,18 @@
     "max_app_mb": 30000,
     "sandbox_memory": "2g",
     "pool_test_mb": 1500
+  },
+  "boot_test": {
+    "enabled": false,
+    "unattended": false,
+    "defer_while": [
+      "/tmp/media-mover.lock"
+    ],
+    "defer_processes": [
+      "^rclone (copy|sync|move) "
+    ],
+    "rclone_rc": "http://127.0.0.1:5572",
+    "wait_containers_seconds": 600,
+    "overall_seconds": 1500
   }
 }
