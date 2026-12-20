@@ -96,7 +96,7 @@ describe('snapshot health (status model)', () => {
   it('feeds the overall summary', () => {
     expect(summarize(makeStatus()).level).toBe('ok');
     const bad = makeStatus(); bad.snapshots.summary.pools[0].device_errors = 1;
-    expect(summarize(bad).level).toBe('bad'); expect(summarize(bad).reasons.join(' ')).toContain('disks report errors');
+    expect(summarize(bad).level).toBe('bad'); expect(summarize(bad).reasons.join(' ')).toContain('report errors');
   });
 });
 

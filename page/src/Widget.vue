@@ -7,7 +7,9 @@
     </div>
     <div v-if="error" class="text-caption">Status unavailable</div>
     <template v-else>
-      <div class="text-body-2">{{ sum.running ? 'A backup is running now' : sum.reasons.length ? sum.reasons[0] : 'Everything is backed up' }}</div>
+      <div class="text-body-2">{{ sum.reasons.length ? sum.reasons[0] : sum.state === 'protected' ? 'Everything is backed up' : sum.title }}</div>
+      <div v-for="t in sum.strips" :key="t" class="text-caption"><v-icon size="x-small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
+      <div v-if="sum.testsNote && sum.level === 'ok'" class="text-caption text-medium-emphasis">{{ sum.testsNote }}</div>
       <div v-for="d in rows" :key="d.id" class="text-caption d-flex align-center mt-1">
         <v-icon :color="levelColor[d.level]" size="x-small" class="mr-1">mdi-circle</v-icon>
         <span class="flex-grow-1">{{ d.name }}</span><span>{{ d.lastOk ? ago(d.lastOk, status.now) : 'never' }}</span>
@@ -31,10 +33,9 @@ const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
 const next = computed(() => nextBackup(status.value));
-const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
-const headline = computed(() => ({ ok: 'Protected', warn: 'Needs attention', bad: 'Problem', run: 'Backing up' }[lvl.value]));
-const color = computed(() => levelColor[lvl.value]);
-const icon = computed(() => ({ ok: 'mdi-shield-check', warn: 'mdi-shield-alert-outline', bad: 'mdi-shield-off-outline', run: 'mdi-cloud-sync-outline' }[lvl.value]));
+const headline = computed(() => ({ protected: sum.value.notes.length ? 'Protected · 1 note' : 'Protected', attention: 'Needs attention', problem: 'Problem', starting: 'Getting started', unset: 'Not set up', unknown: "Can't read status" }[sum.value.state]));
+const color = computed(() => ({ ok: 'success', warn: 'warning', bad: 'error', none: sum.value.state === 'starting' ? 'info' : 'grey' }[sum.value.level]));
+const icon = computed(() => ({ protected: 'mdi-shield-check', attention: 'mdi-shield-alert', problem: 'mdi-shield-off', starting: 'mdi-shield-outline', unset: 'mdi-shield-plus-outline', unknown: 'mdi-shield-sync-outline' }[sum.value.state]));
 // The widget lives inside the MOS page, whose router listens for browser history changes: go to the plugin page without a reload.
 // A click with a modifier key (new tab) keeps the normal link behaviour.
 const PAGE = `/plugins/${__PLUGIN_NAME_ID__}`;

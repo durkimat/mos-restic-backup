@@ -57,20 +57,24 @@ describe('Status page', () => {
   it('shows a healthy hero, one tile per destination with size and counts, and the next run', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     const t = text();
-    expect(t).toContain('Your data is protected');
+    expect(t).toContain('Everything is protected');
     expect(document.querySelectorAll('[data-test="dest"]').length).toBe(2);
     expect(t).toContain('Disk'); expect(t).toContain('OneDrive'); expect(t).toContain('Restore points: 14'); expect(t).toMatch(/Space used: 13\.0 GB/);
     expect(t).toMatch(/Next backup (today|tomorrow|\w+day) at/);
     expect(t).toContain('Last check: OK');
   });
-  it('turns amber when only the cloud copy failed, and red when the local backup failed', async () => {
+  it('one missed off-site copy is a note, a failed local backup is amber, and nothing fresh anywhere is a problem', async () => {
     status.backup.destinations['cloud-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(20) };
     let w = mountIt(Status); await flushPromises(); await flushPromises();
-    expect(text()).toContain('Protected, but needs attention'); expect(text()).toContain('Your local backup is fine');
+    expect(text()).toContain('Everything is protected'); expect(document.querySelector('[data-test=hero-note]').textContent).toContain('did not finish');
     w.unmount(); document.body.innerHTML = '';
     status.backup.destinations['local-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(30) };
     w = mountIt(Status); await flushPromises(); await flushPromises();
-    expect(text()).toContain('There is a problem');
+    expect(document.querySelector('[data-test=hero-title]').textContent).toContain("Needs attention: Last night's backup failed");
+    w.unmount(); document.body.innerHTML = '';
+    status.backup.destinations['local-1'] = { result: 'ok', finished: hrs(80), last_ok: hrs(80) }; status.backup.destinations['cloud-1'] = { result: 'ok', finished: hrs(90), last_ok: hrs(90) };
+    w = mountIt(Status); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=hero-title]').textContent).toContain('Problem: Nothing has been backed up');
   });
   it('shows a running backup and disables the buttons', async () => {
     status.backup.running = { started: hrs(0.05), mode: 'full' };

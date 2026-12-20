@@ -1,0 +1,69 @@
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Details">
+  <div class="grab"></div>
+  <div id="sheetBody"></div>
+  <div style="margin-top:12px;text-align:right"><button class="btn text" id="sheetClose">Close</button></div>
+</div>
+<script>
+(function () {
+  var b = document.body, r = document.documentElement;
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function mark(attr, v) { document.querySelectorAll('.tb button[' + attr + ']').forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute(attr) === v ? 'true' : 'false'); }); }
+  function setW(w) { b.setAttribute('data-w', w); put('mk-w', w); mark('data-w', w); }
+  function setT(t) { if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); put('mk-t', t); mark('data-theme', t); }
+  document.querySelectorAll('.tb button[data-w]').forEach(function (x) { x.addEventListener('click', function () { setW(x.getAttribute('data-w')); }); });
+  document.querySelectorAll('.tb button[data-theme]').forEach(function (x) { x.addEventListener('click', function () { setT(x.getAttribute('data-theme')); }); });
+  var g = document.getElementById('grayBtn');
+  if (g) g.addEventListener('click', function () { var on = !b.classList.contains('gray'); b.classList.toggle('gray', on); g.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  if (window.self !== window.top) b.classList.add('embed');
+  var hw = (location.hash.match(/w=(\w+)/) || [])[1];
+  if (hw) { b.setAttribute('data-w', hw); mark('data-w', hw); } else setW(get('mk-w') || 'fit'); setT(get('mk-t') || 'auto');
+  var here = location.pathname.split('/').pop() || 'home.html';
+  document.querySelectorAll('.tb .links a').forEach(function (a) { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); });
+
+  // tap a tile (or anything with data-more) for its plain-English detail
+  var sheet = document.getElementById('sheet'), body = document.getElementById('sheetBody'), last = null;
+  function open(html, from) { body.innerHTML = html; b.classList.add('open'); last = from; var c = document.getElementById('sheetClose'); if (c) c.focus(); }
+  function close() { b.classList.remove('open'); if (last) last.focus(); }
+  window.openSheet = open;
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-more]');
+    if (t && !e.target.closest('.sheet')) {
+      var m = t.querySelector('.more');
+      if (m) { e.preventDefault(); open(m.innerHTML, t); }
+    }
+  });
+  document.getElementById('scrim').addEventListener('click', close);
+  document.getElementById('sheetClose').addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  // scenario switcher (Home pages)
+  var sel = document.getElementById('scnSel');
+  function showScn(v) { document.querySelectorAll('[data-scn]').forEach(function (el) { el.classList.toggle('hidden', el.getAttribute('data-scn') !== v); }); }
+  if (sel) {
+    var q = (location.hash.match(/state=([\w-]+)/) || [])[1];
+    if (q) sel.value = q;
+    showScn(sel.value);
+    sel.addEventListener('change', function () { showScn(sel.value); });
+  }
+  // simple in-page toggles: <button data-toggle="#id">
+  document.querySelectorAll('[data-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () { var el = document.querySelector(btn.getAttribute('data-toggle')); if (el) el.classList.toggle('hidden'); });
+  });
+  // segmented choices: <div data-choice> <button aria-pressed>
+  document.querySelectorAll('[data-choice]').forEach(function (grp) {
+    grp.addEventListener('click', function (e) {
+      var bt = e.target.closest('button'); if (!bt) return;
+      grp.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'); });
+      var show = bt.getAttribute('data-show');
+      if (show) { document.querySelectorAll(grp.getAttribute('data-choice')).forEach(function (el) { el.classList.toggle('hidden', !el.matches(show)); }); }
+    });
+  });
+  // switches
+  document.querySelectorAll('.switch').forEach(function (s) { s.addEventListener('click', function () { s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); }); });
+})();
+</script>
+</body>
+</html>

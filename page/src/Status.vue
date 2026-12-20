@@ -7,10 +7,12 @@
       <div class="d-flex align-center flex-wrap" style="gap: 16px">
         <v-icon size="56">{{ heroIcon }}</v-icon>
         <div class="flex-grow-1">
-          <div class="text-h5">{{ heroTitle }}</div>
-          <div v-if="sum.running" class="text-body-1">A backup is running now (started {{ ago(status.backup.running.started, status.now) }}).</div>
-          <ul v-else-if="sum.reasons.length" class="pl-4 text-body-1"><li v-for="r in sum.reasons" :key="r">{{ r }}</li></ul>
-          <div v-else class="text-body-1">Everything the plugin checks looks healthy.</div>
+          <div class="text-h5" data-test="hero-title">{{ heroTitle }}</div>
+          <div v-if="sum.testsNote && sum.level === 'ok'" class="text-body-2 mt-1" data-test="hero-tests"><v-icon size="x-small" class="mr-1">mdi-decagram-outline</v-icon>{{ sum.testsNote }}</div>
+          <div v-for="t in sum.strips" :key="t" class="text-body-1 mt-1" data-test="hero-strip"><v-icon size="small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
+          <ul v-if="sum.reasons.length > 1" class="pl-4 text-body-1"><li v-for="r in sum.reasons.slice(1)" :key="r">{{ r }}</li></ul>
+          <div v-for="n in sum.notes" :key="n" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ n }}</div>
+          <div v-if="!sum.reasons.length && !sum.notes.length && !sum.strips.length && sum.level === 'ok'" class="text-body-1">Everything the plugin checks looks healthy.</div>
           <div class="text-body-2 mt-1">
             <span v-if="newest">Last backup {{ ago(newest, status && status.now) }}. </span>
             <span v-if="next">Next backup {{ nextText }}.</span>
@@ -175,9 +177,9 @@ const sum = computed(() => summarize(status.value));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
 const ready = computed(() => readiness(status.value));
-const readyColor = { ok: 'success', stale: 'warning', untested: 'grey', problem: 'error' };
+const readyColor = { ok: 'success', stale: 'info', untested: 'grey', problem: 'warning' };
 const readyIcon = { ok: 'mdi-check-circle', stale: 'mdi-clock-alert-outline', untested: 'mdi-help-circle-outline', problem: 'mdi-alert-circle' };
-const readyWord = { ok: 'proven', stale: 'overdue', untested: 'not proven yet', problem: 'problem' };
+const readyWord = { ok: 'proven', stale: 'check due', untested: 'not proven yet', problem: 'problem' };
 const snapPools = computed(() => ((status.value && status.value.snapshots && status.value.snapshots.summary && status.value.snapshots.summary.pools) || []).map((p) => ({ ...p, scrub: scrubInfo(p, status.value.now ? new Date(status.value.now).getTime() : Date.now()) })));
 const fromSnap = computed(() => !!(status.value && status.value.backup && status.value.backup.snapshot_source && status.value.backup.snapshot_source.used));
 const flash = computed(() => (status.value && status.value.flash) || {});
@@ -185,10 +187,9 @@ const features = computed(() => (status.value && status.value.features) || {});
 const rv = computed(() => status.value && status.value.restore_verify);
 const next = computed(() => nextBackup(status.value));
 const newest = computed(() => rows.value.map((r) => r.lastOk).filter(Boolean).sort().pop());
-const lvl = computed(() => (sum.value.running ? 'run' : sum.value.level));
-const heroColor = computed(() => levelColor[lvl.value]);
-const heroIcon = computed(() => ({ ok: 'mdi-shield-check', warn: 'mdi-shield-alert-outline', bad: 'mdi-shield-off-outline', run: 'mdi-cloud-sync-outline' }[lvl.value]));
-const heroTitle = computed(() => ({ ok: 'Your data is protected', warn: 'Protected, but needs attention', bad: 'There is a problem', run: 'Backing up now' }[lvl.value]));
+const heroColor = computed(() => ({ ok: 'success', warn: 'warning', bad: 'error', none: status.value && sum.value.state === 'starting' ? 'info' : 'grey' }[sum.value.level]));
+const heroIcon = computed(() => ({ protected: 'mdi-shield-check', attention: 'mdi-shield-alert', problem: 'mdi-shield-off', starting: 'mdi-shield-outline', unset: 'mdi-shield-plus-outline', unknown: 'mdi-shield-sync-outline' }[sum.value.state]));
+const heroTitle = computed(() => sum.value.title);
 const flashLevel = computed(() => {
   if (flash.value.boot && flash.value.boot.running_from_backup) return 'bad';
   if (!features.value.second_flash) return 'none';

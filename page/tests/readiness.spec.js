@@ -24,11 +24,13 @@ describe('recovery readiness', () => {
     const s = base(); delete s.rehearsal;
     expect(by(s).config.state).toBe('untested'); expect(summarize(s).level).toBe('ok');
   });
-  it('turns amber when the nightly rehearsal is overdue and red when it failed', () => {
+  it('an overdue nightly rehearsal is a calm "check due" on the card and a note after a week; a failed one is amber', () => {
     let s = base(); s.rehearsal.local.finished = hrs(60);
-    expect(by(s).config.state).toBe('stale'); expect(summarize(s).level).toBe('warn');
+    expect(by(s).config.state).toBe('stale'); expect(summarize(s).level).toBe('ok'); expect(summarize(s).notes).toEqual([]);
+    s.rehearsal.local.finished = hrs(24 * 10);
+    expect(summarize(s).level).toBe('ok'); expect(summarize(s).notes.join(' ')).toContain('Check due');
     s = base(); s.rehearsal.local = { result: 'failed', finished: hrs(2), message: 'the restore itself failed' };
-    expect(by(s).config.state).toBe('problem'); expect(summarize(s).level).toBe('bad'); expect(summarize(s).reasons.join(' ')).toContain('the restore itself failed');
+    expect(by(s).config.state).toBe('problem'); expect(summarize(s).level).toBe('warn'); expect(summarize(s).reasons.join(' ')).toContain('the restore itself failed');
   });
   it('the off-site rehearsal is weekly, so two days old is fine and twelve days is overdue', () => {
     const s = base(); expect(by(s).offsite.state).toBe('ok'); s.rehearsal.cloud.finished = hrs(24 * 12); expect(by(s).offsite.state).toBe('stale');
@@ -43,10 +45,10 @@ describe('recovery readiness', () => {
     const s = base(); s.snapshots.summary.pools[0].scrub = { status: 'never', started_epoch: null, mos_schedule: { enabled: true, cron: '0 4 * * 3' } };
     expect(by(s).disk.state).toBe('untested'); expect(summarize(s).level).toBe('ok');
   });
-  it('the old restore test only turns amber when it is overdue', () => {
+  it('the old restore test is only ever a note when it is overdue', () => {
     const s = base(); s.features.restore_verify = true; delete s.restore_verify;
     expect(summarize(s).level).toBe('ok');
-    s.restore_verify = { result: 'ok', finished: hrs(24 * 90) }; expect(summarize(s).reasons).toContain('The restore test is overdue');
+    s.restore_verify = { result: 'ok', finished: hrs(24 * 90) }; expect(summarize(s).level).toBe('ok'); expect(summarize(s).notes.join(' ')).toContain('Check due');
     s.restore_verify = { result: 'ok', finished: hrs(24 * 10) }; expect(summarize(s).level).toBe('ok');
   });
   it('"a whole pool is lost" needs both the app rehearsals and the new-pool rehearsal to be green', () => {
@@ -60,9 +62,9 @@ describe('recovery readiness', () => {
     s.rehearsal.pool = { result: 'ok', finished: hrs(24), apps: ['a'], megabytes: 10 };
     expect(by(s).pool.state).toBe('untested'); expect(by(s).pool.detail).toContain('2 of 10 apps'); expect(summarize(s).level).toBe('ok');
   });
-  it('an app whose restore failed is a problem, and so is a failed new-pool rehearsal', () => {
+  it('an app whose restore failed is amber and a problem on the card, and so is a failed new-pool rehearsal', () => {
     let s = base(); s.rehearsal.apps = { result: 'failed', finished: hrs(1), message: 'the copy did not start', total: 4, proven: [], skipped: [], failed: ['holyarrs'] };
-    expect(by(s).pool.state).toBe('problem'); expect(summarize(s).level).toBe('bad');
+    expect(by(s).pool.state).toBe('problem'); expect(summarize(s).level).toBe('warn');
     s = base(); s.rehearsal.apps = { result: 'ok', finished: hrs(1), total: 1, proven: ['a'], skipped: [], failed: [] }; s.rehearsal.pool = { result: 'failed', finished: hrs(1), message: 'the new pool could not be mounted' };
     expect(by(s).pool.state).toBe('problem');
   });

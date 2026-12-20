@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apps list</title>
+<style>
+/* ---------- design tokens (light) ---------- */
+:root, .force-light {
+  --bg:#f4f6f8; --surface:#ffffff; --surface2:#f0f3f6; --text:#1b1f24; --text2:#566170; --border:#dde2e8;
+  --primary:#1867c0; --primary-tint:#e6f0fb; --on-primary:#ffffff;
+  --ok:#2e7d32; --ok-tint:#e7f4e8; --warn:#b26a00; --warn-text:#8a5300; --warn-tint:#fff3df;
+  --bad:#c62828; --bad-tint:#fdeceb; --info:#0b6bcb; --info-tint:#e6f1fd; --neutral:#66727f; --neutral-tint:#eef1f4;
+  --teal:#00796b; --teal-tint:#e0f2ef; --run:#6a3fc9; --run-tint:#f0eafc; --ink:#ffffff;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.07);
+  color-scheme: light;
+}
+/* ---------- design tokens (dark) ---------- */
+:root[data-theme="dark"], .force-dark {
+  --bg:#111418; --surface:#1a1e23; --surface2:#22272e; --text:#e8ebef; --text2:#a6afba; --border:#2e353e;
+  --primary:#6aa8f7; --primary-tint:#14273d; --on-primary:#0b1a2b;
+  --ok:#62c46d; --ok-tint:#14301a; --warn:#f0b44c; --warn-text:#f6c870; --warn-tint:#3a2a0c;
+  --bad:#ff7b72; --bad-tint:#3d1614; --info:#6cb0ff; --info-tint:#10263f; --neutral:#97a2ae; --neutral-tint:#262c33;
+  --teal:#4fc3b5; --teal-tint:#0f2e2b; --run:#b39dfa; --run-tint:#2a2140; --ink:#10141a;
+  --shadow:none;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#111418; --surface:#1a1e23; --surface2:#22272e; --text:#e8ebef; --text2:#a6afba; --border:#2e353e;
+    --primary:#6aa8f7; --primary-tint:#14273d; --on-primary:#0b1a2b;
+    --ok:#62c46d; --ok-tint:#14301a; --warn:#f0b44c; --warn-text:#f6c870; --warn-tint:#3a2a0c;
+    --bad:#ff7b72; --bad-tint:#3d1614; --info:#6cb0ff; --info-tint:#10263f; --neutral:#97a2ae; --neutral-tint:#262c33;
+    --teal:#4fc3b5; --teal-tint:#0f2e2b; --run:#b39dfa; --run-tint:#2a2140; --ink:#10141a;
+    --shadow:none;
+    color-scheme: dark;
+  }
+}
+.force-light, .force-dark { background:var(--bg); color:var(--text); }
+
+* { box-sizing:border-box; }
+html, body { margin:0; }
+body { background:var(--bg); color:var(--text); font:14px/1.45 Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color:var(--primary); }
+h1,h2,h3 { margin:0; font-weight:600; letter-spacing:.005em; }
+p { margin:0; }
+button { font:inherit; }
+:focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:6px; }
+
+/* ---------- mockup toolbar (not part of the design) ---------- */
+.tb { position:sticky; top:0; z-index:50; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:8px 12px; background:#0e141b; color:#d8e0e8; font:12.5px/1.3 system-ui, sans-serif; }
+.tb b { color:#fff; }
+.tb a { color:#9cc6ff; text-decoration:none; }
+.tb a[aria-current] { color:#fff; text-decoration:underline; }
+.tb .grp { display:inline-flex; gap:2px; align-items:center; }
+.tb .grp span { opacity:.7; margin-right:4px; }
+.tb button { background:#1f2a36; color:#d8e0e8; border:1px solid #344457; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px; }
+.tb button[aria-pressed="true"] { background:#3b6db3; border-color:#3b6db3; color:#fff; }
+.tb .links { display:flex; flex-wrap:wrap; gap:4px 10px; }
+
+/* ---------- device frame: container queries make "Phone 360" real ---------- */
+.stage { padding:16px; overflow-x:auto; }
+.device { container:app / inline-size; margin:0 auto; background:var(--bg); color:var(--text); max-width:1280px; min-height:80vh; border:1px solid var(--border); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; position:relative; }
+body[data-w="phone"] .device { width:376px; max-width:376px; border:8px solid #1d2127; border-radius:30px; min-height:780px; }
+body[data-w="desk"] .device { width:1280px; max-width:none; }
+body.gray .device, body.gray .gallery { filter:grayscale(1); }
+@media (max-width:520px) { .stage { padding:0; } body:not([data-w]) .device, body[data-w="fit"] .device { border:0; border-radius:0; } }
+
+/* MOS frame around the plugin */
+.mos { display:flex; align-items:center; gap:8px; padding:8px 16px; background:var(--surface); border-bottom:1px solid var(--border); font-size:12.5px; color:var(--text2); }
+.mos .logo { width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg,#2c7be5,#7b5cf0); color:#fff; display:grid; place-items:center; font-weight:800; font-size:11px; }
+.apphead { display:flex; align-items:center; gap:10px; padding:14px 16px 6px; }
+.apphead h1 { font-size:20px; }
+.apphead .spacer { flex:1; }
+.apphead .when { font-size:12px; color:var(--text2); }
+
+/* top tabs (>= 600) */
+.tabs { display:none; gap:4px; padding:0 12px; border-bottom:1px solid var(--border); }
+.tabs a { display:inline-flex; align-items:center; gap:8px; padding:12px 14px 10px; color:var(--text2); text-decoration:none; font-weight:600; border-bottom:3px solid transparent; }
+.tabs a[aria-current="page"] { color:var(--primary); border-bottom-color:var(--primary); }
+.tabs svg { width:20px; height:20px; }
+/* bottom bar (< 600) */
+.bnav { position:sticky; bottom:0; margin-top:auto; display:grid; grid-template-columns:repeat(4,1fr); background:var(--surface); border-top:1px solid var(--border); z-index:5; }
+.bnav a { display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 0 10px; font-size:12px; font-weight:600; color:var(--text2); text-decoration:none; min-height:60px; }
+.bnav a span.pill { display:grid; place-items:center; width:56px; height:30px; border-radius:15px; position:relative; }
+.bnav a svg { width:22px; height:22px; }
+.bnav a[aria-current="page"] { color:var(--text); }
+.bnav a[aria-current="page"] span.pill { background:var(--primary-tint); color:var(--primary); }
+.count { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--primary); color:var(--on-primary); font-size:11px; font-weight:700; line-height:1; }
+.bnav .count { position:absolute; top:-4px; right:6px; }
+@container app (min-width:600px) { .tabs { display:flex; } .bnav { display:none; } .apphead { padding:18px 24px 8px; } .tabs { padding:0 20px; } }
+
+.main { padding:16px; display:grid; gap:16px; align-content:start; flex:1; }
+@container app (min-width:600px) { .main { padding:20px 24px 28px; } }
+
+/* ---------- basics ---------- */
+svg.i { width:20px; height:20px; flex:none; }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; box-shadow:var(--shadow); min-width:0; }
+.card > h2, .h2 { font-size:16px; display:flex; align-items:center; gap:8px; }
+.card > h2 svg { width:22px; height:22px; color:var(--primary); }
+.muted { color:var(--text2); }
+.small { font-size:12.5px; }
+.tiny { font-size:11.5px; }
+.row { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--border); min-width:0; }
+.row:first-child { border-top:0; }
+.grow { flex:1; min-width:0; }
+.wrap { overflow-wrap:anywhere; }
+.stack { display:grid; gap:8px; }
+.hstack { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sep { height:1px; background:var(--border); margin:12px 0; }
+code, .mono { font-family:ui-monospace, "SFMono-Regular", Menlo, monospace; font-size:12px; overflow-wrap:anywhere; }
+
+/* buttons */
+.btn { min-height:40px; padding:0 16px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--primary); font-weight:600; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; text-decoration:none; white-space:nowrap; }
+.btn svg { width:18px; height:18px; }
+.btn.pri { background:var(--primary); color:var(--on-primary); border-color:transparent; }
+.btn.tonal { background:var(--primary-tint); border-color:transparent; }
+.btn.text { border-color:transparent; background:transparent; padding:0 10px; }
+.btn.sm { min-height:34px; padding:0 12px; font-size:13px; }
+.btn.danger { color:var(--bad); }
+.btn.icon { width:40px; padding:0; }
+
+/* chips: icon shape + word; colour only adds */
+.chip { display:inline-flex; align-items:center; gap:5px; padding:2px 10px 2px 5px; border-radius:999px; font-size:12.5px; font-weight:600; line-height:20px; background:var(--neutral-tint); color:var(--text); white-space:nowrap; max-width:100%; }
+.chip svg { width:18px; height:18px; flex:none; }
+.chip.ok svg { color:var(--ok); }      .chip.ok { background:var(--ok-tint); }
+.chip.warn { background:var(--warn-tint); color:var(--warn-text); } .chip.warn svg { color:var(--warn); }
+.chip.bad { background:var(--bad-tint); color:var(--bad); } .chip.bad svg { color:var(--bad); }
+.chip.info { background:var(--info-tint); } .chip.info svg { color:var(--info); }
+.chip.pri { background:var(--primary-tint); } .chip.pri svg { color:var(--primary); }
+.chip.teal { background:var(--teal-tint); } .chip.teal svg { color:var(--teal); }
+.chip.run { background:var(--run-tint); } .chip.run svg { color:var(--run); }
+.chip.neu svg { color:var(--neutral); }
+.chip.plain { background:transparent; padding-left:0; font-weight:500; }
+.chip.wrapok { white-space:normal; }
+
+/* facts with icons (app rows) */
+.facts { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:12.5px; color:var(--text2); }
+.facts span { display:inline-flex; align-items:center; gap:4px; }
+.facts svg { width:16px; height:16px; }
+.c-ok { color:var(--ok); } .c-warn { color:var(--warn); } .c-bad { color:var(--bad); } .c-info { color:var(--info); } .c-neu { color:var(--neutral); } .c-pri { color:var(--primary); } .c-teal { color:var(--teal); } .c-run { color:var(--run); }
+
+/* app avatar */
+.av { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-weight:700; font-size:16px; color:#fff; flex:none; background:hsl(var(--h,210) 42% 44%); }
+
+/* ---------- status strip ---------- */
+.summary { display:flex; align-items:center; gap:12px; }
+.summary .shield { width:44px; height:44px; flex:none; }
+.summary h2 { font-size:19px; line-height:1.25; }
+.summary .sub { font-size:12.5px; color:var(--text2); margin-top:2px; }
+.strip { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+@container app (min-width:600px) { .strip { grid-template-columns:repeat(6, minmax(0,1fr)); } }
+@container app (min-width:1000px) { .strip { grid-template-columns:repeat(11, minmax(0,1fr)); } }
+.tile { position:relative; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 2px 8px; display:flex; flex-direction:column; align-items:center; gap:6px; min-height:92px; cursor:pointer; text-align:center; color:inherit; box-shadow:var(--shadow); }
+.tile:hover { border-color:var(--primary); }
+.tile .sym { width:44px; height:44px; border-radius:50%; background:var(--primary-tint); color:var(--primary); display:grid; place-items:center; position:relative; }
+.tile .sym > svg { width:26px; height:26px; }
+.tile .badge { position:absolute; top:5px; right:5px; width:20px; height:20px; }
+.tile .tm { position:absolute; right:-5px; bottom:-5px; width:20px; height:20px; padding:1px; border-radius:50%; background:var(--surface); color:var(--neutral); }
+.tile .tm.ok { color:var(--ok); }
+.tile .lbl { font-size:12px; line-height:1.2; font-weight:600; padding:0 2px; }
+.tile .word { font-size:11px; font-weight:700; line-height:1.1; }
+.tile .num { position:absolute; top:4px; left:6px; }
+.tile.off { background:transparent; border-style:dashed; box-shadow:none; }
+.tile.off .sym { background:var(--neutral-tint); color:var(--neutral); opacity:.5; }
+.tile.off .lbl { color:var(--text2); font-weight:500; }
+.tile.off .word { color:var(--text2); font-weight:500; }
+.tile.warn { background:var(--warn-tint); border-color:var(--warn); }
+.tile.warn .word { color:var(--warn-text); }
+.tile.bad { background:var(--bad-tint); border:2px solid var(--bad); }
+.tile.bad .word { color:var(--bad); }
+.tile .more { display:none; }
+.legend-link { font-size:12.5px; }
+
+/* confidence bar */
+.conf { display:grid; gap:6px; }
+.seg { display:flex; gap:3px; }
+.seg i { flex:1; height:10px; border-radius:3px; background:var(--neutral-tint); }
+.seg i.p { background:var(--ok); }
+.seg i.h { background:linear-gradient(90deg, var(--ok) 0 60%, var(--neutral-tint) 60%); }
+.seg i.w { background:repeating-linear-gradient(135deg, var(--neutral) 0 3px, transparent 3px 6px); opacity:.6; }
+.seg i.n { background:transparent; border:1.5px dashed var(--neutral); }
+.seg i.f { background:var(--warn); }
+
+/* bottom sheet / popover for tile details */
+.scrim { position:fixed; inset:0; background:rgba(8,12,16,.45); z-index:60; display:none; }
+.sheet { position:fixed; left:50%; bottom:0; transform:translateX(-50%); width:min(520px, 100%); max-height:82vh; overflow:auto; background:var(--surface); color:var(--text); border-radius:22px 22px 0 0; padding:10px 18px 22px; z-index:61; display:none; box-shadow:0 -8px 30px rgba(0,0,0,.25); }
+body[data-w="phone"] .sheet { width:360px; }
+.sheet .grab { width:36px; height:4px; border-radius:2px; background:var(--border); margin:0 auto 12px; }
+.open .scrim, .open .sheet { display:block; }
+.facet { display:grid; grid-template-columns:76px 1fr; gap:8px; align-items:start; padding:6px 0; }
+.facet > span:first-child { font-size:12px; color:var(--text2); padding-top:3px; }
+
+/* misc */
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; }
+.note { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:10px; background:var(--info-tint); font-size:13px; }
+.note svg { color:var(--info); width:20px; height:20px; flex:none; margin-top:1px; }
+.note.warn { background:var(--warn-tint); color:var(--warn-text); } .note.warn svg { color:var(--warn); }
+.note.bad { background:var(--bad-tint); } .note.bad svg { color:var(--bad); }
+.note.ok { background:var(--ok-tint); } .note.ok svg { color:var(--ok); }
+.note.neu { background:var(--neutral-tint); } .note.neu svg { color:var(--neutral); }
+.safe { display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--text2); }
+.safe svg { width:18px; height:18px; color:var(--ok); flex:none; margin-top:1px; }
+details > summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:8px; font-weight:600; min-height:40px; }
+details > summary::-webkit-details-marker { display:none; }
+details > summary::after { content:"▾"; margin-left:auto; color:var(--text2); transition:transform .15s; }
+details[open] > summary::after { transform:rotate(180deg); }
+.switch { width:40px; height:24px; border-radius:12px; background:var(--neutral); position:relative; flex:none; border:0; cursor:pointer; opacity:.55; }
+.switch::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; }
+.switch[aria-checked="true"] { background:var(--primary); opacity:1; }
+.switch[aria-checked="true"]::after { left:19px; }
+select, input[type=text], input[type=password], input[type=time] { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; min-height:40px; padding:0 10px; max-width:100%; }
+.spin { animation:spin 1.2s linear infinite; transform-origin:50% 50%; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
+.stepper { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.stepper div { display:grid; gap:4px; justify-items:center; text-align:center; font-size:11.5px; color:var(--text2); }
+.stepper i { display:block; width:100%; height:6px; border-radius:3px; background:var(--neutral-tint); }
+.stepper .done i { background:var(--ok); } .stepper .now i { background:repeating-linear-gradient(90deg,var(--run) 0 10px, var(--run-tint) 10px 20px); }
+.stepper .now { color:var(--text); font-weight:700; }
+.progress { height:6px; border-radius:3px; background:var(--neutral-tint); overflow:hidden; }
+.progress > i { display:block; height:100%; background:var(--run); }
+
+/* dashboard widget */
+.widget { display:block; max-width:340px; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:14px; padding:12px 14px; text-decoration:none; box-shadow:var(--shadow); }
+.widget .w1 { display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; }
+.widget .w1 .shield { width:26px; height:26px; }
+.widget .w1 .chev { margin-left:auto; width:18px; height:18px; color:var(--text2); }
+.widget .wl { font-size:12.5px; margin-top:3px; display:flex; align-items:center; gap:6px; }
+.widget .wl svg { width:16px; height:16px; }
+.wstrip { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 4px; }
+.wt { position:relative; width:24px; height:24px; border-radius:50%; background:var(--primary-tint); color:var(--primary); display:grid; place-items:center; }
+.wt > svg { width:14px; height:14px; }
+.wt .wb { position:absolute; top:-3px; right:-4px; width:11px; height:11px; }
+.wt.off { background:transparent; border:1px dashed var(--neutral); color:var(--neutral); opacity:.5; }
+.wt.warn { box-shadow:0 0 0 2px var(--warn); } .wt.bad { box-shadow:0 0 0 2px var(--bad); }
+.embed .tb { display:none; }
+.radio { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:10px; cursor:pointer; }
+.radio input { margin-top:3px; }
+.hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div class="tb" role="region" aria-label="Mockup controls (not part of the design)">
+  <b>Mockup</b>
+  <nav class="links" aria-label="Mockups">
+    <a href="home.html">Home: compare</a><a href="home-a.html">Home A</a><a href="home-b.html">Home B</a><a href="home-map.html">Home map</a><a href="apps.html">Apps</a><a href="app-detail.html">App page</a><a href="settings.html">Settings</a><a href="recovery.html">Restore &amp; recovery</a><a href="status-states.html">Status states</a><a href="../README.md">Read me</a>
+  </nav>
+  <span class="grp"><span>Width</span><button data-w="fit">Fit</button><button data-w="phone">Phone 360</button><button data-w="desk">Desktop 1280</button></span>
+  <span class="grp"><span>Theme</span><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button></span>
+  <span class="grp"><button id="grayBtn" aria-pressed="false">Greyscale test</button></span>
+  <span class="grp"><button onclick="document.getElementById('listToday').classList.toggle('hidden');document.getElementById('listEx').classList.toggle('hidden');this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')==='true'?'false':'true')" aria-pressed="false">Show example states</button></span>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <!-- status badges (filled shapes; inner mark uses --ink) -->
+  <symbol id="s-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><path d="M7 12.4l3.3 3.3L17.2 8.8" fill="none" style="stroke:var(--ink)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-warn" viewBox="0 0 24 24"><path d="M12 2.2 23 21.3H1z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 9v5.6" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" style="fill:var(--ink)"/></symbol>
+  <symbol id="s-bad" viewBox="0 0 24 24"><path d="M7.7 1.5h8.6l6.2 6.2v8.6l-6.2 6.2H7.7l-6.2-6.2V7.7z" fill="currentColor"/><path d="M12 6.8v6.6" style="stroke:var(--ink)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.5" style="fill:var(--ink)"/></symbol>
+  <symbol id="s-info" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" fill="currentColor"/><circle cx="12" cy="7.6" r="1.5" style="fill:var(--ink)"/><path d="M12 11v6.4" style="stroke:var(--ink)" stroke-width="2.5" stroke-linecap="round"/></symbol>
+  <symbol id="s-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5.2l3.3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.8 8.5v7M14.2 8.5v7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="s-sync" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 0 1-12.8 5.3M4.5 12a7.5 7.5 0 0 1 12.8-5.3"/><path d="M17.6 2.8v3.9h-3.9M6.4 21.2v-3.9h3.9"/></g></symbol>
+  <symbol id="s-seal" viewBox="0 0 24 24"><polygon fill="currentColor" points="12.0,1.4 13.7,3.3 16.1,2.2 16.9,4.6 19.5,4.5 19.4,7.1 21.8,7.9 20.7,10.3 22.6,12.0 20.7,13.7 21.8,16.1 19.4,16.9 19.5,19.5 16.9,19.4 16.1,21.8 13.7,20.7 12.0,22.6 10.3,20.7 7.9,21.8 7.1,19.4 4.5,19.5 4.6,16.9 2.2,16.1 3.3,13.7 1.4,12.0 3.3,10.3 2.2,7.9 4.6,7.1 4.5,4.5 7.1,4.6 7.9,2.2 10.3,3.3"/><path d="M7.6 12.3l3 3L16.6 9.2" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-seal-o" viewBox="0 0 24 24"><polygon fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" points="12.0,1.4 13.7,3.3 16.1,2.2 16.9,4.6 19.5,4.5 19.4,7.1 21.8,7.9 20.7,10.3 22.6,12.0 20.7,13.7 21.8,16.1 19.4,16.9 19.5,19.5 16.9,19.4 16.1,21.8 13.7,20.7 12.0,22.6 10.3,20.7 7.9,21.8 7.1,19.4 4.5,19.5 4.6,16.9 2.2,16.1 3.3,13.7 1.4,12.0 3.3,10.3 2.2,7.9 4.6,7.1 4.5,4.5 7.1,4.6 7.9,2.2 10.3,3.3"/><path d="M7.6 12.3l3 3L16.6 9.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-seal-dash" viewBox="0 0 24 24"><polygon fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.2 2.2" stroke-linejoin="round" points="12.0,1.4 13.7,3.3 16.1,2.2 16.9,4.6 19.5,4.5 19.4,7.1 21.8,7.9 20.7,10.3 22.6,12.0 20.7,13.7 21.8,16.1 19.4,16.9 19.5,19.5 16.9,19.4 16.1,21.8 13.7,20.7 12.0,22.6 10.3,20.7 7.9,21.8 7.1,19.4 4.5,19.5 4.6,16.9 2.2,16.1 3.3,13.7 1.4,12.0 3.3,10.3 2.2,7.9 4.6,7.1 4.5,4.5 7.1,4.6 7.9,2.2 10.3,3.3"/></symbol>
+  <symbol id="s-partial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="3"/><path d="M12 3a9 9 0 0 1 8.2 12.7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="s-cancel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M5.5 5.5l13 13"/></g></symbol>
+  <symbol id="s-person" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.8-3.8 3.4-5.6 6.5-5.6 1.4 0 2.6.3 3.6 1"/><path d="M14.5 18l2.2 2.2 4.3-4.6"/></g></symbol>
+  <symbol id="s-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.8v3.4M16 2.8v3.4M12 12.5v3.6"/></g><circle cx="12" cy="18.3" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="s-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v9M7.5 12h9"/></g></symbol>
+  <symbol id="s-minus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12h9"/></g></symbol>
+  <symbol id="s-eyeoff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.3-6 9-6c1.6 0 3 .4 4.2 1.1M21 12s-3.3 6-9 6c-1.6 0-3-.4-4.2-1.1"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></g></symbol>
+  <symbol id="s-toggle" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="5.5" fill="currentColor"/><circle cx="16.5" cy="12" r="3.6" style="fill:var(--ink)"/></symbol>
+  <symbol id="s-toggle-off" viewBox="0 0 24 24"><rect x="2.8" y="7.3" width="18.4" height="9.4" rx="4.7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.5" cy="12" r="3" fill="currentColor"/></symbol>
+  <symbol id="s-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><path d="M12 17V7.5M7.8 11.5 12 7.3l4.2 4.2" fill="none" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-up-o" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-9M8.2 11.2 12 7.4l3.8 3.8"/></g></symbol>
+  <symbol id="s-check" viewBox="0 0 24 24"><path d="M5 12.5l4.4 4.4L19 7.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></g></symbol>
+  <symbol id="s-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z"/><path d="M12 13v7.5"/></g></symbol>
+  <symbol id="s-bolt" viewBox="0 0 24 24"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="s-tools" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 1 5-3.3l-2.6 2.6.7 2.4 2.4.7 2.6-2.6a4 4 0 0 1-5.4 4.6L8.7 19.4a2 2 0 0 1-2.9-2.9z"/></g></symbol>
+  <symbol id="s-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8"/></g><circle cx="12" cy="17" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="s-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/></g></symbol>
+
+  <!-- shields for the summary line -->
+  <symbol id="sh-ok" viewBox="0 0 24 24"><path d="M12 2 4 5v6.2c0 5 3.4 9.3 8 10.8 4.6-1.5 8-5.8 8-10.8V5z" fill="currentColor"/><path d="M8.2 12.2l2.7 2.7 5-5.2" fill="none" style="stroke:var(--ink)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="sh-warn" viewBox="0 0 24 24"><path d="M12 2 4 5v6.2c0 5 3.4 9.3 8 10.8 4.6-1.5 8-5.8 8-10.8V5z" fill="currentColor"/><path d="M12 7.5v5.6" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="16.4" r="1.4" style="fill:var(--ink)"/></symbol>
+  <symbol id="sh-bad" viewBox="0 0 24 24"><path d="M12 2 4 5v6.2c0 5 3.4 9.3 8 10.8 4.6-1.5 8-5.8 8-10.8V5z" fill="currentColor"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" style="stroke:var(--ink)" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="sh-o" viewBox="0 0 24 24"><path d="M12 2.6 4.6 5.4v5.8c0 4.7 3.1 8.7 7.4 10.1 4.3-1.4 7.4-5.4 7.4-10.1V5.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 7.5v4.8l2.6 1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="sh-plus" viewBox="0 0 24 24"><path d="M12 2.6 4.6 5.4v5.8c0 4.7 3.1 8.7 7.4 10.1 4.3-1.4 7.4-5.4 7.4-10.1V5.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 8v7M8.5 11.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="sh-q" viewBox="0 0 24 24"><path d="M12 2.6 4.6 5.4v5.8c0 4.7 3.1 8.7 7.4 10.1 4.3-1.4 7.4-5.4 7.4-10.1V5.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-dasharray="3 2.4"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1.1" fill="currentColor"/></symbol>
+
+  <!-- feature / object icons (outline) -->
+  <symbol id="f-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></g></symbol>
+  <symbol id="f-apps" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></g></symbol>
+  <symbol id="f-restore" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.2 3.8v3.6h3.6"/><path d="M12 8.2v4l2.6 1.7"/></g></symbol>
+  <symbol id="f-tune" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></g></symbol>
+  <symbol id="f-history" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.4 3.6v4.2h4.2"/><path d="M12 7.6v4.6l3 1.8"/></g></symbol>
+  <symbol id="f-db" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></g></symbol>
+  <symbol id="f-db-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M3 3l18 18"/></g></symbol>
+  <symbol id="f-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.5 1.6A3.3 3.3 0 0 0 7 18.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="f-cloud-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 18.5H7a3.3 3.3 0 0 1-.6-6.4A6 6 0 0 1 17.9 10.5a4 4 0 0 1 2.6 2"/><rect x="12.5" y="15" width="8.5" height="6" rx="1.4"/><path d="M14.5 15v-1.4a2.2 2.2 0 0 1 4.4 0V15"/></g></symbol>
+  <symbol id="f-disk" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="10" r=".8" fill="currentColor"/><path d="M7.5 17.5h2" stroke-linecap="round"/></g></symbol>
+  <symbol id="f-disks2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="4" width="8.5" height="16" rx="2"/><rect x="13" y="4" width="8.5" height="16" rx="2"/><circle cx="6.75" cy="9.5" r="2.2"/><circle cx="17.25" cy="9.5" r="2.2"/><path d="M5.3 16h2.8M15.8 16h2.8" stroke-linecap="round"/></g></symbol>
+  <symbol id="f-usb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="7" y="9" width="10" height="13" rx="2"/><path d="M9 9V3h6v6"/><path d="M11 5.5h0M13 5.5h0" stroke-linecap="round" stroke-width="2.4"/></g></symbol>
+  <symbol id="f-restart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v7"/><path d="M7.2 5.8a7.5 7.5 0 1 0 9.6 0"/></g></symbol>
+  <symbol id="f-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="14.5" r="4.5"/><path d="M10.7 11.3 20 2M16.5 5.5l2.5 2.5M14 8l2 2"/></g></symbol>
+  <symbol id="f-therm" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 10v7"/></g></symbol>
+  <symbol id="f-test" viewBox="0 0 24 24"><polygon fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" points="12.0,1.4 13.7,3.3 16.1,2.2 16.9,4.6 19.5,4.5 19.4,7.1 21.8,7.9 20.7,10.3 22.6,12.0 20.7,13.7 21.8,16.1 19.4,16.9 19.5,19.5 16.9,19.4 16.1,21.8 13.7,20.7 12.0,22.6 10.3,20.7 7.9,21.8 7.1,19.4 4.5,19.5 4.6,16.9 2.2,16.1 3.3,13.7 1.4,12.0 3.3,10.3 2.2,7.9 4.6,7.1 4.5,4.5 7.1,4.6 7.9,2.2 10.3,3.3"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="f-upd" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8.2 11.2 12 7.4l3.8 3.8"/></g></symbol>
+  <symbol id="f-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2.6 4.6 5.4v5.8c0 4.7 3.1 8.7 7.4 10.1 4.3-1.4 7.4-5.4 7.4-10.1V5.4z"/><path d="M8.6 12l2.4 2.4 4.4-4.6"/></g></symbol>
+  <symbol id="f-buoy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></g></symbol>
+  <symbol id="f-appbreak" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18"/><path d="M10 12l-2 2.5 2.5 1.5-1.5 2.5M15 12.5l1.5 2-2 2"/></g></symbol>
+  <symbol id="f-gear-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><path d="M3 3l18 18"/></g></symbol>
+  <symbol id="f-house-bolt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M13 10.5l-2.5 4h3l-2 4"/></g></symbol>
+  <symbol id="f-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="f-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="f-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="f-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="f-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="18.5" r="1.8" fill="currentColor"/></symbol>
+  <symbol id="f-folder" viewBox="0 0 24 24"><path d="M3 6.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="f-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 2.8h8l4.5 4.5V21H6z"/><path d="M14 2.8v4.5h4.5"/></g></symbol>
+  <symbol id="f-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></g></symbol>
+  <symbol id="f-ext" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6H10"/></g></symbol>
+  <symbol id="f-dl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v2h15v-2"/></g></symbol>
+  <symbol id="f-timeline" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><path d="M6 8.2v7.6M11 6h9M11 18h9M11 12h6"/></g></symbol>
+  <symbol id="f-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3.5 8a2 2 0 0 1 2-2h2.3l1.5-2h5.4l1.5 2h2.3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></g></symbol>
+  <symbol id="f-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></g></symbol>
+  <symbol id="f-print" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8.5" rx="2"/><path d="M7 13.5h10V20.5H7z"/></g></symbol>
+  <symbol id="f-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3" stroke-linecap="round"/></g></symbol>
+  <symbol id="f-computer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/></g></symbol>
+ </defs>
+</svg>
+<style>
+.ld { display:grid; gap:16px; align-items:start; }
+.ld .detail { display:none; }
+@container app (min-width:960px) { .ld { grid-template-columns:400px 1fr; } .ld .detail { display:grid; gap:14px; } }
+.arow { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-start; padding:12px; border-radius:12px; text-decoration:none; color:inherit; min-height:64px; }
+.arow:hover { background:var(--surface2); }
+.arow[aria-current] { background:var(--primary-tint); }
+.arow .main1 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.arow .name { font-weight:700; font-size:15px; }
+.arow .ver { font-size:12px; color:var(--text2); }
+.arow .grow { flex:1 1 130px; }
+.arow .end { margin-left:auto; display:flex; align-items:center; gap:6px; flex:none; }
+.list { display:grid; gap:2px; }
+.filters { display:flex; gap:6px; flex-wrap:wrap; }
+.filters button { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:6px 12px; font-weight:600; font-size:13px; cursor:pointer; min-height:36px; }
+.filters button[aria-pressed="true"] { background:var(--primary-tint); border-color:var(--primary); color:var(--primary); }
+.sect { font-size:12px; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:.06em; padding:12px 12px 4px; }
+.backlink { display:inline-flex; align-items:center; gap:4px; font-weight:600; text-decoration:none; }
+@container app (min-width:960px) { .phone-only { display:none !important; } }
+.apphdr { display:flex; gap:12px; align-items:center; }
+.apphdr .av { width:52px; height:52px; font-size:22px; border-radius:14px; }
+.apphdr h2 { font-size:22px; }
+.ucard { border:2px solid var(--primary); }
+.tl { display:grid; gap:0; }
+.tl .ev { display:grid; grid-template-columns:28px 1fr; gap:10px; padding:10px 0; border-top:1px solid var(--border); }
+.tl .ev:first-child { border-top:0; }
+.tl .ev > svg { width:22px; height:22px; margin-top:1px; }
+.undo { display:grid; grid-template-columns:20px 1fr auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--border); font-size:13.5px; }
+.undo:first-child { border-top:0; }
+.undo > svg { width:18px; height:18px; color:var(--text2); }
+.log { font:12px/1.5 ui-monospace, Menlo, monospace; background:var(--surface2); border-radius:8px; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; }
+.radio { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:10px; }
+.radio input { margin-top:3px; }
+.twocol { display:grid; gap:14px; }
+@container app (min-width:1200px) { .twocol { grid-template-columns:1fr 1fr; } }
+</style><div class="stage"><div class="device"><div class="mos"><span class="logo">M</span><span>MOS</span><span>›</span><span>Plugins</span><span>›</span><span style="color:var(--text)">Backup &amp; recovery</span></div><header class="apphead"><h1>Backup &amp; recovery</h1><span class="spacer"></span><span class="when">Checked 08:10</span></header><nav class="tabs" aria-label="Sections"><a href="home-a.html"><svg class="i" aria-hidden="true"><use href="#f-home"/></svg>Home</a><a href="apps.html" aria-current="page"><svg class="i" aria-hidden="true"><use href="#f-apps"/></svg>Apps <span class="count" aria-label="2 updates ready">2</span></a><a href="recovery.html"><svg class="i" aria-hidden="true"><use href="#f-restore"/></svg>Restore</a><a href="settings.html"><svg class="i" aria-hidden="true"><use href="#f-tune"/></svg>Settings</a></nav><main class="main" id="main">
+<div class="hstack" style="justify-content:space-between"><div><h2 class="h2" style="font-size:20px">Apps</h2><div class="small muted">Checked today 06:30 · <b style="color:var(--text)">2 updates ready</b></div></div>
+<div class="hstack"><button class="btn sm"><svg class="i" aria-hidden="true"><use href="#f-search"/></svg>Check now</button><button class="btn pri sm"><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg>Update both</button></div></div>
+<p class="safe"><svg class="i" aria-hidden="true"><use href="#f-shield"/></svg><span>Every update saves an undo point first. If an app doesn’t start properly, it is put back by itself.</span></p>
+<div class="ld"><div class="stack" style="gap:8px">
+<div class="filters" data-choice=".list .arow"><button aria-pressed="true" data-show=".arow">All 11</button><button aria-pressed="false" data-show=".r-upd">Updates 2</button><button aria-pressed="false" data-show=".r-look">Needs a look 0</button></div>
+<div class="card" style="padding:6px" id="listToday"><div class="list"><div class="sect">Updates ready</div><a class="arow r-upd" href="app-detail.html" aria-current="true"><span class="av" style="--h:28">H</span><div class="grow"><div class="main1"><span class="name">holyarrs</span><span class="ver">1.4.8</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-seal-dash"/></svg>Not tested yet</span></div></div><div class="end"><span class="chip pri "><svg class="i" aria-hidden="true"><use href="#s-up"/></svg>Update ready</span><span class="btn pri sm" role="button"><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg>Update</span></div></a><a class="arow r-upd" href="app-detail.html"><span class="av" style="--h:150">G</span><div class="grow"><div class="main1"><span class="name">gluetun</span><span class="ver">latest</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-cancel"/></svg>Can’t be tested (VPN)</span></div></div><div class="end"><span class="chip pri "><svg class="i" aria-hidden="true"><use href="#s-up"/></svg>Update ready</span><span class="btn pri sm" role="button"><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg>Update</span></div></a><div class="sect">Up to date</div><a class="arow " href="app-detail.html"><span class="av" style="--h:260">A</span><div class="grow"><div class="main1"><span class="name">allegroscore</span><span class="ver">node 22</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:100">A</span><div class="grow"><div class="main1"><span class="name">android-build</span><span class="ver">22.04</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30 · some folders left out</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-tools"/></svg>Built here</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:300">C</span><div class="grow"><div class="main1"><span class="name">claude-workstation</span><span class="ver">22.04</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30 · some folders left out</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-tools"/></svg>Built here</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:20">F</span><div class="grow"><div class="main1"><span class="name">flaresolverr</span><span class="ver">v3.5.2</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>No data to keep</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:190">F</span><div class="grow"><div class="main1"><span class="name">freellmapi</span><span class="ver">v0.16.78</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:270">J</span><div class="grow"><div class="main1"><span class="name">jellyfin</span><span class="ver">12.4-ls64</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-seal-dash"/></svg>Not tested yet</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:40">P</span><div class="grow"><div class="main1"><span class="name">prowlarr</span><span class="ver">3.1.0-ls173</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:120">Q</span><div class="grow"><div class="main1"><span class="name">qbittorrent</span><span class="ver">5.3.1-ls494</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:350">U</span><div class="grow"><div class="main1"><span class="name">uptime-kuma</span><span class="ver">2</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><div class="sect">Other protected folders</div><a class="arow " href="app-detail.html"><span class="av" style="--h:210">T</span><div class="grow"><div class="main1"><span class="name">tailscale</span><span class="ver">folder · no app</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:80">M</span><div class="grow"><div class="main1"><span class="name">media-mover</span><span class="ver">folder · script</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:230">C</span><div class="grow"><div class="main1"><span class="name">compose files</span><span class="ver">7 folders</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a></div></div>
+<div class="card hidden" style="padding:6px" id="listEx"><div class="list"><div class="sect">Needs you</div><a class="arow r-upd" href="app-detail.html" aria-current="true"><span class="av" style="--h:28">H</span><div class="grow"><div class="main1"><span class="name">holyarrs</span><span class="ver">1.4.8 → new</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-seal-dash"/></svg>Not tested yet</span></div></div><div class="end"><span class="chip run"><svg class="i spin" aria-hidden="true"><use href="#s-sync"/></svg>Updating · 3 of 4</span></div></a><a class="arow r-look" href="app-detail.html"><span class="av" style="--h:190">F</span><div class="grow"><div class="main1"><span class="name">freellmapi</span><span class="ver">v0.16.78</span></div><div class="facts"><span><svg class="i c-teal" aria-hidden="true"><use href="#s-undo"/></svg>v0.16.80 didn’t start · back on v0.16.78</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"><span class="chip teal "><svg class="i" aria-hidden="true"><use href="#s-undo"/></svg>Put back by itself</span></div></a><a class="arow r-look" href="app-detail.html"><span class="av" style="--h:350">U</span><div class="grow"><div class="main1"><span class="name">uptime-kuma</span><span class="ver">2</span></div><div class="facts"><span><svg class="i c-bad" aria-hidden="true"><use href="#s-bad"/></svg>Didn’t start after update; putting back failed</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"><span class="chip bad "><svg class="i" aria-hidden="true"><use href="#s-bad"/></svg>Not running</span></div></a><div class="sect">Up to date</div><a class="arow " href="app-detail.html"><span class="av" style="--h:260">A</span><div class="grow"><div class="main1"><span class="name">allegroscore</span><span class="ver">node 22</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:100">A</span><div class="grow"><div class="main1"><span class="name">android-build</span><span class="ver">22.04</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30 · some folders left out</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-tools"/></svg>Built here</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:300">C</span><div class="grow"><div class="main1"><span class="name">claude-workstation</span><span class="ver">22.04</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30 · some folders left out</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-tools"/></svg>Built here</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:20">F</span><div class="grow"><div class="main1"><span class="name">flaresolverr</span><span class="ver">v3.5.2</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>No data to keep</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-pin"/></svg>Stays on this version</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:150">G</span><div class="grow"><div class="main1"><span class="name">gluetun</span><span class="ver">latest</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-cancel"/></svg>Can’t be tested (VPN)</span></div></div><div class="end"><span class="chip ok "><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg>Updated 18:09</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:270">J</span><div class="grow"><div class="main1"><span class="name">jellyfin</span><span class="ver">12.4-ls64</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-neu" aria-hidden="true"><use href="#s-seal-dash"/></svg>Not tested yet</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-bolt"/></svg>Up to date · auto</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:40">P</span><div class="grow"><div class="main1"><span class="name">prowlarr</span><span class="ver">3.1.0-ls173</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-help"/></svg>Couldn’t check</span></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:120">Q</span><div class="grow"><div class="main1"><span class="name">qbittorrent</span><span class="ver">5.3.1-ls494</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span><span><svg class="i c-ok" aria-hidden="true"><use href="#s-seal"/></svg>Tested 19 Dec</span></div></div><div class="end"><span class="chip neu plain "><svg class="i" aria-hidden="true"><use href="#s-check"/></svg>Up to date</span></div></a><div class="sect">Other protected folders</div><a class="arow " href="app-detail.html"><span class="av" style="--h:210">T</span><div class="grow"><div class="main1"><span class="name">tailscale</span><span class="ver">folder · no app</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:80">M</span><div class="grow"><div class="main1"><span class="name">media-mover</span><span class="ver">folder · script</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a><a class="arow " href="app-detail.html"><span class="av" style="--h:230">C</span><div class="grow"><div class="main1"><span class="name">compose files</span><span class="ver">7 folders</span></div><div class="facts"><span><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg>Undo 04:05</span><span><svg class="i c-neu" aria-hidden="true"><use href="#f-cloud"/></svg>Backed up 03:30</span></div></div><div class="end"></div></a></div></div>
+<div class="tiny muted" style="padding:0 6px">Tip: on a phone, a tap opens the app page full-screen; on a computer it opens on the right.</div>
+</div><div class="detail"><div class="apphdr"><span class="av" style="--h:28">H</span><div class="grow"><h2>holyarrs</h2><div class="small muted">Running · version 1.4.8 · holyarrs/holyarrs:latest</div></div><span class="chip pri "><svg class="i" aria-hidden="true"><use href="#s-up"/></svg>Update ready</span></div><section class="card ucard stack" id="upd-ready" data-upd="ready" style="gap:12px"><h2><svg class="i" aria-hidden="true"><use href="#f-upd"/></svg>Update</h2><div class="hstack" style="justify-content:space-between"><div><b style="font-size:16px">A new version is ready</b><div class="small muted">Found today 06:30 · <a href="#">What changed <svg class="i" aria-hidden="true"><use href="#f-ext"/></svg></a></div></div><button class="btn pri" data-toggle="#upd-ready" onclick="document.getElementById('upd-updating').classList.remove('hidden')"><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg>Update now</button></div><p class="safe"><svg class="i" aria-hidden="true"><use href="#f-shield"/></svg><span>An undo point is saved first. If holyarrs doesn’t start properly, it is put back by itself.</span></p><div class="stack" style="gap:4px;max-width:340px"><label class="small muted" for="mode-ready">When a new version comes out</label><select id="mode-ready"><option>Tell me</option><option>Update by itself</option><option>Stay on this version</option></select></div></section><div class="twocol"><section class="card stack" style="gap:8px"><h2><svg class="i" aria-hidden="true"><use href="#f-history"/></svg>Undo points</h2><p class="small muted">8 kept · one every 6 hours · on NVME_raid1 (same disks)</p><div><div class="undo"><svg class="i" aria-hidden="true"><use href="#f-history"/></svg><span>Today 04:05</span><span class="small muted">4 h ago</span></div><div class="undo"><svg class="i" aria-hidden="true"><use href="#f-history"/></svg><span>Yesterday 22:05</span><span class="small muted">10 h ago</span></div><div class="undo"><svg class="i" aria-hidden="true"><use href="#s-up-o"/></svg><span>Yesterday 18:09 <span class="chip neu" style="margin-left:4px">before update</span></span><span class="small muted">1.4.7</span></div><div class="undo"><svg class="i" aria-hidden="true"><use href="#f-history"/></svg><span>Yesterday 16:05</span><span class="small muted"></span></div></div><div class="hstack"><a class="btn tonal sm" href="recovery.html#files"><svg class="i" aria-hidden="true"><use href="#f-file"/></svg>Get files back</a><button class="btn sm" data-more>Put back…<template class="more"><h2 class="h2" style="font-size:18px;margin-bottom:8px"><svg class="i c-pri" aria-hidden="true"><use href="#f-history"/></svg> Put holyarrs back to an undo point?</h2><div class="stack"><label class="radio"><input type="radio" name="p" checked><span><b>Today 04:05</b><br><span class="small muted">4 hours ago</span></span></label><label class="radio"><input type="radio" name="p"><span><b>Yesterday 22:05</b><br><span class="small muted">10 hours ago</span></span></label><label class="radio"><input type="radio" name="p"><span><b>Yesterday 18:09 · before update</b><br><span class="small muted">version 1.4.7</span></span></label></div><p class="small" style="margin-top:10px">holyarrs is stopped, its folder goes back to that moment, and it starts again. The folder as it is now is kept as a hidden copy, so you can change your mind.</p><div class="hstack" style="margin-top:12px"><button class="btn pri">Put back</button></div></template></button><button class="btn text sm"><svg class="i" aria-hidden="true"><use href="#f-camera"/></svg>Save one now</button></div></section><section class="card stack" style="gap:8px"><h2><svg class="i" aria-hidden="true"><use href="#f-cloud"/></svg>Backups</h2><div class="hstack" style="gap:6px"><span class="chip ok "><svg class="i" aria-hidden="true"><use href="#s-ok"/></svg>Local copy · today 03:30</span><span class="chip ok "><svg class="i" aria-hidden="true"><use href="#s-ok"/></svg>Off-site · today 03:33</span></div><div class="stack" style="gap:4px;max-width:340px"><label class="small muted" for="bm">During the nightly backup</label><select id="bm"><option>Pause for about a second (recommended)</option><option>Keep running</option><option>Stop for the whole backup</option></select></div><div class="hstack"><a class="btn tonal sm" href="recovery.html#files">Restore from a backup…</a><a class="btn text sm" href="recovery.html#app">Put the whole app back…</a></div></section><section class="card stack" style="gap:8px"><h2><svg class="i" aria-hidden="true"><use href="#f-test"/></svg>Test restore</h2><div><span class="chip neu "><svg class="i" aria-hidden="true"><use href="#s-seal-dash"/></svg>Not tested yet</span></div><p class="small muted">holyarrs is in the nightly line (one app a night), so expect it within 2 nights. A test restores its data into a spare folder and starts a copy with no network. Your live app is not touched.</p><div><button class="btn tonal sm">Test now</button></div></section><section class="card stack" style="gap:4px"><h2><svg class="i" aria-hidden="true"><use href="#f-timeline"/></svg>History</h2><div class="tl"><div class="ev"><svg class="i c-ok" aria-hidden="true"><use href="#s-up-o"/></svg><div><b>Updated 1.4.7 → 1.4.8</b> <span class="small muted">· yesterday 18:09 · by you</span><div class="small muted">Started fine in 6 seconds.</div><div class="hstack" style="margin-top:4px"><button class="btn text sm" data-more><svg class="i" aria-hidden="true"><use href="#s-undo"/></svg>Undo this update<template class="more"><h2 class="h2" style="font-size:18px;margin-bottom:8px"><svg class="i c-teal" aria-hidden="true"><use href="#s-undo"/></svg> Undo the update of holyarrs?</h2><p class="muted" style="margin-bottom:10px">From yesterday 18:09 (1.4.7 → 1.4.8).</p><div class="stack"><label class="radio"><input type="radio" name="u" checked><span><b>Everything (recommended)</b><br><span class="small muted">Version 1.4.7 and its data as it was at 18:09. What holyarrs saved since then is set aside as a hidden copy you can remove later.</span></span></label><label class="radio"><input type="radio" name="u"><span><b>Old version only</b><br><span class="small muted">Keep today’s data.</span></span></label></div><p class="small muted" style="margin-top:8px">holyarrs is stopped for about a minute.</p><div class="hstack" style="margin-top:12px"><button class="btn pri"><svg class="i" aria-hidden="true"><use href="#s-undo"/></svg>Undo update</button></div></template></button><details><summary class="small">Show steps</summary><div class="log">18:09:16  kept the current version
+18:09:19  download finished
+18:09:19  stopped holyarrs
+18:09:20  undo point saved
+18:09:25  holyarrs is healthy</div></details></div></div></div><div class="ev"><svg class="i c-neu" aria-hidden="true"><use href="#f-history"/></svg><div><b>Undo points set up</b> <span class="small muted">· 16 Dec 21:28</span><div class="small muted">holyarrs restarted once. The old folder is still kept (see Advanced).</div></div></div></div></section></div><section class="card"><details><summary><svg class="i c-pri" aria-hidden="true"><use href="#f-tune"/></svg>Advanced</summary><div class="stack" style="gap:10px;margin-top:8px"><div class="kv"><span class="muted">Data folder</span><span class="mono">/mnt/NVME_raid1/appdata/holyarrs</span><span class="muted">Ready for undo points</span><span>Yes <span class="muted small">(subvolume)</span></span><span class="muted">Set up from</span><span>a compose file</span><span class="muted">Undo point schedule</span><span>every 6 h · keep 4 recent, 7 daily, 4 weekly</span></div><div class="note neu"><svg class="i" aria-hidden="true"><use href="#f-folder"/></svg><span>Old copy kept from 16 Dec (before undo points were set up). <button class="btn text sm danger">Remove</button></span></div><div><button class="btn text sm danger">Delete all undo points…</button></div></div></details></section></div></div>
+</main><nav class="bnav" aria-label="Sections"><a href="home-a.html"><span class="pill"><svg class="i" aria-hidden="true"><use href="#f-home"/></svg></span>Home</a><a href="apps.html" aria-current="page"><span class="pill"><svg class="i" aria-hidden="true"><use href="#f-apps"/></svg><span class="count" aria-label="2 updates ready">2</span></span>Apps</a><a href="recovery.html"><span class="pill"><svg class="i" aria-hidden="true"><use href="#f-restore"/></svg></span>Restore</a><a href="settings.html"><span class="pill"><svg class="i" aria-hidden="true"><use href="#f-tune"/></svg></span>Settings</a></nav></div></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Details">
+  <div class="grab"></div>
+  <div id="sheetBody"></div>
+  <div style="margin-top:12px;text-align:right"><button class="btn text" id="sheetClose">Close</button></div>
+</div>
+<script>
+(function () {
+  var b = document.body, r = document.documentElement;
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function mark(attr, v) { document.querySelectorAll('.tb button[' + attr + ']').forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute(attr) === v ? 'true' : 'false'); }); }
+  function setW(w) { b.setAttribute('data-w', w); put('mk-w', w); mark('data-w', w); }
+  function setT(t) { if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t); put('mk-t', t); mark('data-theme', t); }
+  document.querySelectorAll('.tb button[data-w]').forEach(function (x) { x.addEventListener('click', function () { setW(x.getAttribute('data-w')); }); });
+  document.querySelectorAll('.tb button[data-theme]').forEach(function (x) { x.addEventListener('click', function () { setT(x.getAttribute('data-theme')); }); });
+  var g = document.getElementById('grayBtn');
+  if (g) g.addEventListener('click', function () { var on = !b.classList.contains('gray'); b.classList.toggle('gray', on); g.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  if (window.self !== window.top) b.classList.add('embed');
+  var hw = (location.hash.match(/w=(\w+)/) || [])[1];
+  if (hw) { b.setAttribute('data-w', hw); mark('data-w', hw); } else setW(get('mk-w') || 'fit'); setT(get('mk-t') || 'auto');
+  var here = location.pathname.split('/').pop() || 'home.html';
+  document.querySelectorAll('.tb .links a').forEach(function (a) { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); });
+
+  // tap a tile (or anything with data-more) for its plain-English detail
+  var sheet = document.getElementById('sheet'), body = document.getElementById('sheetBody'), last = null;
+  function open(html, from) { body.innerHTML = html; b.classList.add('open'); last = from; var c = document.getElementById('sheetClose'); if (c) c.focus(); }
+  function close() { b.classList.remove('open'); if (last) last.focus(); }
+  window.openSheet = open;
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-more]');
+    if (t && !e.target.closest('.sheet')) {
+      var m = t.querySelector('.more');
+      if (m) { e.preventDefault(); open(m.innerHTML, t); }
+    }
+  });
+  document.getElementById('scrim').addEventListener('click', close);
+  document.getElementById('sheetClose').addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  // scenario switcher (Home pages)
+  var sel = document.getElementById('scnSel');
+  function showScn(v) { document.querySelectorAll('[data-scn]').forEach(function (el) { el.classList.toggle('hidden', el.getAttribute('data-scn') !== v); }); }
+  if (sel) {
+    var q = (location.hash.match(/state=([\w-]+)/) || [])[1];
+    if (q) sel.value = q;
+    showScn(sel.value);
+    sel.addEventListener('change', function () { showScn(sel.value); });
+  }
+  // simple in-page toggles: <button data-toggle="#id">
+  document.querySelectorAll('[data-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () { var el = document.querySelector(btn.getAttribute('data-toggle')); if (el) el.classList.toggle('hidden'); });
+  });
+  // segmented choices: <div data-choice> <button aria-pressed>
+  document.querySelectorAll('[data-choice]').forEach(function (grp) {
+    grp.addEventListener('click', function (e) {
+      var bt = e.target.closest('button'); if (!bt) return;
+      grp.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'); });
+      var show = bt.getAttribute('data-show');
+      if (show) { document.querySelectorAll(grp.getAttribute('data-choice')).forEach(function (el) { el.classList.toggle('hidden', !el.matches(show)); }); }
+    });
+  });
+  // switches
+  document.querySelectorAll('.switch').forEach(function (s) { s.addEventListener('click', function () { s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); }); });
+})();
+</script>
+</body>
+</html>
