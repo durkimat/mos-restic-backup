@@ -93,6 +93,11 @@ describe('Status page', () => {
     expect(document.querySelector('[data-test=ready-config]').textContent).toContain('800 files');
     expect(document.querySelector('[data-test=ready-pool]').textContent).toContain('not proven yet');
   });
+  it('has buttons to run the rehearsals by hand', async () => {
+    mountIt(Status); await flushPromises(); await flushPromises();
+    const btns = [...document.querySelectorAll('[data-test=rehearse-buttons] button')].map((b) => b.textContent.trim());
+    expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now']);
+  });
   it('the widget shows the same health with one line per destination', async () => {
     mountIt(Widget); await flushPromises(); await flushPromises();
     expect(text()).toContain('Protected'); expect(text()).toContain('Disk'); expect(text()).toContain('OneDrive'); expect(text()).toContain('Next backup');

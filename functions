@@ -59,6 +59,10 @@ run_flash_sync()     { _detach bash "$ENGINE_DIR/mrb-flash-sync.sh"; }
 run_flash_bundle()   { _detach bash "$ENGINE_DIR/mrb-flash-bundle.sh"; }
 run_restore_verify() { _detach bash "$ENGINE_DIR/mrb-restore-verify.sh"; }
 run_snapshots()      { _detach bash "$ENGINE_DIR/mrb-snapshots.sh" run; }
+# rehearsals started by hand do not wait for the library copy or the media mover (a backup running still holds them back)
+run_rehearsal()      { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-rehearse.sh" --repo local; }
+run_rehearsal_apps() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-recover.sh" rehearse; }
+run_rehearsal_pool() { MRB_REHEARSE_NOW=1 _detach bash "$ENGINE_DIR/mrb-recover.sh" rehearse-pool; }
 
 run_action()         { _detach bash "$ENGINE_DIR/mrb-action.sh" "$PLG_DIR/settings.json"; }
 measure_sizes()      { _detach bash "$ENGINE_DIR/mrb-sizes.sh"; }

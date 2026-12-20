@@ -49,6 +49,27 @@ describe('recovery readiness', () => {
     s.restore_verify = { result: 'ok', finished: hrs(24 * 90) }; expect(summarize(s).reasons).toContain('The restore test is overdue');
     s.restore_verify = { result: 'ok', finished: hrs(24 * 10) }; expect(summarize(s).level).toBe('ok');
   });
+  it('"a whole pool is lost" needs both the app rehearsals and the new-pool rehearsal to be green', () => {
+    const s = base(); s.rehearsal.apps = { result: 'ok', finished: hrs(8), total: 4, proven: ['a', 'b', 'c'], skipped: ['vpn'], failed: [], data_only: [] };
+    expect(by(s).pool.state).toBe('untested'); expect(by(s).pool.detail).toContain('new-pool rehearsal has not run yet');
+    s.rehearsal.pool = { result: 'ok', finished: hrs(24 * 5), apps: ['a', 'b'], megabytes: 130, one_disk_missing_ok: true };
+    expect(by(s).pool.state).toBe('ok'); expect(by(s).pool.detail).toContain('3 apps'); expect(by(s).pool.detail).toContain('vpn');
+  });
+  it('some apps rehearsed so far is progress, not a warning', () => {
+    const s = base(); s.rehearsal.apps = { result: 'ok', finished: hrs(8), total: 11, proven: ['a', 'b'], skipped: ['vpn'], failed: [] };
+    s.rehearsal.pool = { result: 'ok', finished: hrs(24), apps: ['a'], megabytes: 10 };
+    expect(by(s).pool.state).toBe('untested'); expect(by(s).pool.detail).toContain('2 of 10 apps'); expect(summarize(s).level).toBe('ok');
+  });
+  it('an app whose restore failed is a problem, and so is a failed new-pool rehearsal', () => {
+    let s = base(); s.rehearsal.apps = { result: 'failed', finished: hrs(1), message: 'the copy did not start', total: 4, proven: [], skipped: [], failed: ['holyarrs'] };
+    expect(by(s).pool.state).toBe('problem'); expect(summarize(s).level).toBe('bad');
+    s = base(); s.rehearsal.apps = { result: 'ok', finished: hrs(1), total: 1, proven: ['a'], skipped: [], failed: [] }; s.rehearsal.pool = { result: 'failed', finished: hrs(1), message: 'the new pool could not be mounted' };
+    expect(by(s).pool.state).toBe('problem');
+  });
+  it('a monthly new-pool rehearsal that is more than 7 weeks old is overdue', () => {
+    const s = base(); s.rehearsal.apps = { result: 'ok', finished: hrs(1), total: 1, proven: ['a'], skipped: [], failed: [] }; s.rehearsal.pool = { result: 'ok', finished: hrs(24 * 60), apps: ['a'], megabytes: 10 };
+    expect(by(s).pool.state).toBe('stale');
+  });
   it('only the new checks add reasons of their own', () => {
     const s = base(); s.rehearsal.local.finished = hrs(60);
     expect(readinessReasons(s).map((r) => r.level)).toEqual(['warn']);

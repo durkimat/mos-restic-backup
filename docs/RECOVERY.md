@@ -26,3 +26,16 @@ Schedules: local nightly 04:20, off-site Fridays 04:50, disk facts daily 04:55. 
 The older sample restore test (20 random files, monthly) stays; it now turns the page amber only when it is more than 70 days old.
 
 Tests: `tests/rehearse.test.sh`, `page/tests/readiness.spec.js`.
+
+## Recovering an app, and rehearsing it (`mrb-recover.sh`)
+`mrb-recover.sh app <container> [--source local|cloud|auto] [--snapshot ID] [--plan]` puts one app's data back from a backup: it stops the app (and any app sharing its network), restores the app's appdata folders into a scratch folder, builds the new folder as a fresh subvolume, swaps it in (the old folder stays as `.mrb-old-*`, removed from the Snapshots tab), starts the app and waits until it is healthy. The page sends it as the actions `recover_plan` and `recover_app` (the latter needs the word RECOVER).
+
+`mrb-recover.sh rehearse [<container>]` runs the same restore into a scratch folder instead of swapping, compares every file that has not changed since the snapshot (logs, caches, rotated files and databases excluded; databases get an integrity check), then starts **a copy of the container on the restored data with no network** and waits until it is healthy or steady. Folders the app writes outside the appdata folder get an empty folder of the same owner, never the real one; read-only folders (the media library) are mounted read-only. With no name it picks the app rehearsed longest ago, so one app a night covers everything within a couple of weeks (04:40).
+
+Not rehearsed (marked "skipped", never red): privileged apps, apps that control Docker, and apps that need network administration (a VPN such as gluetun). An app that needs the internet to start (a build, a download) counts as "data only": the files are proven but the app could not be started offline. Apps over `rehearsal.max_app_mb` (30 GB) are skipped.
+
+`mrb-recover.sh rehearse-pool` (monthly, 03:30 on the 1st) builds a brand-new two-disk btrfs raid1 pool on loop files, creates the app folders as subvolumes the way a recovery does, restores the smallest apps (up to `rehearsal.pool_test_mb`, 1500 MB) from the backup into it, compares, starts one app from it, then detaches one "disk", mounts what is left degraded and reads everything again. It proves a blank pool can be restored onto and that the mirror survives losing a disk.
+
+All three do nothing while a lock in `rehearsal.defer_while` is held (the library copy, the media mover) or a backup is running, run at the lowest CPU and disk priority, and a run started by hand from the Status page waits only for a running backup.
+
+Tests: `tests/recover.test.sh` (fake Docker, loopback btrfs, real restic), `page/tests/readiness.spec.js`.

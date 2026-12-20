@@ -10,8 +10,8 @@ mrb_log_init rehearse
 WHICH=local; [ "${1:-}" = "--repo" ] && WHICH=${2:-local}
 case "$WHICH" in *[!A-Za-z0-9_.-]*) echo "bad repo name" >&2; exit 1 ;; esac
 cfg_true .rehearsal.enabled || { log "the nightly restore rehearsal is switched off"; exit 0; }
-exec 9>/tmp/mrb-rehearse.lock; flock -n 9 || { log "a rehearsal is already running"; exit 0; }
-for f in $(cfg_list .rehearsal.defer_while); do
+exec 9>$LOG_DIR/.rehearse.lock; flock -n 9 || { log "a rehearsal is already running"; exit 0; }
+for f in $([ -n "${MRB_REHEARSE_NOW:-}" ] || cfg_list .rehearsal.defer_while); do
   [ -e "$f" ] || continue
   exec 8<"$f"; if ! flock -n 8; then log "not now: $f is held by another job; the rehearsal will run at the next scheduled time"; status_set '.rehearsal[$w].deferred=$t' --arg w "$WHICH" --arg t "$(date -Is)"; exit 0; fi; exec 8<&-
 done
@@ -39,13 +39,12 @@ INC=(); for p in "${PATHS[@]}"; do INC+=(--include "$p"); done
 log "rehearsing the restore of ${PATHS[*]} from snapshot ${SNAP:0:8} ($NAME)"
 R restore "$SNAP" --target "$SCR" "${INC[@]}" >>"$MRB_LOG" 2>&1 || fail "the restore itself failed (see the log)"
 files=0; same=0; changed=0; gone=0; bad=0; jok=0; dok=0; PROB=(); LEFT=(); left=0
-HAVE_SQLITE=0; command -v sqlite3 >/dev/null 2>&1 && HAVE_SQLITE=1
 while IFS= read -r -d '' f; do
   rel=${f#"$SCR"}; files=$((files+1))
   case "$rel" in *.json) if jq -e . "$f" >/dev/null 2>&1; then jok=$((jok+1)); elif [ -e "$rel" ] && ! jq -e . "$rel" >/dev/null 2>&1; then :; else PROB+=("not valid JSON after restore: $rel"); fi ;; esac
-  if [ "$HAVE_SQLITE" = 1 ]; then case "$rel" in *.db|*.sqlite|*.sqlite3) if [ "$(sqlite3 "$f" 'pragma integrity_check' 2>/dev/null | head -1)" = ok ]; then dok=$((dok+1)); else PROB+=("database damaged after restore: $rel"); fi ;; esac; fi
+  case "$rel" in *.db|*.sqlite|*.sqlite3) mrb_db_check "$f"; case $? in 0) dok=$((dok+1)) ;; 1) PROB+=("database damaged after restore: $rel") ;; esac ;; esac
   [ -f "$rel" ] || { gone=$((gone+1)); continue; }
-  [ "$(stat -c %Y "$rel")" -gt "$SEPOCH" ] && { changed=$((changed+1)); continue; }
+  [ "$(stat -c '%Y %Z' "$rel" | tr ' ' '\n' | sort -n | tail -1)" -gt "$SEPOCH" ] && { changed=$((changed+1)); continue; }
   if cmp -s "$rel" "$f"; then same=$((same+1)); else bad=$((bad+1)); PROB+=("restored copy differs from the original: $rel"); fi
 done < <(find "$SCR" -type f -print0)
 # anything older than the snapshot that is on the NAS but not in the restore was left out of the backup

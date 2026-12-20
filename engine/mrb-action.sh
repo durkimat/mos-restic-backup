@@ -12,6 +12,7 @@
 #        snapshot_restore {policy, snapshot, includes[], mode: custom|original, target, overwrite, dry_run, confirm, stop_apps} |
 #        snapshot_rollback {policy, snapshot, confirm: ROLLBACK} |
 #        update_check | update_run {container} | update_rollback {container, mode: both|image, confirm: ROLLBACK (mode both)}
+#        recover_plan {container, source} | recover_app {container, source: local|cloud|auto, confirm: RECOVER}
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
 # MRB_ACTION_DRY=1 checks everything and prints what it would do without changing anything.
@@ -197,6 +198,14 @@ update_check|update_run|update_rollback)
     RM=$(arg mode); [ "$RM" = both ] && [ "$(arg confirm)" != ROLLBACK ] && fail "to put the data back as well type ROLLBACK to confirm"
     [ -n "$DRY" ] && ok "dry run: would roll $CN back ($RM)"; sub bash "$HERE/mrb-updates.sh" rollback "$CN" "$RM" ;;
   esac ;;
+recover_plan|recover_app)
+  . "$HERE/mrb-snap.sh"
+  CN=$(arg container); case "$CN" in ''|*[!A-Za-z0-9_.-]*) fail "bad container name" ;; esac
+  SRCW=$(arg source); case "$SRCW" in ''|local|cloud|auto) ;; *) fail "the source must be local, cloud or auto" ;; esac
+  if [ "$TYPE" = recover_app ]; then [ "$(arg confirm)" = RECOVER ] || fail "to put the app's data back from the backup type RECOVER to confirm"; fi
+  [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = recover_plan ] && echo plan || echo run) the recovery of $CN"
+  out=$(bash "$HERE/mrb-recover.sh" app "$CN" --source "${SRCW:-auto}" $([ "$TYPE" = recover_plan ] && echo --plan) 2>>"$MRB_LOG" | tail -1)
+  case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "${out#FAILED: }" ;; esac ;;
 measure_tree)
   ok_path=0; for r in ${MRB_TREE_ALLOW:-/mnt /boot /var/lib/docker}; do case "$(arg path)" in "$r"|"$r"/*) ok_path=1 ;; esac; done
   [ $ok_path = 1 ] || fail "that folder cannot be measured"

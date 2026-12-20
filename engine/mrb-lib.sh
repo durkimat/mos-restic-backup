@@ -62,6 +62,15 @@ mrb_alert() {
 }
 mrb_alert_clear() { status_set "del(.alerts[\"$1\"])"; }
 
+# mrb_db_check <file>: 0 when the SQLite database passes its integrity check, 1 when not, 2 when there is no tool to check it
+mrb_db_check() {
+  local r
+  if command -v sqlite3 >/dev/null 2>&1; then r=$(sqlite3 "file:$1?mode=ro" 'pragma integrity_check' 2>/dev/null | head -1)
+  elif command -v python3 >/dev/null 2>&1; then r=$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True).execute("pragma integrity_check").fetchone()[0])' "$1" 2>/dev/null | head -1)
+  else return 2; fi
+  [ "$r" = ok ]
+}
+
 # ---- restic ---------------------------------------------------------------------------------------
 # mrb_restic_prep: copies the restic binary to RAM (the USB is mounted non-executable), sets the environment and
 # fills the destination arrays: D_ID D_NAME D_ROLE D_TYPE D_REPO (restic repository string) for enabled destinations.

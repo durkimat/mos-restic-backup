@@ -21,6 +21,8 @@ JOBS=(
   "updates|mrb-updates.sh run|$([ "$MASTER" = true ] && cfg_true .updates.enabled && echo true || echo false)"
   "rehearsal|mrb-rehearse.sh --repo local|$([ "$MASTER" = true ] && cfg_true .rehearsal.enabled && echo true || echo false)"
   "rehearsal_cloud|mrb-rehearse.sh --repo cloud|$([ "$MASTER" = true ] && cfg_true .rehearsal.enabled && echo true || echo false)"
+  "rehearsal_apps|mrb-recover.sh rehearse|$([ "$MASTER" = true ] && cfg_true .rehearsal.enabled && echo true || echo false)"
+  "rehearsal_pool|mrb-recover.sh rehearse-pool|$([ "$MASTER" = true ] && cfg_true .rehearsal.enabled && echo true || echo false)"
   "readiness|mrb-readiness.sh|$MASTER"
   "cpu|mrb-cpu.sh apply|$([ "$MASTER" = true ] && cfg_true .cpu.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"

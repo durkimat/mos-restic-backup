@@ -53,7 +53,9 @@
     "cpu": "@reboot",
     "rehearsal": "20 4 * * *",
     "rehearsal_cloud": "50 4 * * 5",
-    "readiness": "55 4 * * *"
+    "readiness": "55 4 * * *",
+    "rehearsal_apps": "40 4 * * *",
+    "rehearsal_pool": "30 3 1 * *"
   },
   "wait_for_lock": {
     "file": "/tmp/media-mover.lock",
@@ -126,8 +128,18 @@
   },
   "rehearsal": {
     "enabled": true,
-    "include": ["/boot", "/var/lib/docker/mos"],
-    "defer_while": ["/tmp/media-localize.lock", "/tmp/media-mover.lock"],
-    "scratch_dir": ""
+    "include": [
+      "/boot",
+      "/var/lib/docker/mos"
+    ],
+    "defer_while": [
+      "/tmp/media-localize.lock",
+      "/tmp/media-mover.lock"
+    ],
+    "scratch_dir": "",
+    "source": "local",
+    "max_app_mb": 30000,
+    "sandbox_memory": "2g",
+    "pool_test_mb": 1500
   }
 }

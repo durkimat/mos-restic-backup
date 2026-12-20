@@ -35,6 +35,11 @@
         </div>
         <div class="text-caption text-right">{{ i.proven ? `proven ${ago(i.proven, status && status.now)}` : readyWord[i.state] }}<div v-if="i.how" class="text-medium-emphasis">{{ i.how }}</div></div>
       </div>
+      <div class="d-flex flex-wrap mt-3" style="gap: 8px" data-test="rehearse-buttons">
+        <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal'" @click="act('run_rehearsal', 'Restore rehearsal')">Check settings restore now</v-btn>
+        <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal_apps'" @click="act('run_rehearsal_apps', 'App recovery rehearsal')">Rehearse the next app now</v-btn>
+        <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal_pool'" @click="act('run_rehearsal_pool', 'New pool rehearsal')">Rebuild a test pool now</v-btn>
+      </div>
     </v-card>
 
     <!-- one tile per place backups are kept -->

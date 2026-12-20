@@ -47,9 +47,30 @@ export function readiness(s) {
     });
     items.push({ id: 'disk', title: 'One disk fails', state: st, detail: reasons.length ? reasons.join(' ') : 'Both disks of each pool are present, healthy and mirrored, and the last scrub was clean.', proven, how: 'Mirrored pools (raid1)', hardware: true });
   }
-  // 3. a whole pool is lost
-  items.push({ id: 'pool', title: 'A whole pool is lost', state: reh.apps ? proof(reh.apps, 8 * DAY, now, 'The app restore rehearsal').state : 'untested',
-    detail: reh.apps ? proof(reh.apps, 8 * DAY, now, 'The app restore rehearsal').detail : 'Not rehearsed yet: restoring app data into a scratch volume and starting a copy of the app is the next thing to be built.', proven: reh.apps ? reh.apps.finished : null, how: 'Restore from the backups' });
+  // 3. a whole pool is lost: the apps' data restores and starts (nightly, one app at a time) and a brand-new mirrored pool can be rebuilt (monthly)
+  {
+    const ap = reh.apps; const pl = reh.pool; const reasons = []; let st = 'untested'; let proven = null;
+    const rank = { untested: 0, ok: 1, stale: 2, problem: 3 }; const worse = (a, b) => (rank[b] > rank[a] ? b : a);
+    if (!ap && !pl) reasons.push('Not rehearsed yet. The first app rehearsal runs after the library copy has finished.');
+    else {
+      let sts = [];
+      if (ap) {
+        const total = ap.total || 0; const done = (ap.proven || []).length; const skipped = (ap.skipped || []).length;
+        const rehearsable = Math.max(total - skipped, 0);
+        if ((ap.failed || []).length) { sts.push('problem'); reasons.push(`Restoring ${ap.failed.join(', ')} did not work: ${ap.message || 'see the log'}.`); }
+        else if (rehearsable > 0 && done >= rehearsable) { sts.push('ok'); reasons.push(`All ${done} apps that can be rehearsed have been restored from the backup and checked in the last 30 days${skipped ? ` (${skipped} cannot be: ${(ap.skipped).join(', ')})` : ''}.`); }
+        else if (done > 0) { sts.push('untested'); reasons.push(`${done} of ${rehearsable} apps rehearsed so far; one more each night.`); }
+        else reasons.push('No app has been rehearsed yet.');
+        if (ap.finished) proven = ap.finished;
+      } else reasons.push('The app rehearsal has not run yet.');
+      if (pl) { const p = proof(pl, 35 * DAY, now, 'The new-pool rehearsal'); sts.push(p.state === 'ok' ? 'ok' : p.state); reasons.push(p.state === 'ok' ? `A brand-new mirrored pool was rebuilt from the backup (${pl.apps ? pl.apps.length : '?'} apps, ${pl.megabytes} MB) and was still readable with one disk missing.` : p.detail); if (pl.finished && (!proven || pl.finished < proven)) proven = pl.finished; }
+      else reasons.push('The new-pool rehearsal has not run yet (monthly).');
+      st = sts.length ? sts.reduce(worse, 'ok') : 'untested';
+      if (sts.includes('untested') && !sts.includes('problem') && !sts.includes('stale')) st = 'untested';
+      if (!pl && st === 'ok') st = 'untested';
+    }
+    items.push({ id: 'pool', title: 'A whole pool is lost', state: st, detail: reasons.join(' '), proven: st === 'ok' ? proven : null, how: 'Restore from the backups', hardware: false });
+  }
   // 4. the boot flash dies
   {
     const sy = s && s.flash && s.flash.sync; const bt = s && s.boot_test;
@@ -81,7 +102,7 @@ export function readiness(s) {
 export function readinessReasons(s) {
   const out = [];
   readiness(s).forEach((i) => {
-    if (!['config', 'offsite', 'disk'].includes(i.id)) return;
+    if (!['config', 'offsite', 'disk', 'pool'].includes(i.id)) return;
     if (i.state === 'problem') out.push({ level: 'bad', why: `${i.title}: ${i.detail}` });
     else if (i.state === 'stale') out.push({ level: 'warn', why: `${i.title}: ${i.detail}` });
   });
