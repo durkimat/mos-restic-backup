@@ -43,7 +43,7 @@ export function buildStrip(s, extra = {}) {
   const f = s.features || {}; const now = nowOf(s); const T = tests(s); const byId = (...ids) => T.filter((t) => ids.includes(t.id));
   const hidden = (s.ui && s.ui.hidden_safeguards) || [];
   const tiles = [];
-  const add = (t) => { if (!hidden.includes(t.id)) tiles.push({ badge: null, tested: 'none', lines: [], link: null, count: 0, ...t }); };
+  const add = (t) => { if (!hidden.includes(t.id)) tiles.push({ badge: null, tested: 'none', lines: [], link: null, count: 0, sum: '', ...t }); };
 
   // 1 app updates
   const upOn = extra.updatesOn !== false; const ready = extra.ready || 0;
@@ -58,7 +58,8 @@ export function buildStrip(s, extra = {}) {
   // 3 local backup, 4 off-site copy
   [['local', 'local', 'Local backup', 'mdi-database-outline', ['config', 'apps', 'pool', 'spot']], ['offsite', 'offsite', 'Off-site copy', 'mdi-cloud-outline', ['offsite']]].forEach(([id, role, label, icon, ids]) => {
     const p = placeState(s, role); const tl = byId(...ids);
-    add({ id, label, icon, use: !!p, badge: p ? p.state : null, tested: p ? testedMark(tl) : 'none',
+    const sum = !p ? '' : p.state === 'run' ? 'Copying now' : p.state === 'wait' ? 'First run waiting' : p.row.lastOk ? `${p.state === 'ok' ? 'Backed up' : 'Last good'} ${ago(p.row.lastOk, s.now)}` : 'No backup yet';
+    add({ id, label, icon, use: !!p, badge: p ? p.state : null, tested: p ? testedMark(tl) : 'none', sum,
       lines: p ? [p.state === 'ok' ? `Backed up ${ago(p.row.lastOk, s.now)}. ${p.row.stats && p.row.stats.snapshots ? `${p.row.stats.snapshots} restore points kept.` : ''}`.trim() : (p.why || p.row.text), ...tl.map((t) => testLine(t, s))] : [`No ${role === 'local' ? 'local' : 'off-site'} backup place is set up.`], link: { tab: 'home', path: 'home/places' } });
   });
   // 5 mirrored disks
@@ -69,7 +70,7 @@ export function buildStrip(s, extra = {}) {
     lines: dp.length ? [`${dp.length} pool${dp.length === 1 ? '' : 's'}, ${dp.reduce((n, p) => n + p.devices, 0)} disks: ${dp.map((p) => `${p.mount.split('/').pop()} ${p.present}/${p.devices} (${p.data_profile})`).join(', ')}.`, ...smart.filter((d) => !d.ok).map((d) => `${d.model || d.dev}: ${d.problem}`), ...byId('disks').map((t) => testLine(t, s))] : ['No disk information yet.'], link: { tab: 'home', path: 'home/disks' } });
   // 6 spare boot flash
   const sy = s.flash && s.flash.sync; const syBad = f.second_flash && (!sy || sy.result !== 'ok' || age(sy.finished, now) > 48 * HOUR);
-  add({ id: 'spare', label: 'Spare boot flash', icon: 'mdi-usb-flash-drive-outline', use: !!f.second_flash, badge: f.second_flash ? (s.flash && s.flash.boot && s.flash.boot.running_from_backup ? 'bad' : syBad ? 'warn' : 'ok') : null, tested: testedMark(byId('compare')),
+  add({ id: 'spare', label: 'Spare boot flash', icon: 'mdi-usb-flash-drive-outline', sum: sy && sy.finished ? `Synced ${ago(sy.finished, s.now)}` : 'Not synced yet', use: !!f.second_flash, badge: f.second_flash ? (s.flash && s.flash.boot && s.flash.boot.running_from_backup ? 'bad' : syBad ? 'warn' : 'ok') : null, tested: testedMark(byId('compare')),
     lines: f.second_flash ? [sy && sy.finished ? `Kept identical to the main flash; last updated ${ago(sy.finished, s.now)}.` : 'Not updated yet.', ...byId('compare').map((t) => testLine(t, s))] : ['No spare boot flash is set up.'], link: { tab: 'home', path: 'home/flash' }, off: 'Set up a spare boot flash' });
   // 7 weekly boot test
   const bt = byId('boot')[0]; const btRun = !!s.boot_test_run;
@@ -77,7 +78,7 @@ export function buildStrip(s, extra = {}) {
     lines: f.boot_test ? [btRun ? 'The NAS is starting from the spare flash and will return by itself.' : bt ? testLine(bt, s) : 'Not tested yet. Start the first one yourself, near the NAS.'] : ['Starts the NAS from the spare flash once a week to prove it works. Not switched on.'], link: { tab: 'home', path: 'home/flash' }, off: 'Turn on the weekly boot test' });
   // 8 off-site flash copy
   const bu = s.flash && s.flash.bundle; const buBad = f.flash_bundle && bu && (bu.result && bu.result !== 'ok' || age(bu.finished, now) > 10 * DAY);
-  add({ id: 'flashcopy', label: 'Off-site flash copy', icon: 'mdi-cloud-lock-outline', use: !!f.flash_bundle, badge: f.flash_bundle ? (buBad ? 'warn' : bu ? 'ok' : 'wait') : null, tested: f.flash_bundle ? testedMark(byId('bundle')) : 'none',
+  add({ id: 'flashcopy', label: 'Off-site flash copy', icon: 'mdi-cloud-lock-outline', sum: bu && bu.finished ? `Copied ${ago(bu.finished, s.now)}` : 'Not made yet', use: !!f.flash_bundle, badge: f.flash_bundle ? (buBad ? 'warn' : bu ? 'ok' : 'wait') : null, tested: f.flash_bundle ? testedMark(byId('bundle')) : 'none',
     lines: f.flash_bundle ? [bu && bu.finished ? `An encrypted copy of the boot flash was made ${ago(bu.finished, s.now)}.` : 'The first copy has not been made yet.', ...byId('bundle').map((t) => testLine(t, s))] : ['An encrypted copy of the boot flash is not being kept off-site.'], link: { tab: 'home', path: 'home/flash' }, off: 'Turn on the off-site flash copy' });
   // 9 test restores
   const trT = T.filter((t) => ['config', 'offsite', 'apps', 'pool', 'spot'].includes(t.id)); const trAny = trT.some((t) => t.state === 'passed' || t.state === 'old' || t.state === 'partly');

@@ -200,10 +200,10 @@ import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, summariz
 
 defineEmits(['restore', 'snapshots', 'go']);
 const { xs } = useDisplay();
-// the picture suits a computer and the tiles suit a phone; the choice is remembered on this device
+// the picture is the default everywhere (a phone gets a tall version of it); the choice is remembered on this device
 const stored = (() => { try { return window.localStorage.getItem('mrb.homeView'); } catch (e) { return null; } })();
 const choice = ref(stored === 'map' || stored === 'tiles' ? stored : '');
-const view = computed(() => choice.value || (xs.value ? 'tiles' : 'map'));
+const view = computed(() => choice.value || 'map');
 function setView(v) { choice.value = v; try { window.localStorage.setItem('mrb.homeView', v); } catch (e) { /* not remembered */ } }
 const risk = ref(null);
 const u = useUpdates();

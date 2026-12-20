@@ -75,10 +75,11 @@ describe('system map', () => {
     map(); await flushPromises(); await click(q('[data-test=map-list-btn]'));
     expect(q('[data-test=map-list]').textContent).toContain('Off-site copy: Working'); expect(q('[data-test=map-list]').textContent).toContain('Weekly boot test: not in use');
   });
-  it('on a phone the same things are stacked, not drawn', async () => {
+  it('on a phone the same picture is drawn tall, with the same parts, and nothing needs the wide drawing', async () => {
     map({ compact: true }); await flushPromises();
-    expect(q('[data-test=map-svg]')).toBeNull(); expect(q('[data-test=map-stack]')).toBeTruthy();
-    await click(q('[data-test=stack-offsite]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
+    expect(q('[data-test=map-svg]')).toBeNull(); expect(q('[data-test=map-svg-phone]')).toBeTruthy();
+    ['map-flash-main', 'map-flash-spare', 'map-local', 'map-flashcopy', 'map-offsite', 'map-pool-NVME_raid1', 'map-pool-HDD_raid1', 'line-offsite', 'line-flash', 'line-local'].forEach((id) => expect(q(`[data-test=${id}]`), id).toBeTruthy());
+    await click(q('[data-test=map-offsite]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
   });
 });
 
@@ -91,9 +92,10 @@ describe('Home view', () => {
     document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises();
     expect(q('[data-test=strip]')).toBeTruthy();
   });
-  it('defaults to the tiles on a phone', async () => {
+  it('shows the picture on a phone too, and the tiles are one tap away', async () => {
     const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
     mountIt(Status); await flushPromises(); await flushPromises();
-    expect(q('[data-test=strip]')).toBeTruthy(); window.innerWidth = was; window.dispatchEvent(new Event('resize'));
+    expect(q('[data-test=map-svg-phone]')).toBeTruthy(); expect(q('[data-test=view-tiles]')).toBeTruthy();
+    await click(q('[data-test=view-tiles]')); expect(q('[data-test=strip]')).toBeTruthy(); window.innerWidth = was; window.dispatchEvent(new Event('resize'));
   });
 });
