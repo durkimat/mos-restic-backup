@@ -183,7 +183,7 @@ rollback() {   # rollback <policy> <snapshot>
 }
 
 case "$CMD" in
-  run) run_job ;;
+  run) mrb_job snapshots "Snapshots"; run_job ;;
   create) PJ=$(pol "$2"); [ -n "$PJ" ] || die "unknown snapshot policy"; take "$PJ" "${3:-manual}" && { refresh_status; echo "OK: snapshot taken"; } || die "the snapshot failed" ;;
   delete) PJ=$(pol "$2"); [ -n "$PJ" ] || die "unknown snapshot policy"; valid_snap "$3" || die "bad snapshot name"
           snap_delete "$(snap_path "$(polf "$PJ" .path)" "$2" "$3")" && { log "deleted $2/$3"; refresh_status; echo "OK: deleted $3"; } || die "could not delete that snapshot" ;;

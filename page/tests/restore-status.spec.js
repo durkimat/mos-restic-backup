@@ -237,6 +237,18 @@ describe('plugin shell and settings file', () => {
     await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
   });
+  it('a running job shows as a chip on every page and opens the Running jobs sheet with its step', async () => {
+    window.location.hash = '#/restore';
+    status.jobs = { 'restore-verify': { name: 'Restore test', started: new Date(Date.now() - 90000).toISOString(), step: 'verifying 5 random files' } };
+    mountIt(Plugin); await flushPromises(); await flushPromises();
+    const chip = document.querySelector('[data-test=jobs-chip]'); expect(chip.textContent).toContain('1 running');
+    await click(chip); await flushPromises();
+    const sheet = document.querySelector('[data-test=jobs-sheet]'); expect(sheet.textContent).toContain('Restore test'); expect(sheet.textContent).toContain('verifying 5 random files');
+  });
+  it('shows a quiet button, not a chip, when nothing is running', async () => {
+    window.location.hash = '#/home'; mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=jobs-chip]')).toBeNull(); expect(document.querySelector('[data-test=jobs-btn]')).toBeTruthy();
+  });
   it('old tab names still work as links, and settings holds both Setup and Undo points', async () => {
     window.location.hash = '#/updates';
     let w = mountIt(Plugin); await flushPromises(); await flushPromises();

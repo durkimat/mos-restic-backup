@@ -1,0 +1,29 @@
+#!/bin/bash
+# jobs.test.sh - the running-jobs record the page shows (mrb_job, job_step, backup progress). Touches nothing outside a temp folder.
+set -u
+HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/log"
+echo "{\"enabled\":true,\"log_dir\":\"$T/log\"}" > "$T/settings.json"
+export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json
+fail=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
+t() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$3', want '$2')"; }
+S=$T/log/status.json
+
+# a job that logs while it runs: the log line becomes the step, and the entry is gone afterwards
+bash -c ". '$ENG/mrb-lib.sh'; mrb_log_init x; mrb_job demo 'Demo job'; log 'first phase' >/dev/null; sleep 2.2; log 'second phase' >/dev/null; jq -c '.jobs.demo|{name,step}' '$S' > '$T/mid'; job_step 'by hand' 2 5; jq -c '.jobs.demo|{step,step_n,step_of}' '$S' > '$T/hand'"
+t "a job is listed with its name and its latest log line" '{"name":"Demo job","step":"second phase"}' "$(cat "$T/mid")"
+t "a step can be set by hand with its place in the list" '{"step":"by hand","step_n":2,"step_of":5}' "$(cat "$T/hand")"
+t "the entry is removed when the job ends" null "$(jq -c '.jobs.demo' "$S")"
+
+# a job that was killed leaves an entry; the next job clears it
+jq '.jobs.ghost={name:"Ghost",pid:999999,step:"x"}' "$S" > "$S.n" && mv "$S.n" "$S"
+bash -c ". '$ENG/mrb-lib.sh'; mrb_log_init x; mrb_job live 'Live'" 
+t "a leftover entry of a dead job is cleared" null "$(jq -c '.jobs.ghost' "$S")"
+
+# backup progress: restic's status lines are published at most every 5 seconds and passed on
+src=$(sed -n '/^bk_progress()/,/^}/p' "$ENG/mrb-backup.sh")
+out=$(bash -c ". '$ENG/mrb-lib.sh'; mrb_log_init x; status_set '.backup.running={started:\"t\"}'; $src
+printf '%s\n' '{\"message_type\":\"status\",\"percent_done\":0.25,\"files_done\":5,\"total_files\":20,\"bytes_done\":100,\"total_bytes\":400,\"seconds_remaining\":30}' '{\"message_type\":\"summary\",\"snapshot_id\":\"abc\"}' | bk_progress")
+t "the lines are passed on untouched" 2 "$(echo "$out" | wc -l)"
+t "the percentage and counters are published" '{"percent":25,"files_done":5,"total_files":20,"bytes_done":100,"total_bytes":400,"eta":30}' "$(jq -c '.backup.running.progress' "$S")"
+[ $fail = 0 ] && echo "ALL JOBS TESTS PASSED"; exit $fail

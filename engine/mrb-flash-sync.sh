@@ -6,6 +6,7 @@
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init flash
+mrb_job flash-sync "Boot flash sync"
 cfg_true .second_flash.enabled || { log "second flash disabled in settings"; exit 0; }
 LABEL=$(cfg .second_flash.label); SERIAL=$(cfg .second_flash.serial)
 MNT=/tmp/backup-flash

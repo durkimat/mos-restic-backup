@@ -110,7 +110,7 @@ export function headline(s) {
   const add = (level, why, extra) => reasons.push({ level, why, ...(extra || {}) });
   const running = !!(s.backup && s.backup.running);
   const strips = [];
-  if (running) strips.push(`Backing up now (started ${ago(s.backup.running.started, s.now)})`);
+  if (running) strips.push(`Backing up now (started ${ago(s.backup.running.started, s.now)})${s.backup.running.step ? `: ${s.backup.running.step}` : ''}`);
   if (s.boot_test_run) strips.push('Boot test in progress: the NAS will restart twice (about 10 minutes)');
 
   const rows = destinationRows(s); const stale = (s.stale_hours || 36) * HOUR;

@@ -41,7 +41,8 @@ STATUS_FILE=$LOG_DIR/status.json
 
 # mrb_log_init <name>: logging to $LOG_DIR/<name>.log
 mrb_log_init() { MRB_LOG=$LOG_DIR/$1.log; }
-log() { echo "$(date '+%F %T') $*" | tee -a "${MRB_LOG:-$LOG_DIR/mrb.log}"; }
+JOB_ID=; JOB_AT=-9
+log() { echo "$(date '+%F %T') $*" | tee -a "${MRB_LOG:-$LOG_DIR/mrb.log}"; [ -n "$JOB_ID" ] && [ $((SECONDS - JOB_AT)) -ge 2 ] && { JOB_AT=$SECONDS; job_step "$*"; }; return 0; }
 
 # ---- status.json (read by the plugin page and the dashboard widget) -----------------------
 # status_set '<jq filter>' [jq options such as --arg name value]  e.g. status_set '.backup.result="ok"'
@@ -52,6 +53,17 @@ status_set() {
     [ -s "$STATUS_FILE" ] || echo '{}' > "$STATUS_FILE"
     jq "$@" "$flt | .updated=\"$(date -Is)\"" "$STATUS_FILE" > "$STATUS_FILE.tmp" 2>/dev/null && mv "$STATUS_FILE.tmp" "$STATUS_FILE"
   ) 7>"$STATUS_FILE.lock"
+}
+
+# ---- running jobs (the page's Running jobs sheet) ----------------------------------------------
+# mrb_job <id> <name>: list this script as a running job until it exits. From then on every log line becomes the job's
+# current step, so a job needs no other change to show what it is doing. job_step <text> [n of] sets it by hand.
+job_step() { [ -n "$JOB_ID" ] && status_set '.jobs[$i].step=$s|.jobs[$i].updated=$t|.jobs[$i]+=(if $n!="" then {step_n:($n|tonumber),step_of:($o|tonumber)} else {} end)' --arg i "$JOB_ID" --arg s "$1" --arg t "$(date -Is)" --arg n "${2:-}" --arg o "${3:-0}"; }
+mrb_job() {
+  local k p; JOB_ID=$1
+  while read -r k p; do [ -n "$k" ] && ! kill -0 "$p" 2>/dev/null && status_set 'del(.jobs[$i])' --arg i "$k"; done < <(jq -r '(.jobs // {}) | to_entries[] | "\(.key) \(.value.pid // 0)"' "$STATUS_FILE" 2>/dev/null)   # left behind by a job that was killed or a reboot
+  status_set '.jobs[$i]={name:$n,pid:($p|tonumber),started:$t,updated:$t,step:"Starting"}' --arg i "$1" --arg n "$2" --arg t "$(date -Is)" --arg p "$$"
+  mrb_atexit "status_set 'del(.jobs[\$i])' --arg i '$1'"
 }
 
 # ---- notifications / alerts -----------------------------------------------------------------

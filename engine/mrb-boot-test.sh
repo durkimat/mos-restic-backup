@@ -223,7 +223,7 @@ lost() {
 }
 
 case "${1:-}" in
-  compare) compare; rc=$?; [ $rc -eq 2 ] && rc=0; exit $rc ;;
+  compare) mrb_job flash-compare "Spare flash check"; compare; rc=$?; [ $rc -eq 2 ] && rc=0; exit $rc ;;
   boot)    shift; boot_test "$@"; exit $? ;;
   arrived) arrived; exit 0 ;;
   *) echo "usage: $0 compare | boot [--scheduled|--retry] | arrived" >&2; exit 1 ;;

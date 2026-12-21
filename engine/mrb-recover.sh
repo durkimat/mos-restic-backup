@@ -306,9 +306,9 @@ rehearse_pool() {
 }
 
 case "$CMD" in
-  rehearse) rehearse "${1:-}" ;;
+  rehearse) mrb_job rehearse-apps "App recovery rehearsal"; rehearse "${1:-}" ;;
   app) recover_app "$@" ;;
-  rehearse-pool) rehearse_pool ;;
+  rehearse-pool) mrb_job rehearse-pool "New pool rehearsal"; rehearse_pool ;;
   list) covered_apps ;;
   *) echo "usage: $0 rehearse [<container>] | rehearse-pool | app <container> [--source local|cloud|auto] [--snapshot ID] [--plan] | list" >&2; exit 1 ;;
 esac

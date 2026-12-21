@@ -6,6 +6,7 @@
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init flash
+mrb_job bundle-check "Boot flash copy check"
 BOOT=${MRB_BOOT_DIR:-/boot}
 cfg_true .flash_bundle.enabled || { log "bundle check: flash bundle is switched off"; exit 0; }
 exec 9>"$LOG_DIR/.bundle-check.lock"; flock -n 9 || { log "bundle check already running"; exit 0; }

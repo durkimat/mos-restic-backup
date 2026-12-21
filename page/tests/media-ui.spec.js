@@ -54,9 +54,9 @@ describe('media page', () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
     expect(q('[data-test=mover-title]').textContent).toContain('Idle · last run 7 h ago'); expect(q('[data-test=fact-sync]').textContent).toContain('3 new files'); expect(q('[data-test=fact-sync]').textContent).toContain('7 h ago');
     document.body.innerHTML = '';
-    status.media.running = { kind: 'sync', dir: 'movies', files: 2, bytes: 5e9, speed: 12e6, total_bytes: 10e9, transferring: [{ name: 'Big Film (2020).mkv', percentage: 40 }] };
+    status.media.running = { kind: 'sync', dir: 'movies', step: 'Copying 2 new file(s) in movies to the cloud', step_n: 1, step_of: 3, files: 2, bytes: 5e9, speed: 12e6, total_bytes: 10e9, transferring: [{ name: 'Big Film (2020).mkv', percentage: 40 }] };
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=mover-title]').textContent).toBe('Copying new files to the cloud'); expect(q('[data-test=mover-detail]').textContent).toContain('12.0 MB/s'); expect(q('[data-test=mover-file]').textContent).toContain('Big Film (2020).mkv');
+    expect(q('[data-test=job-step]').textContent).toContain('movies'); expect(q('[data-test=job-counters]').textContent).toContain('12.0 MB/s'); expect(q('[data-test=job-bar]')).toBeTruthy(); expect(q('[data-test=job-file]').textContent).toContain('Big Film (2020).mkv');
     expect(q('[data-test=struct-mover]').getAttribute('class')).toContain('running'); expect(q('[data-test=media-sync]').disabled).toBe(true);
   });
   it('a failed run shows in red on the picture', async () => {
@@ -112,7 +112,7 @@ describe('media page', () => {
   it('the Media tab shows a spinner while the mover works and nothing when all is well', async () => {
     window.location.hash = '#/home'; mountIt(Plugin); await flushPromises(); await flushPromises();
     expect(q('[data-test=media-dot]')).toBeNull(); document.body.innerHTML = '';
-    status.media.running = { kind: 'sync', dir: 'movies', files: 1, bytes: 1, speed: 1, total_bytes: 10, transferring: [] };
+    status.media.running = { kind: 'sync', dir: 'movies', step: 'Copying 2 new file(s) in movies to the cloud', step_n: 1, step_of: 3, files: 1, bytes: 1, speed: 1, total_bytes: 10, transferring: [] };
     mountIt(Plugin); await flushPromises(); await flushPromises(); expect(q('[data-test=media-dot]')).toBeTruthy();
   });
   it('the old address under Home opens the Media tab', async () => {

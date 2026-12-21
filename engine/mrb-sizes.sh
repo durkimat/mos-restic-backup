@@ -6,6 +6,7 @@ HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init sizes
 exec 9>/tmp/mrb-sizes.lock; flock -n 9 || { log "sizes already being measured"; exit 0; }
+mrb_job sizes "Measuring folder sizes"
 OUT=$LOG_DIR/sizes.json; TMP=$OUT.tmp
 APPDATA=$(cfg .sources.appdata_dir); [ -z "$APPDATA" ] && APPDATA=$(jq -r '.appdata // empty' /boot/config/docker.json 2>/dev/null)
 sz() { nice -n 10 ionice -c3 du -sxb "$1" 2>/dev/null | cut -f1; }

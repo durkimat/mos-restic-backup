@@ -6,6 +6,7 @@
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init recover
+mrb_job rebuild-plan "Rebuild plan"
 [ "${1:-plan}" = plan ] || { echo "usage: $0 plan" >&2; exit 1; }
 CONFDIR=$(dirname "$MRB_SETTINGS")
 POOLS=${MRB_POOLS_JSON:-/boot/config/pools.json}

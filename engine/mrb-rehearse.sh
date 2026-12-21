@@ -8,6 +8,7 @@ HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init rehearse
 WHICH=local; [ "${1:-}" = "--repo" ] && WHICH=${2:-local}
+mrb_job "rehearse-$WHICH" "Restore rehearsal ($WHICH)"
 case "$WHICH" in *[!A-Za-z0-9_.-]*) echo "bad repo name" >&2; exit 1 ;; esac
 cfg_true .rehearsal.enabled || { log "the nightly restore rehearsal is switched off"; exit 0; }
 exec 9>$LOG_DIR/.rehearse.lock; flock -n 9 || { log "a rehearsal is already running"; exit 0; }

@@ -72,9 +72,23 @@ maintain() {         # maintain <k> <check percent or ''>: retention, weekly pru
   record_stats "$1"
 }
 
+# bk_step <text>: what the backup is doing now, shown on the Running jobs sheet (step n of the total this run will have)
+BK_N=0; BK_OF=3; [ "$MODE" = local ] || BK_OF=$(( 3 + ${#D_ID[@]} - 1 ))
+bk_step() { BK_N=$((BK_N + 1)); [ "$MODE" = dry ] || status_set '.backup.running.step=$s|.backup.running.step_n=($n|tonumber)|.backup.running.step_of=($o|tonumber)|.backup.running.step_at=$t|del(.backup.running.progress)' --arg s "$1" --arg n "$BK_N" --arg o "$BK_OF" --arg t "$(date -Is)"; }
+# bk_progress: passes restic's JSON lines on and, at most every 5 seconds, publishes the percentage, files and bytes done
+bk_progress() {
+  local l last=-5 now
+  while IFS= read -r l; do
+    printf '%s\n' "$l"
+    case $l in *'"message_type":"status"'*) now=$SECONDS; [ $((now - last)) -ge 5 ] || continue; last=$now
+      status_set '.backup.running.progress={percent:((($l.percent_done // 0) * 100) | floor),files_done:($l.files_done // 0),total_files:($l.total_files // 0),bytes_done:($l.bytes_done // 0),total_bytes:($l.total_bytes // 0),eta:($l.seconds_remaining // null)}' --argjson l "$l" 2>/dev/null ;; esac
+  done
+}
+
 [ "$MODE" = dry ] || { status_set ".backup.running={\"started\":\"$(date -Is)\",\"mode\":\"$MODE\"}"; mrb_atexit 'status_set "del(.backup.running)"'; }
 
 # ---- preflight ----------------------------------------------------------------------------------
+bk_step "Getting ready (checking the disks, pausing or snapshotting the apps)"
 cfg_true .sources.include_boot && ! mountpoint -q /boot && { log "ABORT: /boot not mounted"; mrb_alert backup "Backup aborted: /boot not mounted"; exit 1; }
 if true; then
   dest_reachable "$P" || { log "ABORT: primary destination ${D_NAME[$P]} not reachable (disk not mounted?)"; mrb_alert backup "Backup aborted: ${D_NAME[$P]} is not reachable"; exit 1; }
@@ -227,10 +241,11 @@ else
   while read -r c; do [ -n "$c" ] && stop_one "$c"; done < <(cfg_list .stop_containers)
 fi
 
+bk_step "Backing up to ${D_NAME[$P]}"
 log "backing up to ${D_NAME[$P]} (${#SRC[@]} sources$($USE_SNAP && echo ', from snapshots'))"
 dest_opts "$P"
 nice -n 10 ionice -c3 "${NSRUN[@]}" "$RESTIC" -r "${D_REPO[$P]}" "${DOPTS[@]}" backup --tag nightly --exclude-caches \
-  --exclude-file "$EXCL" --host "$(hostname)" --json "${SRC[@]}" 2>>"$MRB_LOG" | tail -50 > /tmp/mrb-backup-json.$$
+  --exclude-file "$EXCL" --host "$(hostname)" --json "${SRC[@]}" 2>>"$MRB_LOG" | bk_progress | tail -50 > /tmp/mrb-backup-json.$$
 rc=${PIPESTATUS[0]}
 SUMMARY=$(grep '"message_type":"summary"' /tmp/mrb-backup-json.$$ | tail -1); rm -f /tmp/mrb-backup-json.$$
 drop_backup_snaps
@@ -243,6 +258,7 @@ if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
 else
   log "FAILED: backup to ${D_NAME[$P]} exit $rc"; dest_status "$P" failed ""; mrb_alert "backup_${D_ID[$P]}" "Backup to ${D_NAME[$P]} FAILED (restic exit $rc)"; exit 1
 fi
+bk_step "Tidying old snapshots on ${D_NAME[$P]}"
 maintain "$P" "$(cfg .local_check_percent)"
 
 [ "$MODE" = local ] && { log "primary-only run finished"; status_set ".backup.last_run=\"$(date -Is)\""; exit 0; }
@@ -254,6 +270,7 @@ for k in "${!D_ID[@]}"; do
   if ! dest_ensure "$k" from-primary; then
     log "FAILED: ${D_NAME[$k]} not reachable"; dest_status "$k" unreachable ""; mrb_alert "backup_${D_ID[$k]}" "${D_NAME[$k]} is not reachable (the primary backup succeeded)"; FAILED=1; continue
   fi
+  bk_step "Copying the backup to ${D_NAME[$k]}"
   log "copying snapshots to ${D_NAME[$k]}"
   dest_opts "$k"
   dest_restic "$k" copy --from-repo "${D_REPO[$P]}" --from-password-file "$RESTIC_PASSWORD_FILE" >>"$MRB_LOG" 2>&1

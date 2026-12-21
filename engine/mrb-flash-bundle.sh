@@ -7,6 +7,7 @@
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init flash
+mrb_job flash-bundle "Boot flash bundle"
 cfg_true .flash_bundle.enabled || { log "flash bundle disabled in settings"; exit 0; }
 mrb_restic_prep >/dev/null 2>&1 || { log "FAILED: backup settings incomplete"; exit 1; }
 OFF=(); for k in "${!D_ID[@]}"; do [ "${D_ROLE[$k]}" = offsite ] && OFF+=("$k"); done

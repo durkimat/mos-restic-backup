@@ -11,6 +11,7 @@
           <ReasonActions v-if="sum.items[0] && sum.items[0].level !== 'note'" :reason="sum.items[0]" @changed="load" @confirm-test="bootConfirm = true" />
           <div v-if="sum.testsNote && sum.level === 'ok'" class="text-body-2 mt-1" data-test="hero-tests"><v-icon size="x-small" class="mr-1">mdi-decagram-outline</v-icon>{{ sum.testsNote }}</div>
           <div v-for="t in sum.strips" :key="t" class="text-body-1 mt-1" data-test="hero-strip"><v-icon size="small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
+          <JobRow v-for="j in homeJobs" :key="j.id" :job="j" :quiet="jobsState.quietSec.value[j.id] || 0" :now="(status && status.now) || ''" class="hero-job" />
           <div v-for="r in sum.items.filter((x, i) => i > 0 && x.level !== 'note')" :key="r.why" class="text-body-1 mt-1" data-test="hero-reason"><v-icon size="small" class="mr-1">mdi-circle-small</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-for="r in sum.items.filter((x) => x.level === 'note')" :key="r.why" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-if="!sum.reasons.length && !sum.notes.length && !sum.strips.length && sum.level === 'ok'" class="text-body-1">Everything the plugin checks looks healthy.</div>
@@ -190,6 +191,9 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { readiness } from './lib/readiness.js';
 import ReasonActions from './panels/ReasonActions.vue';
 import StatusStrip from './panels/StatusStrip.vue';
+import JobRow from './panels/JobRow.vue';
+import { listJobs } from './lib/jobs.js';
+import { useJobs } from './lib/useJobs.js';
 import SystemMap from './panels/SystemMap.vue';
 import { useDisplay } from 'vuetify';
 import UpdatesReady from './panels/UpdatesReady.vue';
@@ -217,6 +221,8 @@ async function hideTile(id) {
 const stripLine = computed(() => stripSummary(tiles.value, status.value ? confidence(status.value) : null, status.value));
 const kitPw = ref(''); const kitNote = ref(null); const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
+const jobsState = useJobs();
+const homeJobs = computed(() => listJobs(status.value).filter((j) => j.page === 'home'));
 const rows = computed(() => destinationRows(status.value));
 const snap = computed(() => snapshotHealth(status.value));
 const ready = computed(() => readiness(status.value));
@@ -266,7 +272,7 @@ async function maint(d, action, label) {
   busy.value = ''; load();
 }
 onMounted(() => { load(); u.load(); timer = setInterval(load, 15000); });
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => { clearInterval(timer); jobsState.stop(); });
 </script>
 
 <style scoped>

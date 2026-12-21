@@ -86,16 +86,31 @@ yield_done() { # yield_done <kind>: record a pause (not a failure) and tell the 
   mrb_alert_clear "media_$1"; status_set 'del(.media.deferred)'
 }
 WATCH=
-watch_start() {   # watch_start <kind> <dir> <port>: publish what rclone is doing, every 10 seconds
+# mstep <text> [n of]: what the job is doing now; mrun publishes it (with rclone's counters when it has them)
+mstep() { printf '%s\t%s\t%s\n' "$1" "${2:-0}" "${3:-0}" > "$TMP/step"; }
+mrun() {   # mrun <kind> <dir> [rclone stats json]
+  local st sn so s=${3:-} found; [ -n "$s" ] || s='{}'
+  IFS=$'\t' read -r st sn so < "$TMP/step" 2>/dev/null || true; found=$(cat "$TMP/found" 2>/dev/null); found=${found:-0}
+  status_set '.media.running={kind:$k,dir:$d,started:$st,bytes:($s.bytes // 0),total_bytes:($s.totalBytes // 0),speed:($s.speed // 0),files:($s.transfers // 0),eta:($s.eta // null),checks:($s.checks // 0),total_checks:($s.totalChecks // 0),total_transfers:($s.totalTransfers // 0),found:($f|tonumber),step:$stp,step_n:($sn|tonumber),step_of:($so|tonumber),transferring:[($s.transferring // [])[0:4][] | {name,percentage,speed}]}' --arg k "$1" --arg d "$2" --arg st "$RUN_STARTED" --argjson s "$s" --arg stp "${st:-}" --arg sn "${sn:-0}" --arg so "${so:-0}" --arg f "$found"
+}
+watch_start() {   # watch_start <kind> <dir> <port>: publish what rclone is doing, every 10 seconds (and once at once)
   local kind=$1 dir=$2 port=$3
-  ( while sleep 10; do
+  ( while :; do
       [ -e "$YIELD" ] && { : > "$TMP/yielded"; pkill -INT -f -- "--rc-addr 127.0.0.1:$port"; sleep 3; pkill -INT -f -- "--rc-addr 127.0.0.1:$port"; }   # a second interrupt makes rclone drop the file it is sending
-      s=$(curl -s -m5 -XPOST "127.0.0.1:$port/core/stats" 2>/dev/null) || continue; [ -n "$s" ] || continue
-      echo "$s" > "$TMP/stats.$kind"
-      status_set '.media.running={kind:$k,dir:$d,started:$st,bytes:($s.bytes // 0),total_bytes:($s.totalBytes // 0),speed:($s.speed // 0),files:($s.transfers // 0),eta:($s.eta // null),transferring:[($s.transferring // [])[0:4][] | {name,percentage,speed}]}' --arg k "$kind" --arg d "$dir" --arg st "$RUN_STARTED" --argjson s "$s"
-    done ) >/dev/null 2>&1 &
+      s=$(curl -s -m5 -XPOST "127.0.0.1:$port/core/stats" 2>/dev/null)
+      [ -n "$s" ] && echo "$s" > "$TMP/stats.$kind"
+      mrun "$kind" "$dir" "$s"
+      sleep 10
+    done ) >/dev/null 2>&1 9>&- &
   WATCH=$!
 }
+# tick_start <kind> <dir> <file>: while a listing is being written to <file>, publish how many names it holds so far
+TICK=
+tick_start() {
+  ( while sleep 10; do wc -l < "$3" > "$TMP/found" 2>/dev/null; mrun "$1" "$2"; done ) >/dev/null 2>&1 9>&- &
+  TICK=$!
+}
+tick_stop() { [ -n "$TICK" ] && { pkill -P "$TICK" 2>/dev/null; kill "$TICK" 2>/dev/null; TICK=; }; rm -f "$TMP/found"; }
 watch_stop() { [ -n "$WATCH" ] && { pkill -P "$WATCH" 2>/dev/null; kill "$WATCH" 2>/dev/null; WATCH=; }; status_set 'del(.media.running)'; }
 run_flags() { FL=(--ignore-existing --transfers "${1:-2}" --checkers 4 --tpslimit 5 --onedrive-chunk-size 10M --max-duration "$MAXD" --cutoff-mode soft --bwlimit "$BW" -v --stats 5m --stats-one-line --log-file "$MRB_LOG"); }
 
@@ -107,24 +122,26 @@ do_sync() {
   [ "$STAGING_OK" = true ] || { sync_fail "the staging folder $STAGING is missing"; return 1; }
   [ "$MOUNT_OK" = true ] || { sync_fail "the cloud mount is not answering, so nothing was sent"; return 1; }
   [ "$CLOUD_OK" = true ] || { sync_fail "the cloud is not reachable${CLOUD_MSG:+ ($CLOUD_MSG)}"; return 1; }
-  local verb=copy files=0 d rc t0=$SECONDS L0 looked=0 fresh=0 method=manifest paused=; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
+  local verb=copy files=0 d rc t0=$SECONDS di=0 stp L0 looked=0 fresh=0 method=manifest paused=; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
   run_flags 2; mkdir -p "$MANI"
   log "=== media sync start ($MODE) ==="
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || continue
+    di=$((di + 1)); mstep "Listing $d on this NAS" "$di" "${#DIRS[@]}"; mrun sync "$d"
     local mf="$MANI/$d.tsv" cur="$TMP/cur.$d" delta="$TMP/delta.$d" args=("${FL[@]}") full=false
     if [ "$MODE" = cloud_only ]; then
+      stp="Moving $d to the cloud"
       args+=("${EX[@]}" --min-age "$MIN_AGE" --no-traverse)   # a move empties the local folder, so only a few files are ever looked up
     else
       list_local "$d" --min-age "$MIN_AGE" > "$cur"; looked=$((looked + $(wc -l < "$cur")))
       if [ -f "$mf" ]; then
         comm -13 "$mf" "$cur" | cut -f1 > "$delta"
         if [ ! -s "$delta" ]; then log "$d: nothing new since the last run ($(wc -l < "$cur") files compared with the manifest)"; cp "$cur" "$mf"; continue; fi
-        fresh=$((fresh + $(wc -l < "$delta"))); log "$d: $(wc -l < "$delta") file(s) are new or changed since the last run"
+        fresh=$((fresh + $(wc -l < "$delta"))); log "$d: $(wc -l < "$delta") file(s) are new or changed since the last run"; stp="Copying $(wc -l < "$delta") new file(s) in $d to the cloud"
         args+=(--files-from-raw "$delta" --no-traverse)   # the list is already filtered (folders skipped, min age), and rclone allows no other filter with it
-      else full=true; args+=("${EX[@]}" --min-age "$MIN_AGE"); method=full; log "$d: no manifest yet, comparing with the whole cloud folder once"; fi
+      else full=true; stp="Comparing $d with the whole cloud folder (one time only), then copying what is missing"; args+=("${EX[@]}" --min-age "$MIN_AGE"); method=full; log "$d: no manifest yet, comparing with the whole cloud folder once"; fi
     fi
-    watch_start sync "$d" "$RCP"
+    mstep "$stp" "$di" "${#DIRS[@]}"; watch_start sync "$d" "$RCP"
     "$RCB" --config "${RCONF:-/dev/null}" "$verb" "$STAGING/$d" "${REMOTE}$d" "${args[@]}" --rc --rc-addr 127.0.0.1:$RCP --rc-no-auth > /dev/null 2>&1 < /dev/null
     rc=$?; watch_stop
     if yield_asked; then paused=1; break; fi
@@ -151,10 +168,10 @@ do_pull() {
   [ "$MODE" = cloud_only ] && { log "pull refused: the library is set to cloud only"; status_set '.media.pull={result:"refused",finished:$t,message:"The library is set to cloud only. Change it to keep both copies first."}' --arg t "$(date -Is)"; return 1; }
   lock_run; RUN_STARTED=$(date -Is); facts
   [ "$STAGING_OK" = true ] && [ "$MOUNT_OK" = true ] && [ "$CLOUD_OK" = true ] || { status_set '.media.pull={result:"failed",finished:$t,message:"The staging folder, the mount or the cloud is not available."}' --arg t "$(date -Is)"; return 1; }
-  local d t0=$SECONDS; run_flags 4
+  local d t0=$SECONDS di=0; run_flags 4
   log "=== media pull start ==="
   for d in "${DIRS[@]}"; do
-    mkdir -p "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
+    di=$((di + 1)); mstep "Bringing $d down from the cloud" "$di" "${#DIRS[@]}"; mkdir -p "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
     "$RCB" --config "${RCONF:-/dev/null}" copy "${REMOTE}$d" "$STAGING/$d" "${EX[@]}" "${FL[@]}" --rc --rc-addr 127.0.0.1:$((RCP + 1)) --rc-no-auth > /dev/null 2>&1 < /dev/null
     watch_stop
     yield_asked && { yield_done pull; return 0; }
@@ -171,16 +188,18 @@ do_check() {
   lock_run; RUN_STARTED=$(date -Is); facts
   local what=check; [ -n "${HASH:-}" ] && what=verify
   [ "$STAGING_OK" = true ] && [ "$MOUNT_OK" = true ] && [ "$CLOUD_OK" = true ] || { status_set '.media.check={result:"failed",finished:$t,message:"The staging folder, the mount or the cloud is not available, so the two sides could not be compared."}' --arg t "$(date -Is)"; return 1; }
-  local d dirs='{}' oc=0 ol=0 df=0 t0=$SECONDS m x y z lb lf cb cf cf_fmt=ps hf=() lsum csum; log "=== media $what start ==="
+  local d di=0 dirs='{}' oc=0 ol=0 df=0 t0=$SECONDS m x y z lb lf cb cf cf_fmt=ps hf=() lsum csum; log "=== media $what start ==="
   [ -n "${HASH:-}" ] && { cf_fmt=psh; hf=(--hash quickxor); }
   yield_watch "lsf -R --files-only"; mrb_atexit yield_stop
   mkdir -p "$MANI"; mkdir -p "$STAGING" 2>/dev/null
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || mkdir -p "$STAGING/$d"
-    status_set '.media.running={kind:"check",dir:$d,started:$st,bytes:0,total_bytes:0,speed:0,files:0,eta:null,transferring:[]}' --arg d "$d" --arg st "$RUN_STARTED"
+    di=$((di + 1)); mstep "Listing $d on this NAS${HASH:+ and reading each file}" "$di" "${#DIRS[@]}"; mrun check "$d"
     # local: path, size, time[, hash]; cloud: path, size[, hash]. Files younger than min_age are left out of both sides.
     rcl lsf -R --files-only --format "pst${HASH:+h}" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" "$STAGING/$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/l.$d"; local lrc=${PIPESTATUS[0]}
-    timeout 4h "$RCB" --config "${RCONF:-/dev/null}" lsf -R --files-only --format "$cf_fmt" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" --tpslimit 10 "${REMOTE}$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/c.$d"; local crc=${PIPESTATUS[0]}
+    mstep "Listing $d in the cloud (slow: it asks each account in turn)" "$di" "${#DIRS[@]}"; tick_start check "$d" "$TMP/c.raw.$d"
+    timeout 4h "$RCB" --config "${RCONF:-/dev/null}" lsf -R --files-only --format "$cf_fmt" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" --tpslimit 10 "${REMOTE}$d" 2>>"$MRB_LOG" > "$TMP/c.raw.$d"; local crc=$?; tick_stop
+    mstep "Comparing the two lists for $d" "$di" "${#DIRS[@]}"; mrun check "$d"; LC_ALL=C sort "$TMP/c.raw.$d" > "$TMP/c.$d"; rm -f "$TMP/c.raw.$d"
     if yield_asked; then yield_stop; status_set 'del(.media.running)'; yield_done check; return 0; fi
     if [ "$lrc" -ne 0 ] || [ "$crc" -ne 0 ]; then status_set 'del(.media.running)'; status_set '.media.check={result:"failed",finished:$t,message:"A folder could not be listed, so the two sides could not be compared."}' --arg t "$(date -Is)"; log "check failed: listing $d (local $lrc, cloud $crc)"; return 1; fi
     # path<TAB>size[<TAB>hash] for the local side, then compare

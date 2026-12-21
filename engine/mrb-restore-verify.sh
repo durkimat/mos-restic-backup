@@ -5,6 +5,7 @@
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init verify
+mrb_job restore-verify "Restore test"
 cfg_true .restore_verify.enabled || { log "restore verification disabled in settings"; exit 0; }
 mrb_restic_prep || { log "restic not ready"; exit 1; }
 WHERE=; [ "${1:-}" = "--repo" ] && WHERE=${2:-}

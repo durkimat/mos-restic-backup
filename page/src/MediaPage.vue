@@ -16,10 +16,11 @@
 
     <template v-else>
       <v-card class="pa-4 mb-3" data-test="mover-card">
-        <div class="d-flex align-center" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong class="flex-grow-1" data-test="mover-title">{{ mover.title }}</strong></div>
-        <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
-        <v-progress-linear v-if="mover.state === 'running'" :indeterminate="mover.pct == null" :model-value="mover.pct || 0" class="mt-2" />
-        <div v-for="t in mover.transferring || []" :key="t.name" class="text-caption mt-1 path" data-test="mover-file"><v-icon size="x-small">mdi-file-video-outline</v-icon> {{ t.name }} {{ t.percentage != null ? `· ${t.percentage}%` : '' }}</div>
+        <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
+        <template v-else>
+          <div class="d-flex align-center" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong class="flex-grow-1" data-test="mover-title">{{ mover.title }}</strong></div>
+          <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
+        </template>
         <v-table v-if="mover.state !== 'running'" density="compact" class="facts mt-2" data-test="media-facts">
           <tbody>
             <tr v-for="r in factRows" :key="r.id" :data-test="'fact-' + r.id"><th>{{ r.label }}</th><td><v-icon v-if="r.icon" size="small" :color="r.color">{{ r.icon }}</v-icon></td><td>{{ r.when }}</td><td class="text-right">{{ r.what }}</td></tr>
@@ -89,6 +90,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import MediaStructure from './panels/MediaStructure.vue';
+import JobRow from './panels/JobRow.vue';
+import { listJobs } from './lib/jobs.js';
+import { useJobs } from './lib/useJobs.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } from './status.js';
 import { MODES, moverState, fmtMediaBytes } from './lib/media.js';
 import { nextRuns } from './lib/schedule.js';
@@ -98,6 +102,8 @@ const fmt = fmtMediaBytes;
 const enabled = computed(() => !!(status.value.features && status.value.features.media));
 const mode = computed(() => (status.value.media && status.value.media.mode) || (status.value.features && status.value.features.media_mode) || 'keep_both');
 const mover = computed(() => moverState(status.value));
+const jobs = useJobs();
+const mediaJob = computed(() => listJobs(status.value).find((j) => j.id === 'media'));
 const check = computed(() => status.value.media && status.value.media.check);
 const dirs = computed(() => Object.entries((check.value && check.value.dirs) || {}).map(([name, d]) => ({ name, ...d })));
 const extras = computed(() => (status.value.media && status.value.media.extras) || []);
@@ -125,7 +131,7 @@ async function changeSettings(fn) { const s = await fetchSettings(); s.media = s
 async function enable() { busy.value = 'enable'; try { await changeSettings((m) => { m.enabled = true; }); note.value = { ok: true, text: 'Switched on. The status fills in within a few minutes.' }; await runAction('run_media_plan', 'Media set-up check'); } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } busy.value = ''; setTimeout(load, 3000); }
 async function setMode(v) { try { await changeSettings((m) => { m.mode = v; }); note.value = { ok: true, text: `Saved: ${MODES[v].title}.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(load, 2500); }
 async function doSetup(type, key) { busy.value = key; try { const r = await doAction(await fetchSettings(), { type }, 'Media set-up', 300000); note.value = { ok: r.state === 'ok', text: r.message }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } busy.value = ''; load(); }
-let timer; onMounted(() => { load(); timer = setInterval(load, 10000); }); onUnmounted(() => clearInterval(timer));
+let timer; onMounted(() => { load(); timer = setInterval(load, 10000); }); onUnmounted(() => { clearInterval(timer); jobs.stop(); });
 </script>
 
 <style scoped>

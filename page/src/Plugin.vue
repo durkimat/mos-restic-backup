@@ -1,6 +1,11 @@
 <template>
   <div class="shell" :class="{ phone: xs }">
-    <h2 class="mb-4">Restic Backup</h2>
+    <div class="d-flex align-center mb-4" style="gap: 8px">
+      <h2 class="flex-grow-1">Restic Backup</h2>
+      <v-chip v-if="jobs.count.value" color="primary" variant="tonal" size="small" data-test="jobs-chip" @click="jobsOpen = true"><v-icon start size="small" class="spin">mdi-sync</v-icon>{{ jobs.count.value }} running</v-chip>
+      <v-btn v-else icon="mdi-sync" variant="text" size="small" aria-label="Running jobs" data-test="jobs-btn" @click="jobsOpen = true" />
+    </div>
+    <JobsSheet v-model="jobsOpen" :rows="jobs.rows.value" :quiet-sec="jobs.quietSec.value" :now-iso="jobs.nowIso.value" @go="go" />
     <!-- computer: top tabs with icon and label (MOS already has its own left menu) -->
     <v-tabs v-if="!xs" :model-value="tab" class="mb-4" density="comfortable" data-test="tabs" @update:model-value="go($event)">
       <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning" inline class="ml-1" data-test="apps-badge" /><v-icon v-if="t.id === 'media' && mediaDot" size="small" class="ml-1" :class="{ spin: mediaDot === 'run' }" :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot">{{ mediaDot === 'run' ? 'mdi-sync' : 'mdi-alert-circle' }}</v-icon></v-tab>
@@ -39,10 +44,13 @@ import Snapshots from './Snapshots.vue';
 import Apps from './Apps.vue';
 import ObjectPage from './ObjectPage.vue';
 import MediaPage from './MediaPage.vue';
+import JobsSheet from './panels/JobsSheet.vue';
+import { useJobs } from './lib/useJobs.js';
 import { fetchUpdates, fetchStatus } from './status.js';
 import { moverState, mediaIssues } from './lib/media.js';
 
 const { xs } = useDisplay();
+const jobs = useJobs(); const jobsOpen = ref(false);
 const TABS = [
   { id: 'home', label: 'Home', icon: 'mdi-home-outline', iconOn: 'mdi-home' },
   { id: 'apps', label: 'Apps', icon: 'mdi-apps', iconOn: 'mdi-apps' },
@@ -83,7 +91,7 @@ async function mediaState() { try { const st = await fetchStatus(); if (!st || !
 async function countUpdates() { try { const d = await fetchUpdates(); ready.value = ((d && d.containers) || []).filter((c) => c.status === 'available' && c.can_update).length; } catch (e) { /* no badge */ } }
 let timer2;
 onMounted(() => { read(); window.addEventListener('hashchange', read); countUpdates(); mediaState(); timer = setInterval(countUpdates, 600000); timer2 = setInterval(mediaState, 30000); });
-onUnmounted(() => { window.removeEventListener('hashchange', read); clearInterval(timer); clearInterval(timer2); });
+onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read); clearInterval(timer); clearInterval(timer2); });
 </script>
 
 <style scoped>
