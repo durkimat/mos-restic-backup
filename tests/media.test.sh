@@ -12,7 +12,7 @@ settings() { # settings <mode> [extra jq filter]
  "media":{"enabled":true,"mode":"$1","remote":"$T/cloud/","staging":"$T/staging","mount":"$T/mount","pool":"$T/pool","dirs":["movies","TV"],"min_age":"2h","bandwidth_limit":"off","max_duration":"1h","rc":"127.0.0.1:59999","rclone_binary":"$RB","rclone_config":"$T/rclone.conf"}}
 JSON
 }
-export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_PORT=25581 MRB_MEDIA_LOCK=$T/lock MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
+export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_YIELD=$T/yield MRB_MEDIA_PORT=25581 MRB_MEDIA_LOCK=$T/lock MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
 fail=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
 t() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$3', want '$2')"; }
 st() { jq -r "$1" "$T/log/status.json"; }
@@ -84,6 +84,16 @@ mkdir -p "$T/cloud/movies/V"; echo aaaa > "$T/cloud/movies/V/v.mkv"; mk movies/V
 M check; t "a normal check calls same-size files equal" ok "$(st '.media.check.result')"
 M verify; t "the content check finds a file whose content differs" 1 "$(st '.media.check.differ')"; t "and reports differences" differences "$(st '.media.check.result')"; t "and that it compared contents" true "$(st '.media.check.hashes')"
 rm -rf "$T/cloud/movies/V" "$T/staging/movies/V"; M verify; t "when they agree the content check is ok" ok "$(st '.media.check.result')"
+
+# ---- the backup comes first: a running job pauses when it is asked to
+settings keep_both; jq '.media.bandwidth_limit="20k"' "$T/settings.json" > "$T/s2.json" && mv "$T/s2.json" "$T/settings.json"
+head -c 400000 /dev/urandom > "$T/staging/movies/big.mkv"; old "$T/staging/movies/big.mkv"; rm -f "$T/log/state/media-manifest/movies.tsv"
+( M sync ) & SP=$!; sleep 8; : > "$T/yield"; wait $SP
+t "a job asked to give way pauses instead of failing" paused "$(st '.media.sync.result')"
+t "and no alert is raised for it" null "$(st '.alerts.media_sync')"
+t "and the half-sent file is not mistaken for a finished one" 0 "$(ls "$T/log/state/media-manifest/movies.tsv" 2>/dev/null | wc -l)"
+jq '.media.bandwidth_limit="off"' "$T/settings.json" > "$T/s2.json" && mv "$T/s2.json" "$T/settings.json"; M sync
+t "the next run finishes the job" ok "$(st '.media.sync.result')"; t "and the file arrived whole" "$(md5sum < "$T/staging/movies/big.mkv")" "$(md5sum < "$T/cloud/movies/big.mkv")"
 
 # ---- cloud only: move, remove the local copy after the upload
 settings cloud_only; mk movies/F/f.mkv moveme; old "$T/staging/movies/F/f.mkv"; M sync

@@ -9,7 +9,7 @@
 //     stopped working, or a test that failed (another layer still covers you).
 // Everything is a pure function of status.json, so it can be tested row by row.
 import { destinationRows, nextBackup, snapshotHealth, scrubInfo, ago } from '../status.js';
-import { mediaIssues } from './media.js';
+import { mediaIssues, waitingOnly } from './media.js';
 
 const HOUR = 3.6e6; const DAY = 864e5;
 const nowOf = (s) => (s && s.now ? new Date(s.now).getTime() : Date.now());
@@ -69,7 +69,7 @@ export function tests(s) {
   if (f.flash_bundle) add('bundle', 'Off-site boot flash check', 'every month', testState(s.bundle_check, 31, now));
   if (f.media) {
     const c = s.media && s.media.check; const mode = (s.media && s.media.mode) || f.media_mode;
-    add('media', 'Media library check', 'every week', testState(c ? { result: c.result === 'ok' || mode !== 'keep_both' && c.result === 'differences' ? 'ok' : (c.result === 'differences' || c.result === 'failed') ? 'failed' : c.result, finished: c.finished, message: c.message, deferred: s.media.deferred } : undefined, 7, now));
+    add('media', 'Media library check', 'every week', testState(c ? { result: c.result === 'ok' || mode !== 'keep_both' && c.result === 'differences' || c.result === 'differences' && waitingOnly(c) ? 'ok' : (c.result === 'differences' || c.result === 'failed') ? 'failed' : c.result, finished: c.finished, message: (c.message || '').replace(/\.$/, ''), deferred: s.media.deferred } : undefined, 7, now));
   }
   if (f.snapshots) {
     const pools = (s.snapshots && s.snapshots.summary && s.snapshots.summary.pools) || [];

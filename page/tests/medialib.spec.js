@@ -49,6 +49,10 @@ describe('media tile and headline', () => {
     expect(by(s).media.badge).toBe('warn'); expect(headline(s).state).toBe('attention'); expect(tests(s).find((t) => t.id === 'media').state).toBe('failed');
     s = base(); s.media.mode = 'cloud_only'; s.features.media_mode = 'cloud_only'; s.media.check = { result: 'differences', finished: hrs(2), message: 'x', dirs: {} }; expect(headline(s).state).toBe('protected'); expect(tests(s).find((t) => t.id === 'media').state).toBe('passed');
   });
+  it('files only waiting to be copied up are a quiet note, not an alarm', () => {
+    const s = base(); s.media.check = { result: 'differences', finished: hrs(2), message: '0 file(s) only in the cloud, 3 only here.', only_cloud: 0, only_local: 3, dirs: {} };
+    expect(headline(s).state).toBe('protected'); expect(tests(s).find((t) => t.id === 'media').state).not.toBe('failed'); expect(reasons(s)).not.toContain('only here'); expect(mediaIssues(s).find((i) => i.id === 'check').level).toBe('note');
+  });
   it('a failed sync is amber, a running one is a running badge', () => {
     let s = base(); s.media.sync = { result: 'failed', finished: hrs(1), message: 'no room' }; expect(by(s).media.badge).toBe('warn'); expect(reasons(s)).toContain('The last media sync failed: no room');
     s = base(); s.media.running = { kind: 'sync' }; expect(by(s).media.badge).toBe('run');

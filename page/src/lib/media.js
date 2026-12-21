@@ -37,6 +37,9 @@ export function moverState(s) {
 }
 
 // facts the headline and the tile need: [{ level: 'bad' | 'warn' | 'note', why, id }]
+// files that exist here but not yet in the cloud are simply waiting for the next sync: nothing is wrong
+export const waitingOnly = (c) => !!c && (c.only_cloud || 0) === 0 && (c.differ || 0) === 0 && (c.only_local || 0) > 0;
+
 export function mediaIssues(s) {
   const m = (s && s.media) || {}; const h = m.health; const out = [];
   if (!(s && s.features && s.features.media)) return out;
@@ -50,6 +53,9 @@ export function mediaIssues(s) {
   }
   if (m.sync && m.sync.result === 'failed') out.push({ level: 'warn', id: 'sync', why: `The last media sync failed: ${m.sync.message}` });
   const c = m.check;
-  if (c && c.result === 'differences' && mode === 'keep_both') out.push({ level: 'warn', id: 'check', why: `Media: ${c.message}` });
+  if (c && c.result === 'differences' && mode === 'keep_both') {
+    if (waitingOnly(c)) out.push({ level: 'note', id: 'check', why: `${c.only_local} media file(s) are waiting to be copied to the cloud; the nightly sync does that.` });
+    else out.push({ level: 'warn', id: 'check', why: `Media: ${c.message}` });
+  }
   return out;
 }

@@ -28,7 +28,12 @@ flock -w 600 7 || { log "ABORT: a folder conversion has held its lock for 10 min
 WLOCK=$(cfg .wait_for_lock.file); WSEC=$(cfg .wait_for_lock.seconds)
 if [ -n "$WLOCK" ] && [ "${WSEC:-0}" -gt 0 ]; then
   exec 8>"$WLOCK"
-  flock -w "$WSEC" 8 || { log "ABORT: lock $WLOCK still held after ${WSEC}s"; mrb_alert backup "Backup skipped: $WLOCK busy for ${WSEC}s"; exit 1; }
+  # the backup comes first: ask a long media job to pause (it stops at once and resumes at its next run), then wait for the lock
+  if ! flock -n 8; then
+    log "$WLOCK is busy: asking the media job to pause so the backup can run"; : > "${MRB_MEDIA_YIELD:-/tmp/mrb-media-yield}"
+    flock -w "$WSEC" 8 || { rm -f "${MRB_MEDIA_YIELD:-/tmp/mrb-media-yield}"; log "ABORT: lock $WLOCK still held after ${WSEC}s"; mrb_alert backup "Backup skipped: $WLOCK busy for ${WSEC}s"; exit 1; }
+    rm -f "${MRB_MEDIA_YIELD:-/tmp/mrb-media-yield}"
+  fi
 fi
 
 mrb_restic_prep || { log "ABORT: cannot prepare restic (see message above)"; mrb_alert backup "Backup aborted: restic, password file or a destination setting is missing"; exit 1; }

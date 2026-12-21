@@ -15,7 +15,7 @@
 # Speed: the cloud is several accounts joined together, so every folder listing costs several round trips. Sync therefore keeps a
 # local manifest per folder (path, size, time of every file known to be in the cloud) and only contacts the cloud about files
 # that are not in it. A clean check (or a full sync run) writes the manifest.
-# Overrides for tests: MRB_MEDIA_LOCK, MRB_MEDIA_PORT, MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON.
+# Overrides for tests: MRB_MEDIA_YIELD, MRB_MEDIA_LOCK, MRB_MEDIA_PORT, MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init media
@@ -70,11 +70,26 @@ facts() {
 }
 
 # ---- one run at a time; show what it is doing -------------------------------------------------------------------
-lock_run() { exec 9>"${MRB_MEDIA_LOCK:-/tmp/media-mover.lock}"; flock -n 9 || { log "another media job is running, exiting"; status_set '.media.deferred={at:$t,reason:"another media job is running"}' --arg t "$(date -Is)"; exit 0; }; }
+lock_run() { exec 9>"${MRB_MEDIA_LOCK:-/tmp/media-mover.lock}"; flock -n 9 || { log "another media job is running, exiting"; status_set '.media.deferred={at:$t,reason:"another media job is running"}' --arg t "$(date -Is)"; exit 0; }; rm -f "$YIELD"; }
+# The backup comes first: when it is waiting for this job's lock it drops a request file, and the job stops its rclone run
+# (nothing is lost: a file that was half sent is simply sent again, and the saved list only moves forward after a clean run).
+YIELD=${MRB_MEDIA_YIELD:-/tmp/mrb-media-yield}; YW=
+yield_asked() { [ -e "$TMP/yielded" ]; }
+yield_watch() { # yield_watch <pattern>: while this runs, stop the process matching <pattern> if the backup asks for the lock
+  ( while sleep 5; do [ -e "$YIELD" ] && { : > "$TMP/yielded"; pkill -INT -f -- "$1"; sleep 3; pkill -INT -f -- "$1"; }; done ) >/dev/null 2>&1 9>&- &   # without the job lock open, so a leftover sleep cannot hold it
+  YW=$!
+}
+yield_stop() { [ -n "$YW" ] && { pkill -P "$YW" 2>/dev/null; kill "$YW" 2>/dev/null; YW=; }; }
+yield_done() { # yield_done <kind>: record a pause (not a failure) and tell the page
+  log "paused $1 so the backup can run; it carries on at the next run"; [ "$1" = check ] && return 0   # an unfinished check leaves the last real result alone
+  status_set ".media.$1={result:\"paused\",finished:\$t,mode:\$m,message:\"Paused so the backup could run. It carries on at the next run.\"}" --arg t "$(date -Is)" --arg m "$MODE"
+  mrb_alert_clear "media_$1"; status_set 'del(.media.deferred)'
+}
 WATCH=
 watch_start() {   # watch_start <kind> <dir> <port>: publish what rclone is doing, every 10 seconds
   local kind=$1 dir=$2 port=$3
   ( while sleep 10; do
+      [ -e "$YIELD" ] && { : > "$TMP/yielded"; pkill -INT -f -- "--rc-addr 127.0.0.1:$port"; sleep 3; pkill -INT -f -- "--rc-addr 127.0.0.1:$port"; }   # a second interrupt makes rclone drop the file it is sending
       s=$(curl -s -m5 -XPOST "127.0.0.1:$port/core/stats" 2>/dev/null) || continue; [ -n "$s" ] || continue
       echo "$s" > "$TMP/stats.$kind"
       status_set '.media.running={kind:$k,dir:$d,started:$st,bytes:($s.bytes // 0),total_bytes:($s.totalBytes // 0),speed:($s.speed // 0),files:($s.transfers // 0),eta:($s.eta // null),transferring:[($s.transferring // [])[0:4][] | {name,percentage,speed}]}' --arg k "$kind" --arg d "$dir" --arg st "$RUN_STARTED" --argjson s "$s"
@@ -92,7 +107,7 @@ do_sync() {
   [ "$STAGING_OK" = true ] || { sync_fail "the staging folder $STAGING is missing"; return 1; }
   [ "$MOUNT_OK" = true ] || { sync_fail "the cloud mount is not answering, so nothing was sent"; return 1; }
   [ "$CLOUD_OK" = true ] || { sync_fail "the cloud is not reachable${CLOUD_MSG:+ ($CLOUD_MSG)}"; return 1; }
-  local verb=copy files=0 d rc t0=$SECONDS L0 looked=0 fresh=0 method=manifest; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
+  local verb=copy files=0 d rc t0=$SECONDS L0 looked=0 fresh=0 method=manifest paused=; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
   run_flags 2; mkdir -p "$MANI"
   log "=== media sync start ($MODE) ==="
   for d in "${DIRS[@]}"; do
@@ -112,6 +127,7 @@ do_sync() {
     watch_start sync "$d" "$RCP"
     "$RCB" --config "${RCONF:-/dev/null}" "$verb" "$STAGING/$d" "${REMOTE}$d" "${args[@]}" --rc --rc-addr 127.0.0.1:$RCP --rc-no-auth > /dev/null 2>&1 < /dev/null
     rc=$?; watch_stop
+    if yield_asked; then paused=1; break; fi
     [ $rc -ne 0 ] && log "rclone $verb $d exited $rc"
     # the manifest only moves forward after a run that finished cleanly, so an interrupted run is simply repeated
     if [ "$MODE" != cloud_only ]; then
@@ -120,6 +136,7 @@ do_sync() {
   done
   # what was sent: count from the log of this run
   files=$(tail -n +$((L0 + 1)) "$MRB_LOG" | grep -c ": Copied (new)")
+  if [ -n "$paused" ]; then yield_done sync; return 0; fi
   if [ "$RC_OK" = true ] && [ "$files" -gt 0 ]; then curl -s -m60 -XPOST "$RCADDR/vfs/refresh" -d recursive=false >/dev/null 2>&1; log "refreshed the mount's directory cache"; fi
   status_set '.media.sync={result:"ok",finished:$t,started:$st,mode:$m,files:$f,seconds:$s,method:$me,compared:$lk,message:$msg}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson f "$files" --argjson s "$((SECONDS - t0))" --arg me "$method" --argjson lk "$looked" \
     --arg msg "$([ "$MODE" = cloud_only ] && echo "Moved $files new file(s) to the cloud." || { [ "$files" -eq 0 ] && [ "$fresh" -eq 0 ] && echo "Nothing new: $looked files compared with the saved list, the cloud was not contacted." || echo "Copied $files new file(s) to the cloud; the local copies stay."; })"
@@ -140,6 +157,7 @@ do_pull() {
     mkdir -p "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
     "$RCB" --config "${RCONF:-/dev/null}" copy "${REMOTE}$d" "$STAGING/$d" "${EX[@]}" "${FL[@]}" --rc --rc-addr 127.0.0.1:$((RCP + 1)) --rc-no-auth > /dev/null 2>&1 < /dev/null
     watch_stop
+    yield_asked && { yield_done pull; return 0; }
   done
   status_set '.media.pull={result:"ok",finished:$t,started:$st,seconds:$s,message:"Files that were only in the cloud have been copied here. Nothing was deleted."}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --argjson s "$((SECONDS - t0))"
   log "=== media pull done ==="
@@ -155,6 +173,7 @@ do_check() {
   [ "$STAGING_OK" = true ] && [ "$MOUNT_OK" = true ] && [ "$CLOUD_OK" = true ] || { status_set '.media.check={result:"failed",finished:$t,message:"The staging folder, the mount or the cloud is not available, so the two sides could not be compared."}' --arg t "$(date -Is)"; return 1; }
   local d dirs='{}' oc=0 ol=0 df=0 t0=$SECONDS m x y z lb lf cb cf cf_fmt=ps hf=() lsum csum; log "=== media $what start ==="
   [ -n "${HASH:-}" ] && { cf_fmt=psh; hf=(--hash quickxor); }
+  yield_watch "lsf -R --files-only"; mrb_atexit yield_stop
   mkdir -p "$MANI"; mkdir -p "$STAGING" 2>/dev/null
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || mkdir -p "$STAGING/$d"
@@ -162,6 +181,7 @@ do_check() {
     # local: path, size, time[, hash]; cloud: path, size[, hash]. Files younger than min_age are left out of both sides.
     rcl lsf -R --files-only --format "pst${HASH:+h}" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" "$STAGING/$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/l.$d"; local lrc=${PIPESTATUS[0]}
     timeout 4h "$RCB" --config "${RCONF:-/dev/null}" lsf -R --files-only --format "$cf_fmt" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" --tpslimit 10 "${REMOTE}$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/c.$d"; local crc=${PIPESTATUS[0]}
+    if yield_asked; then yield_stop; status_set 'del(.media.running)'; yield_done check; return 0; fi
     if [ "$lrc" -ne 0 ] || [ "$crc" -ne 0 ]; then status_set 'del(.media.running)'; status_set '.media.check={result:"failed",finished:$t,message:"A folder could not be listed, so the two sides could not be compared."}' --arg t "$(date -Is)"; log "check failed: listing $d (local $lrc, cloud $crc)"; return 1; fi
     # path<TAB>size[<TAB>hash] for the local side, then compare
     awk -F'\t' -v OFS='\t' -v H="${HASH:+1}" '{print $1,$2,(H?$4:"")}' "$TMP/l.$d" > "$TMP/l2.$d"
@@ -174,7 +194,7 @@ do_check() {
     # everything here is in the cloud: remember that, so the nightly sync need not ask the cloud again
     if [ "$y" -eq 0 ] && [ "$z" -eq 0 ]; then cut -f1-3 "$TMP/l.$d" > "$MANI/$d.tsv"; else rm -f "$MANI/$d.tsv"; fi
   done
-  status_set 'del(.media.running)'
+  yield_stop; status_set 'del(.media.running)'
   # what else lives in the staging area: kept here only, not mirrored
   local extras='[]' e name eb
   for e in "$STAGING"/* "$STAGING"/.[!.]*; do
@@ -190,7 +210,8 @@ do_check() {
   esac
   status_set '.media.check={result:$r,finished:$t,started:$st,mode:$m,seconds:$s,only_cloud:$oc,only_local:$ol,differ:$df,hashes:$h,dirs:$d,message:$msg}' --arg r "$res" --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson s "$((SECONDS - t0))" --argjson oc "$oc" --argjson ol "$ol" --argjson df "$df" --argjson h "$([ -n "${HASH:-}" ] && echo true || echo false)" --argjson d "$dirs" --arg msg "$msg"
   status_set '.media.extras=$x' --argjson x "$extras"
-  [ "$res" = ok ] && mrb_alert_clear media_check || mrb_alert media_check "Media library: $msg"
+  # files that are only here are just waiting for the next sync: not worth an alert
+  if [ "$res" = ok ] || { [ "$oc" -eq 0 ] && [ "$df" -eq 0 ]; }; then mrb_alert_clear media_check; else mrb_alert media_check "Media library: $msg"; fi
   log "=== media $what done: $res ($msg) in $((SECONDS - t0))s ==="
 }
 
