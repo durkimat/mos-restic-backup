@@ -986,3 +986,7 @@ All seven phases of section (k) are in, plus the system map. Differences from th
 - **Settings:** Apps and updates, Where backups are kept, Password, What to back up, Schedules, Boot flash, Practice restores and the recovery guide, Heat and power, Advanced (with hidden safeguards).
 - **Object pages:** Backups (`#/home/places`), Disks and pools (`#/home/disks`), Boot flash (`#/home/flash`); the six risks open a sheet listing their safeguards.
 - **Not built:** "Update all", a count of undo points per app in the app list beyond the folder match, and moving the Snapshots page's folder management (conversion, policies) into the app pages. That stays under Settings, Undo points.
+
+## (o) Data as tables, text only where it earns its place (0.15.0)
+
+Rule for every page: numbers and status are shown as a table row or an icon, never as a sentence. A sentence is only for an action the person must take. An explanation sits behind an information icon. Done in 0.15.0: Media is its own tab (spinner while the mover works, amber mark when it needs a look; `#/home/media` still opens it), the Media page (last sync / last check / next sync table, a folders table with totals, a compact set-up checklist), and on Home the hero facts as chips and the recovery readiness list as a table. Still to convert: destinations, tests, schedule, undo points, sources and the per-app list.

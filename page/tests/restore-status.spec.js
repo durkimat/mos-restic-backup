@@ -230,10 +230,10 @@ describe('Restore page: ticking the stop-apps box', () => {
 });
 
 describe('plugin shell and settings file', () => {
-  it('has Home, Apps, Restore and Settings; the destination button jumps to Restore', async () => {
+  it('has Home, Apps, Media, Restore and Settings; the destination button jumps to Restore', async () => {
     mountIt(Plugin); await flushPromises(); await flushPromises();
     const tabs = [...document.querySelectorAll('.v-tab')].map((x) => x.textContent.trim());
-    expect(tabs).toEqual(['Home', 'Apps', 'Restore', 'Settings']);
+    expect(tabs).toEqual(['Home', 'Apps', 'Media', 'Restore', 'Settings']);
     await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
   });
@@ -250,12 +250,12 @@ describe('plugin shell and settings file', () => {
     expect(window.location.hash).toBe('#/settings'); expect(text()).toContain('Where backups are kept');
     w.unmount(); document.body.innerHTML = ''; window.location.hash = '';
   });
-  it('on a phone the four places are a bar at the bottom, not tabs', async () => {
+  it('on a phone the five places are a bar at the bottom, not tabs', async () => {
     const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
     const w = mountIt(Plugin); await flushPromises(); await flushPromises();
     const items = [...document.querySelectorAll('[data-test=bottomnav] .bn-item')].map((b) => b.textContent.trim());
-    expect(items).toEqual(['Home', 'Apps', 'Restore', 'Settings']); expect(document.querySelectorAll('.v-tab').length).toBe(0);
-    document.querySelectorAll('[data-test=bottomnav] .bn-item')[2].click(); await flushPromises(); await flushPromises();
+    expect(items).toEqual(['Home', 'Apps', 'Media', 'Restore', 'Settings']); expect(document.querySelectorAll('.v-tab').length).toBe(0);
+    document.querySelectorAll('[data-test=bottomnav] .bn-item')[3].click(); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
     w.unmount(); document.body.innerHTML = ''; window.innerWidth = was; window.dispatchEvent(new Event('resize')); window.location.hash = '';
   });

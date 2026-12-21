@@ -52,7 +52,7 @@ describe('media page', () => {
   });
   it('says what the mover is doing now, and what it did last', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=mover-title]').textContent).toContain('Idle · last run 7 h ago'); expect(q('[data-test=mover-detail]').textContent).toContain('3 new files');
+    expect(q('[data-test=mover-title]').textContent).toContain('Idle · last run 7 h ago'); expect(q('[data-test=fact-sync]').textContent).toContain('3 new files'); expect(q('[data-test=fact-sync]').textContent).toContain('7 h ago');
     document.body.innerHTML = '';
     status.media.running = { kind: 'sync', dir: 'movies', files: 2, bytes: 5e9, speed: 12e6, total_bytes: 10e9, transferring: [{ name: 'Big Film (2020).mkv', percentage: 40 }] };
     mountIt(MediaPage); await flushPromises(); await flushPromises();
@@ -69,10 +69,10 @@ describe('media page', () => {
   });
   it('lists what lives where, by folder, and what is kept here only', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    const rows = qa('[data-test=media-folder]').map((r) => r.textContent.replace(/\s+/g, ' ')); expect(rows[0]).toContain('movies'); expect(rows[0]).toContain('1549 files, 1.1 TB'); expect(rows[0]).toContain('match');
+    const rows = qa('[data-test=media-folder]').map((r) => r.textContent.replace(/\s+/g, ' ')); expect(rows[0]).toContain('movies'); expect(rows[0]).toContain('1549 files'); expect(rows[0]).toContain('1.1 TB'); expect(q('[data-test=media-folder] [aria-label=match]')).toBeTruthy();
     expect(q('[data-test=media-extras]').textContent).toContain('downloads'); expect(q('[data-test=media-extras]').textContent).toContain('65.0 GB');
     status.media.check.dirs.movies.only_cloud = 4; document.body.innerHTML = ''; mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=media-folder]').textContent).toContain('4 only in the cloud');
+    expect(q('[data-test=diff-movies]').textContent).toContain('4 only in the cloud');
   });
   it('the buttons run the sync and the check, and bringing files down asks first', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
@@ -100,13 +100,24 @@ describe('media page', () => {
   });
   it('the set-up checklist shows what is missing, with a button where the plugin can fix it safely', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=step-staging]').textContent).toContain('missing'); expect(q('[data-test=step-pool]').textContent).toContain('fine'); expect(q('[data-test=media-setup]').textContent).toContain('Something is missing');
+    expect(q('[data-test=step-staging]').textContent).toContain('missing'); expect(q('[data-test=step-pool]').classList.contains('done')).toBe(true); expect(q('[data-test=media-setup]').textContent).toContain('Something is missing');
     await click(q('[data-test=do-mkdirs]')); await vi.waitFor(() => expect(posts.some((p) => p.body && p.body._action && p.body._action.type === 'media_mkdirs')).toBe(true), { timeout: 8000 });
     await click(q('[data-test=do-retire]')); await vi.waitFor(() => expect(posts.some((p) => p.body && p.body._action && p.body._action.type === 'media_retire_legacy')).toBe(true), { timeout: 8000 });
   }, 20000);
-  it('is reached from its tile, at its own address', async () => {
+  it('has its own tab, at its own address, and the old Home address still works', async () => {
+    window.location.hash = '#/media'; mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(q('[data-test=object-media]')).toBeTruthy(); expect(q('[data-test=object-back]')).toBeNull();
+    expect([...document.querySelectorAll('[data-test=tabs] .v-tab')].map((t) => t.textContent.trim())).toEqual(expect.arrayContaining(['Media']));
+  });
+  it('the Media tab shows a spinner while the mover works and nothing when all is well', async () => {
+    window.location.hash = '#/home'; mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(q('[data-test=media-dot]')).toBeNull(); document.body.innerHTML = '';
+    status.media.running = { kind: 'sync', dir: 'movies', files: 1, bytes: 1, speed: 1, total_bytes: 10, transferring: [] };
+    mountIt(Plugin); await flushPromises(); await flushPromises(); expect(q('[data-test=media-dot]')).toBeTruthy();
+  });
+  it('the old address under Home opens the Media tab', async () => {
     window.location.hash = '#/home/media'; mountIt(Plugin); await flushPromises(); await flushPromises();
-    expect(q('[data-test=object-media]')).toBeTruthy(); await click(q('[data-test=object-back]')); expect(window.location.hash).toBe('#/home');
+    expect(q('[data-test=object-media]')).toBeTruthy();
   });
 });
 

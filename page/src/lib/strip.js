@@ -71,7 +71,7 @@ export function buildStrip(s, extra = {}) {
     add({ id: 'media', label: 'Media library', icon: 'mdi-movie-open-outline', use: !!f.media, badge, tested: f.media ? testedMark(byId('media')) : 'none', hereSum: totals ? `${fmtMediaBytes(totals.l)} here` : 'size not measured', cloudSum: totals ? `${fmtMediaBytes(totals.c)} in the cloud` : 'size not measured',
       sum: !f.media ? '' : mv.state === 'running' ? 'Copying now' : (ck && ck.result === 'ok') ? (mode === 'keep_both' ? 'Both copies match' : MODES[mode].short) : MODES[mode].short,
       lines: f.media ? [`${MODES[mode].title}.`, totals ? `${fmtMediaBytes(totals.l)} here, ${fmtMediaBytes(totals.c)} in the cloud.` : 'Sizes are measured by the weekly check.', `The mover: ${mv.title}${mv.detail ? `. ${mv.detail}` : ''}`, ...is.map((i) => i.why), ...byId('media').map((t) => testLine(t, s))] : ['Your media library (local disks plus the cloud, joined as one) is not managed here yet.'],
-      link: { tab: 'home', path: 'home/media' }, off: 'Set up the media library' });
+      link: { tab: 'media', path: 'media' }, off: 'Set up the media library' });
   }
   // 6 mirrored disks
   const dp = (s.readiness && s.readiness.disks && s.readiness.disks.pools) || []; const smart = (s.readiness && s.readiness.disks && s.readiness.disks.smart) || [];

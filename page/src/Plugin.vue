@@ -3,10 +3,10 @@
     <h2 class="mb-4">Restic Backup</h2>
     <!-- computer: top tabs with icon and label (MOS already has its own left menu) -->
     <v-tabs v-if="!xs" :model-value="tab" class="mb-4" density="comfortable" data-test="tabs" @update:model-value="go($event)">
-      <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning" inline class="ml-1" data-test="apps-badge" /></v-tab>
+      <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning" inline class="ml-1" data-test="apps-badge" /><v-icon v-if="t.id === 'media' && mediaDot" size="small" class="ml-1" :class="{ spin: mediaDot === 'run' }" :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot">{{ mediaDot === 'run' ? 'mdi-sync' : 'mdi-alert-circle' }}</v-icon></v-tab>
     </v-tabs>
 
-    <MediaPage v-if="tab === 'home' && objectKind === 'media'" @back="go('home')" />
+    <MediaPage v-if="tab === 'media'" />
     <ObjectPage v-else-if="tab === 'home' && objectKind" :kind="objectKind" @back="go('home')" />
     <Status v-show="tab === 'home' && !objectKind" @restore="openRestore" @snapshots="go('settings/undo')" @go="onGo" />
     <Apps v-if="tab === 'apps'" :selected="appName" @open="openApp" @go="onGo" />
@@ -23,7 +23,7 @@
     <!-- phone: a bar at the bottom of the plugin (thumbs reach it; four items never get cut off) -->
     <nav v-if="xs" class="bottomnav" data-test="bottomnav" aria-label="Sections">
       <button v-for="t in TABS" :key="t.id" type="button" class="bn-item" :class="{ on: tab === t.id }" :aria-current="tab === t.id ? 'page' : undefined" @click="go(t.id)">
-        <v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning"><v-icon>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-icon v-else>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon><span>{{ t.label }}</span>
+        <v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning"><v-icon>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-badge v-else-if="t.id === 'media' && mediaDot" dot :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot"><v-icon :class="{ spin: mediaDot === 'run' }">{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-icon v-else>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon><span>{{ t.label }}</span>
       </button>
     </nav>
   </div>
@@ -39,12 +39,14 @@ import Snapshots from './Snapshots.vue';
 import Apps from './Apps.vue';
 import ObjectPage from './ObjectPage.vue';
 import MediaPage from './MediaPage.vue';
-import { fetchUpdates } from './status.js';
+import { fetchUpdates, fetchStatus } from './status.js';
+import { moverState, mediaIssues } from './lib/media.js';
 
 const { xs } = useDisplay();
 const TABS = [
   { id: 'home', label: 'Home', icon: 'mdi-home-outline', iconOn: 'mdi-home' },
   { id: 'apps', label: 'Apps', icon: 'mdi-apps', iconOn: 'mdi-apps' },
+  { id: 'media', label: 'Media', icon: 'mdi-movie-open-outline', iconOn: 'mdi-movie-open' },
   { id: 'restore', label: 'Restore', icon: 'mdi-backup-restore', iconOn: 'mdi-backup-restore' },
   { id: 'settings', label: 'Settings', icon: 'mdi-tune-variant', iconOn: 'mdi-tune-variant' },
 ];
@@ -54,6 +56,7 @@ const LEGACY = { status: 'home', updates: 'apps', snapshots: 'settings/undo', se
 const here = ref('home');
 function read() {
   let h = ''; try { h = (window.location.hash || '').replace(/^#\/?/, ''); } catch (e) { h = ''; }
+  if (/^home\/media/.test(h)) h = 'media';   // Media used to live under Home
   const first = h.split('/')[0];
   here.value = LEGACY[first] || (TABS.some((t) => t.id === first) ? h : 'home');
 }
@@ -68,15 +71,19 @@ function openApp(name) { go(name ? `apps/${encodeURIComponent(name)}` : 'apps');
 // a tile or card on Home asks to open another place
 function onGo(l) { if (!l) return; go(l.path || l.tab || 'home'); }
 const restoreSection = computed(() => (tab.value === 'restore' && ['files', 'app', 'last', 'worst'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : 'files'));
-const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash', 'media'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
+const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
 const undoFocus = computed(() => (tab.value === 'settings' ? decodeURIComponent(here.value.split('/')[2] || '') : ''));
 const restoreDest = ref('');
 function openRestore(id) { restoreDest.value = id; go('restore'); }
 // the number of apps with an update waiting, shown on the Apps tab
 const ready = ref(0); let timer;
+// a spinner on the Media tab while the mover works, an amber mark when something there needs a look
+const mediaDot = ref('');
+async function mediaState() { try { const st = await fetchStatus(); if (!st || !st.features || !st.features.media) { mediaDot.value = ''; return; } mediaDot.value = moverState(st).state === 'running' ? 'run' : mediaIssues(st).some((i) => i.level !== 'note') ? 'warn' : ''; } catch (e) { /* no mark */ } }
 async function countUpdates() { try { const d = await fetchUpdates(); ready.value = ((d && d.containers) || []).filter((c) => c.status === 'available' && c.can_update).length; } catch (e) { /* no badge */ } }
-onMounted(() => { read(); window.addEventListener('hashchange', read); countUpdates(); timer = setInterval(countUpdates, 600000); });
-onUnmounted(() => { window.removeEventListener('hashchange', read); clearInterval(timer); });
+let timer2;
+onMounted(() => { read(); window.addEventListener('hashchange', read); countUpdates(); mediaState(); timer = setInterval(countUpdates, 600000); timer2 = setInterval(mediaState, 30000); });
+onUnmounted(() => { window.removeEventListener('hashchange', read); clearInterval(timer); clearInterval(timer2); });
 </script>
 
 <style scoped>
@@ -84,4 +91,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', read); clearInterva
 .bn-item { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: 0; color: rgba(var(--v-theme-on-surface), 0.7); font-size: 12px; cursor: pointer; }
 .bn-item.on { color: rgb(var(--v-theme-primary)); font-weight: 600; }
 .shell.phone { padding-bottom: 0; }
+.spin { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>

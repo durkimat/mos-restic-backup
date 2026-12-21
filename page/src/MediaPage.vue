@@ -1,7 +1,6 @@
 <template>
   <div data-test="object-media">
     <div class="d-flex align-center mb-3" style="gap: 8px">
-      <v-btn icon="mdi-arrow-left" variant="text" size="small" aria-label="Back to Home" data-test="object-back" @click="$emit('back')" />
       <h3 class="text-h6 flex-grow-1">Media library</h3>
       <v-chip v-if="enabled" size="small" variant="tonal">{{ MODES[mode].short }}</v-chip>
     </div>
@@ -18,10 +17,14 @@
     <template v-else>
       <v-card class="pa-4 mb-3" data-test="mover-card">
         <div class="d-flex align-center" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong class="flex-grow-1" data-test="mover-title">{{ mover.title }}</strong></div>
-        <div v-if="mover.detail" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
+        <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
         <v-progress-linear v-if="mover.state === 'running'" :indeterminate="mover.pct == null" :model-value="mover.pct || 0" class="mt-2" />
         <div v-for="t in mover.transferring || []" :key="t.name" class="text-caption mt-1 path" data-test="mover-file"><v-icon size="x-small">mdi-file-video-outline</v-icon> {{ t.name }} {{ t.percentage != null ? `· ${t.percentage}%` : '' }}</div>
-        <div class="text-caption mt-2 text-medium-emphasis">{{ nextText }}</div>
+        <v-table v-if="mover.state !== 'running'" density="compact" class="facts mt-2" data-test="media-facts">
+          <tbody>
+            <tr v-for="r in factRows" :key="r.id" :data-test="'fact-' + r.id"><th>{{ r.label }}</th><td><v-icon v-if="r.icon" size="small" :color="r.color">{{ r.icon }}</v-icon></td><td>{{ r.when }}</td><td class="text-right">{{ r.what }}</td></tr>
+          </tbody>
+        </v-table>
         <div class="d-flex flex-wrap mt-3" style="gap: 6px">
           <v-btn size="small" color="primary" variant="tonal" :loading="busy === 'run_media_sync'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-upload-outline" data-test="media-sync" @click="run('run_media_sync', 'Media sync')">{{ mode === 'cloud_only' ? 'Move to the cloud now' : 'Sync now' }}</v-btn>
           <v-btn v-if="mode !== 'cloud_only'" size="small" variant="outlined" :loading="busy === 'run_media_pull'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-download-outline" data-test="media-pull" @click="pullAsk = true">Bring missing files down…</v-btn>
@@ -31,22 +34,30 @@
       </v-card>
 
       <v-card class="pa-4 mb-3">
-        <h4 class="mb-2">How it is built</h4>
+        <h4 class="mb-2 d-flex align-center">How it is built
+          <v-tooltip location="bottom" max-width="320"><template #activator="{ props }"><v-icon v-bind="props" size="small" class="ml-2" tabindex="0" aria-label="About this picture" data-test="built-info">mdi-information-outline</v-icon></template>Your apps see one library. Behind it are two folders: the local copy on your disks, which is looked at first, and the cloud folder. The mover keeps them in step.</v-tooltip></h4>
         <MediaStructure :status="status" />
-        <div class="text-caption mt-2">Your apps see one library. Behind it there are two folders: the local copy on your disks, which is looked at first, and the cloud folder. The mover keeps them in step.</div>
       </v-card>
 
       <v-card class="pa-4 mb-3" data-test="media-folders">
         <h4 class="mb-2">What lives where</h4>
-        <div v-if="!dirs.length" class="text-body-2">Not measured yet. The weekly check measures both sides; press "Check both sides now" to do it now.</div>
-        <div v-for="d in dirs" :key="d.name" class="frow" data-test="media-folder">
-          <strong class="flex-grow-1">{{ d.name }}</strong>
-          <span class="text-caption">Here {{ d.local_files }} files, {{ fmt(d.local_bytes) }}</span><span class="text-caption">Cloud {{ d.cloud_files }} files, {{ fmt(d.cloud_bytes) }}</span>
-          <v-chip size="x-small" variant="tonal" :color="d.only_cloud + d.only_local ? 'warning' : 'success'">{{ d.only_cloud + d.only_local ? `${d.only_cloud} only in the cloud, ${d.only_local} only here` : 'match' }}</v-chip>
-        </div>
-        <div v-if="check" class="text-caption mt-1">Compared {{ ago(check.finished, status.now) }}. {{ check.message }}</div>
-        <div v-if="extras.length" class="mt-3" data-test="media-extras"><div class="text-caption mb-1">Kept here only, not copied to the cloud:</div>
-          <div v-for="x in extras" :key="x.name" class="text-body-2"><v-icon size="x-small" class="mr-1">mdi-folder-outline</v-icon>{{ x.name }} · {{ fmt(x.bytes) }}</div></div>
+        <div v-if="!dirs.length" class="text-body-2">Not measured yet. Press "Check both sides now".</div>
+        <v-table v-else density="compact" class="folders">
+          <thead><tr><th>Folder</th><th class="text-right">Here</th><th class="text-right">Cloud</th><th class="text-center">Match</th></tr></thead>
+          <tbody>
+            <tr v-for="d in dirs" :key="d.name" data-test="media-folder">
+              <td><strong>{{ d.name }}</strong></td>
+              <td class="text-right">{{ d.local_files }} files<div class="text-caption">{{ fmt(d.local_bytes) }}</div></td>
+              <td class="text-right">{{ d.cloud_files }} files<div class="text-caption">{{ fmt(d.cloud_bytes) }}</div></td>
+              <td class="text-center"><v-icon v-if="!(d.only_cloud + d.only_local + (d.differ || 0))" size="small" color="success" aria-label="match">mdi-check-circle</v-icon>
+                <span v-else class="text-caption diff" :data-test="'diff-' + d.name"><span v-if="d.only_local" class="text-warning">{{ d.only_local }} only here</span><span v-if="d.only_cloud" class="text-warning">{{ d.only_cloud }} only in the cloud</span><span v-if="d.differ" class="text-warning">{{ d.differ }} differ</span></span></td>
+            </tr>
+          </tbody>
+          <tfoot><tr class="text-medium-emphasis"><td>Total</td><td class="text-right">{{ tot.lf }} files<div class="text-caption">{{ fmt(tot.lb) }}</div></td><td class="text-right">{{ tot.cf }} files<div class="text-caption">{{ fmt(tot.cb) }}</div></td><td></td></tr></tfoot>
+        </v-table>
+        <div v-if="check" class="text-caption mt-1">Compared {{ ago(check.finished, status.now) }}</div>
+        <div v-if="extras.length" class="mt-3" data-test="media-extras"><div class="text-caption mb-1">Kept here only, not copied to the cloud</div>
+          <v-table density="compact"><tbody><tr v-for="x in extras" :key="x.name"><td><v-icon size="x-small" class="mr-1">mdi-folder-outline</v-icon>{{ x.name }}</td><td class="text-right">{{ fmt(x.bytes) }}</td></tr></tbody></v-table></div>
       </v-card>
 
       <v-card class="pa-4 mb-3" data-test="media-mode">
@@ -60,9 +71,9 @@
 
     <v-card v-if="setup" class="pa-4 mb-3" data-test="media-setup">
       <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Set-up checklist</h4><v-chip size="x-small" variant="tonal" :color="setup.ready ? 'success' : 'warning'">{{ setup.ready ? 'All in place' : 'Something is missing' }}</v-chip></div>
-      <div v-for="st in setup.steps" :key="st.id" class="srow" :data-test="'step-' + st.id">
+      <div v-for="st in setup.steps" :key="st.id" class="srow" :class="{ done: st.state === 'ok' }" :data-test="'step-' + st.id">
         <v-icon size="small" :color="st.state === 'ok' ? 'success' : 'warning'">{{ st.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
-        <div class="flex-grow-1"><b>{{ st.title }}</b><div class="text-caption">{{ st.detail }}</div><div v-if="st.state !== 'ok' && st.how" class="text-caption text-primary">{{ st.how }}</div></div>
+        <div class="flex-grow-1"><b>{{ st.title }}</b><template v-if="st.state !== 'ok'"><div class="text-caption">{{ st.detail }}</div><div v-if="st.how" class="text-caption text-primary">{{ st.how }}</div></template></div>
         <v-btn v-if="st.state !== 'ok' && st.id === 'staging' && /Create the folders/.test(st.how)" size="x-small" variant="tonal" :loading="busy === 'mkdirs'" data-test="do-mkdirs" @click="doSetup('media_mkdirs', 'mkdirs')">Create the folders</v-btn>
         <v-btn v-if="st.state !== 'ok' && st.id === 'mover'" size="x-small" variant="tonal" :loading="busy === 'retire'" data-test="do-retire" @click="doSetup('media_retire_legacy', 'retire')">Switch off the old mover</v-btn>
       </div>
@@ -82,7 +93,6 @@ import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } fr
 import { MODES, moverState, fmtMediaBytes } from './lib/media.js';
 import { nextRuns } from './lib/schedule.js';
 
-defineEmits(['back']);
 const status = ref({}); const error = ref(''); const note = ref(null); const busy = ref(''); const pullAsk = ref(false);
 const fmt = fmtMediaBytes;
 const enabled = computed(() => !!(status.value.features && status.value.features.media));
@@ -94,9 +104,20 @@ const extras = computed(() => (status.value.media && status.value.media.extras) 
 const setup = computed(() => (status.value.media && status.value.media.setup) || null);
 const MOVER_ICON = { running: 'mdi-sync', idle: 'mdi-check-circle', failed: 'mdi-alert-octagon', waiting: 'mdi-pause-circle-outline', off: 'mdi-minus-circle-outline' };
 const MOVER_COLOR = { running: 'primary', idle: 'success', failed: 'error', waiting: undefined, off: undefined };
-const nextText = computed(() => {
+const nextWhen = computed(() => {
   const c = status.value.schedule && status.value.schedule.media_sync; if (!c || !enabled.value || mode.value === 'local_only') return '';
-  const r = nextRuns(c, 1, new Date(status.value.now || Date.now())); return r.length ? `Next run: ${r[0].toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : '';
+  const r = nextRuns(c, 1, new Date(status.value.now || Date.now())); return r.length ? r[0].toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+});
+const tot = computed(() => dirs.value.reduce((t, d) => ({ lf: t.lf + (d.local_files || 0), lb: t.lb + (d.local_bytes || 0), cf: t.cf + (d.cloud_files || 0), cb: t.cb + (d.cloud_bytes || 0) }), { lf: 0, lb: 0, cf: 0, cb: 0 }));
+// the last sync, the last check and the next run, as table rows
+const factRows = computed(() => {
+  const m = status.value.media || {}; const sy = m.sync; const ck = m.check; const now = status.value.now; const rows = [];
+  if (sy && sy.finished) rows.push({ id: 'sync', label: 'Last sync', icon: sy.result === 'failed' ? 'mdi-alert-circle' : sy.result === 'paused' ? 'mdi-pause-circle-outline' : 'mdi-check-circle', color: sy.result === 'failed' ? 'warning' : sy.result === 'paused' ? undefined : 'success', when: ago(sy.finished, now), what: sy.result === 'failed' ? 'failed' : sy.result === 'paused' ? 'paused for the backup' : sy.result === 'skipped' ? 'not used' : `${sy.files || 0} new file${sy.files === 1 ? '' : 's'}` });
+  else rows.push({ id: 'sync', label: 'Last sync', icon: 'mdi-minus-circle-outline', when: 'not yet', what: '' });
+  if (ck && ck.finished) { const wait = !(ck.only_cloud || 0) && !(ck.differ || 0) && (ck.only_local || 0) > 0; rows.push({ id: 'check', label: 'Last check', icon: ck.result === 'ok' || wait ? 'mdi-check-circle' : 'mdi-alert-circle-outline', color: ck.result === 'ok' || wait ? 'success' : 'warning', when: ago(ck.finished, now), what: ck.result === 'ok' ? 'match' : wait ? `${ck.only_local} waiting to upload` : ck.result === 'failed' ? 'failed' : `${(ck.only_cloud || 0) + (ck.only_local || 0) + (ck.differ || 0)} differ` }); }
+  else rows.push({ id: 'check', label: 'Last check', icon: 'mdi-minus-circle-outline', when: 'not yet', what: '' });
+  if (nextWhen.value) rows.push({ id: 'next', label: 'Next sync', icon: 'mdi-clock-outline', when: nextWhen.value, what: '' });
+  return rows;
 });
 async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function run(fn, label) { busy.value = fn; try { await runAction(fn, label); note.value = { ok: true, text: `${label} started. Progress appears here.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(() => { busy.value = ''; load(); }, 3000); }
@@ -108,7 +129,10 @@ let timer; onMounted(() => { load(); timer = setInterval(load, 10000); }); onUnm
 </script>
 
 <style scoped>
-.frow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
+.facts th { font-weight: 500; text-align: left; width: 1%; white-space: nowrap; }
+.facts, .folders { background: transparent; }
+.diff span { display: block; }
+.srow.done { padding: 4px 0; align-items: center; }
 .srow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
 .path { word-break: break-all; }
 .spin { animation: spin 1.2s linear infinite; }

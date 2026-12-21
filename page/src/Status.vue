@@ -14,10 +14,10 @@
           <div v-for="r in sum.items.filter((x, i) => i > 0 && x.level !== 'note')" :key="r.why" class="text-body-1 mt-1" data-test="hero-reason"><v-icon size="small" class="mr-1">mdi-circle-small</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-for="r in sum.items.filter((x) => x.level === 'note')" :key="r.why" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-if="!sum.reasons.length && !sum.notes.length && !sum.strips.length && sum.level === 'ok'" class="text-body-1">Everything the plugin checks looks healthy.</div>
-          <div class="text-body-2 mt-1">
-            <span v-if="newest">Last backup {{ ago(newest, status && status.now) }}. </span>
-            <span v-if="next">Next backup {{ nextText }}.</span>
-            <span v-else-if="status && !status.enabled">Automatic backups are off.</span>
+          <div class="d-flex flex-wrap mt-2" style="gap: 8px" data-test="hero-facts">
+            <v-chip v-if="newest" size="small" variant="tonal" prepend-icon="mdi-history">Last backup {{ ago(newest, status && status.now) }}</v-chip>
+            <v-chip v-if="next" size="small" variant="tonal" prepend-icon="mdi-clock-outline">Next backup {{ nextText }}</v-chip>
+            <v-chip v-else-if="status && !status.enabled" size="small" variant="tonal" prepend-icon="mdi-pause-circle-outline">Automatic backups are off</v-chip>
           </div>
         </div>
         <div class="d-flex flex-column" style="gap: 8px">
@@ -44,14 +44,16 @@
     <!-- recovery readiness -->
     <h3 class="text-subtitle-1 mb-2">Recovery readiness</h3>
     <v-card class="pa-4 mb-4" data-test="readiness">
-      <div class="text-body-2 mb-2">For each way the NAS can fail: has the way back been <b>proven</b> recently? A backup nobody has restored is only a hope.</div>
-      <div v-for="i in ready" :key="i.id" class="row-item" :data-test="'ready-' + i.id">
-        <div class="d-flex align-center" style="min-width: 0; gap: 8px">
-          <v-icon :color="readyColor[i.state]" size="small">{{ readyIcon[i.state] }}</v-icon>
-          <div><b>{{ i.title }}</b><div class="text-caption">{{ i.detail }}</div></div>
-        </div>
-        <div class="text-caption text-right">{{ i.proven ? `proven ${ago(i.proven, status && status.now)}` : readyWord[i.state] }}<div v-if="i.how" class="text-medium-emphasis">{{ i.how }}</div></div>
-      </div>
+      <v-table density="compact" class="ready-table">
+        <thead><tr><th colspan="2">If this fails <v-tooltip location="bottom" max-width="320"><template #activator="{ props }"><v-icon v-bind="props" size="x-small" tabindex="0" aria-label="About this table" data-test="ready-info">mdi-information-outline</v-icon></template>Has the way back been proven recently? A backup nobody has restored is only a hope.</v-tooltip></th><th class="text-right">Proven</th></tr></thead>
+        <tbody>
+          <tr v-for="i in ready" :key="i.id" :data-test="'ready-' + i.id">
+            <td style="width: 1%"><v-icon :color="readyColor[i.state]" size="small">{{ readyIcon[i.state] }}</v-icon></td>
+            <td><b>{{ i.title }}</b><div class="text-caption">{{ i.detail }}</div></td>
+            <td class="text-right text-caption">{{ i.proven ? ago(i.proven, status && status.now) : readyWord[i.state] }}<div v-if="i.how" class="text-medium-emphasis">{{ i.how }}</div></td>
+          </tr>
+        </tbody>
+      </v-table>
       <div class="d-flex flex-wrap mt-3" style="gap: 8px" data-test="rehearse-buttons">
         <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal'" @click="act('run_rehearsal', 'Restore rehearsal')">Check settings restore now</v-btn>
         <v-btn size="small" variant="outlined" :loading="busy === 'run_rehearsal_apps'" @click="act('run_rehearsal_apps', 'App recovery rehearsal')">Rehearse the next app now</v-btn>
