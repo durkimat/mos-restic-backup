@@ -6,12 +6,16 @@
 #   sync             push new local files up (mode keep_both: copy; cloud_only: move; local_only: nothing)
 #   pull             bring files that exist only in the cloud down to the local staging folder (never deletes)
 #   check            compare both sides by name and size, both ways, and measure each side
+#   verify           the same, but comparing each file's content hash too (slow: reads every local file)
 #   setup-plan       read-only checklist of what a new system still needs
 #   mkdirs           create the media folders in the staging area
 #   retire-legacy    switch off an older media-mover cron job so two jobs do not fight
 # Nothing here ever deletes a media file except `sync` in cloud_only mode, which removes the local copy of a file
 # only after rclone has verified the upload. Settings: media.* (see settings.default.json).
-# Overrides for tests: MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON.
+# Speed: the cloud is several accounts joined together, so every folder listing costs several round trips. Sync therefore keeps a
+# local manifest per folder (path, size, time of every file known to be in the cloud) and only contacts the cloud about files
+# that are not in it. A clean check (or a full sync run) writes the manifest.
+# Overrides for tests: MRB_MEDIA_LOCK, MRB_MEDIA_PORT, MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init media
@@ -28,6 +32,10 @@ rcl() { nice -n 10 ionice -c3 "$RCB" --config "${RCONF:-/dev/null}" "$@"; }
 need_cfg() { [ -n "$REMOTE" ] && [ -n "$STAGING" ] && [ ${#DIRS[@]} -gt 0 ] || { log "media settings are incomplete (remote, staging, folders)"; return 1; }; }
 TMP=$(mktemp -d); mrb_atexit 'rm -rf "$TMP"'
 bytes() { numfmt --to=iec "$1" 2>/dev/null || echo "$1"; }
+RCP=${MRB_MEDIA_PORT:-5581}   # rclone control ports used while a job runs: this one and the next
+TAB=$'\t'; MANI=$STATE_DIR/media-manifest
+# list_local <dir> [more rclone flags]: every file under the staging folder as path<TAB>size<TAB>time, sorted
+list_local() { local d=$1; shift; rcl lsf -R --files-only --format pst --separator "$TAB" "${EX[@]}" "$@" "$STAGING/$d" 2>/dev/null | LC_ALL=C sort; }
 
 # ---- facts ---------------------------------------------------------------------------------------------------
 facts() {
@@ -62,7 +70,7 @@ facts() {
 }
 
 # ---- one run at a time; show what it is doing -------------------------------------------------------------------
-lock_run() { exec 9>/tmp/media-mover.lock; flock -n 9 || { log "another media job is running, exiting"; status_set '.media.deferred={at:$t,reason:"another media job is running"}' --arg t "$(date -Is)"; exit 0; }; }
+lock_run() { exec 9>"${MRB_MEDIA_LOCK:-/tmp/media-mover.lock}"; flock -n 9 || { log "another media job is running, exiting"; status_set '.media.deferred={at:$t,reason:"another media job is running"}' --arg t "$(date -Is)"; exit 0; }; }
 WATCH=
 watch_start() {   # watch_start <kind> <dir> <port>: publish what rclone is doing, every 10 seconds
   local kind=$1 dir=$2 port=$3
@@ -74,7 +82,7 @@ watch_start() {   # watch_start <kind> <dir> <port>: publish what rclone is doin
   WATCH=$!
 }
 watch_stop() { [ -n "$WATCH" ] && { pkill -P "$WATCH" 2>/dev/null; kill "$WATCH" 2>/dev/null; WATCH=; }; status_set 'del(.media.running)'; }
-run_flags() { FL=("${EX[@]}" --ignore-existing --transfers "${1:-2}" --checkers 4 --tpslimit 5 --onedrive-chunk-size 10M --max-duration "$MAXD" --cutoff-mode soft --bwlimit "$BW" -v --stats 5m --stats-one-line --log-file "$MRB_LOG"); }
+run_flags() { FL=(--ignore-existing --transfers "${1:-2}" --checkers 4 --tpslimit 5 --onedrive-chunk-size 10M --max-duration "$MAXD" --cutoff-mode soft --bwlimit "$BW" -v --stats 5m --stats-one-line --log-file "$MRB_LOG"); }
 
 # ---- sync: push what is new ---------------------------------------------------------------------------------------
 do_sync() {
@@ -84,21 +92,37 @@ do_sync() {
   [ "$STAGING_OK" = true ] || { sync_fail "the staging folder $STAGING is missing"; return 1; }
   [ "$MOUNT_OK" = true ] || { sync_fail "the cloud mount is not answering, so nothing was sent"; return 1; }
   [ "$CLOUD_OK" = true ] || { sync_fail "the cloud is not reachable${CLOUD_MSG:+ ($CLOUD_MSG)}"; return 1; }
-  local verb=copy files=0 d rc t0=$SECONDS L0; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
-  run_flags 2; FL+=(--min-age "$MIN_AGE" --no-traverse)
+  local verb=copy files=0 d rc t0=$SECONDS L0 looked=0 fresh=0 method=manifest; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
+  run_flags 2; mkdir -p "$MANI"
   log "=== media sync start ($MODE) ==="
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || continue
-    watch_start sync "$d" 5581
-    "$RCB" --config "${RCONF:-/dev/null}" "$verb" "$STAGING/$d" "${REMOTE}$d" "${FL[@]}" --rc --rc-addr 127.0.0.1:5581 --rc-no-auth > /dev/null 2>&1 < /dev/null
+    local mf="$MANI/$d.tsv" cur="$TMP/cur.$d" delta="$TMP/delta.$d" args=("${FL[@]}") full=false
+    if [ "$MODE" = cloud_only ]; then
+      args+=("${EX[@]}" --min-age "$MIN_AGE" --no-traverse)   # a move empties the local folder, so only a few files are ever looked up
+    else
+      list_local "$d" --min-age "$MIN_AGE" > "$cur"; looked=$((looked + $(wc -l < "$cur")))
+      if [ -f "$mf" ]; then
+        comm -13 "$mf" "$cur" | cut -f1 > "$delta"
+        if [ ! -s "$delta" ]; then log "$d: nothing new since the last run ($(wc -l < "$cur") files compared with the manifest)"; cp "$cur" "$mf"; continue; fi
+        fresh=$((fresh + $(wc -l < "$delta"))); log "$d: $(wc -l < "$delta") file(s) are new or changed since the last run"
+        args+=(--files-from-raw "$delta" --no-traverse)   # the list is already filtered (folders skipped, min age), and rclone allows no other filter with it
+      else full=true; args+=("${EX[@]}" --min-age "$MIN_AGE"); method=full; log "$d: no manifest yet, comparing with the whole cloud folder once"; fi
+    fi
+    watch_start sync "$d" "$RCP"
+    "$RCB" --config "${RCONF:-/dev/null}" "$verb" "$STAGING/$d" "${REMOTE}$d" "${args[@]}" --rc --rc-addr 127.0.0.1:$RCP --rc-no-auth > /dev/null 2>&1 < /dev/null
     rc=$?; watch_stop
     [ $rc -ne 0 ] && log "rclone $verb $d exited $rc"
+    # the manifest only moves forward after a run that finished cleanly, so an interrupted run is simply repeated
+    if [ "$MODE" != cloud_only ]; then
+      if [ $rc -eq 0 ]; then cp "$cur" "$mf"; elif [ "$full" = true ]; then log "$d: no manifest written, the next run will compare again"; fi
+    fi
   done
   # what was sent: count from the log of this run
   files=$(tail -n +$((L0 + 1)) "$MRB_LOG" | grep -c ": Copied (new)")
   if [ "$RC_OK" = true ] && [ "$files" -gt 0 ]; then curl -s -m60 -XPOST "$RCADDR/vfs/refresh" -d recursive=false >/dev/null 2>&1; log "refreshed the mount's directory cache"; fi
-  status_set '.media.sync={result:"ok",finished:$t,started:$st,mode:$m,files:$f,seconds:$s,message:$msg}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson f "$files" --argjson s "$((SECONDS - t0))" \
-    --arg msg "$([ "$MODE" = cloud_only ] && echo "Moved $files new file(s) to the cloud." || echo "Copied $files new file(s) to the cloud; the local copies stay.")"
+  status_set '.media.sync={result:"ok",finished:$t,started:$st,mode:$m,files:$f,seconds:$s,method:$me,compared:$lk,message:$msg}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson f "$files" --argjson s "$((SECONDS - t0))" --arg me "$method" --argjson lk "$looked" \
+    --arg msg "$([ "$MODE" = cloud_only ] && echo "Moved $files new file(s) to the cloud." || { [ "$files" -eq 0 ] && [ "$fresh" -eq 0 ] && echo "Nothing new: $looked files compared with the saved list, the cloud was not contacted." || echo "Copied $files new file(s) to the cloud; the local copies stay."; })"
   mrb_alert_clear media_sync; status_set 'del(.media.deferred)'
   log "=== media sync done: $files file(s) ($MODE) ==="
 }
@@ -113,8 +137,8 @@ do_pull() {
   local d t0=$SECONDS; run_flags 4
   log "=== media pull start ==="
   for d in "${DIRS[@]}"; do
-    mkdir -p "$STAGING/$d"; watch_start pull "$d" 5582
-    "$RCB" --config "${RCONF:-/dev/null}" copy "${REMOTE}$d" "$STAGING/$d" "${FL[@]}" --rc --rc-addr 127.0.0.1:5582 --rc-no-auth > /dev/null 2>&1 < /dev/null
+    mkdir -p "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
+    "$RCB" --config "${RCONF:-/dev/null}" copy "${REMOTE}$d" "$STAGING/$d" "${EX[@]}" "${FL[@]}" --rc --rc-addr 127.0.0.1:$((RCP + 1)) --rc-no-auth > /dev/null 2>&1 < /dev/null
     watch_stop
   done
   status_set '.media.pull={result:"ok",finished:$t,started:$st,seconds:$s,message:"Files that were only in the cloud have been copied here. Nothing was deleted."}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --argjson s "$((SECONDS - t0))"
@@ -122,44 +146,52 @@ do_pull() {
 }
 
 # ---- check: compare both sides --------------------------------------------------------------------------------------
-parse_check() { # parse_check <output> <what>
-  local m x; m=$(printf '%s' "$1" | sed -n 's/.*: \([0-9][0-9]*\) matching files.*/\1/p' | tail -1); x=$(printf '%s' "$1" | sed -n 's/.*: \([0-9][0-9]*\) files missing.*/\1/p' | tail -1)
-  echo "${m:-0} ${x:-0}"
-}
+# One listing of each side per folder (not one check per direction), compared here. HASH=1 (verify) adds each file's QuickXorHash,
+# which the cloud stores and the local side has to read the file to compute.
 do_check() {
   need_cfg || exit 1
   lock_run; RUN_STARTED=$(date -Is); facts
+  local what=check; [ -n "${HASH:-}" ] && what=verify
   [ "$STAGING_OK" = true ] && [ "$MOUNT_OK" = true ] && [ "$CLOUD_OK" = true ] || { status_set '.media.check={result:"failed",finished:$t,message:"The staging folder, the mount or the cloud is not available, so the two sides could not be compared."}' --arg t "$(date -Is)"; return 1; }
-  local d out1 out2 m1 x1 m2 x2 dirs='{}' oc=0 ol=0 t0=$SECONDS lb lf cb cf size; log "=== media check start ==="
+  local d dirs='{}' oc=0 ol=0 df=0 t0=$SECONDS m x y z lb lf cb cf cf_fmt=ps hf=() lsum csum; log "=== media $what start ==="
+  [ -n "${HASH:-}" ] && { cf_fmt=psh; hf=(--hash quickxor); }
+  mkdir -p "$MANI"; mkdir -p "$STAGING" 2>/dev/null
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || mkdir -p "$STAGING/$d"
-    watch_start check "$d" 5583
-    out1=$("$RCB" --config "${RCONF:-/dev/null}" check "${REMOTE}$d" "$STAGING/$d" --size-only --one-way "${EX[@]}" --min-age "$MIN_AGE" --checkers 4 --tpslimit 5 --rc --rc-addr 127.0.0.1:5583 --rc-no-auth 2>&1 < /dev/null)
-    out2=$("$RCB" --config "${RCONF:-/dev/null}" check "$STAGING/$d" "${REMOTE}$d" --size-only --one-way "${EX[@]}" --min-age "$MIN_AGE" --checkers 4 --tpslimit 5 --rc --rc-addr 127.0.0.1:5583 --rc-no-auth 2>&1 < /dev/null)
-    watch_stop
-    read -r m1 x1 < <(parse_check "$out1"); read -r m2 x2 < <(parse_check "$out2")
-    size=$("$RCB" --config "${RCONF:-/dev/null}" size "$STAGING/$d" "${EX[@]}" --json 2>/dev/null); lb=$(echo "$size" | jq -r '.bytes // 0'); lf=$(echo "$size" | jq -r '.count // 0')
-    size=$("$RCB" --config "${RCONF:-/dev/null}" size "${REMOTE}$d" "${EX[@]}" --json 2>/dev/null); cb=$(echo "$size" | jq -r '.bytes // 0'); cf=$(echo "$size" | jq -r '.count // 0')
-    oc=$((oc + x1)); ol=$((ol + x2))
-    dirs=$(echo "$dirs" | jq -c --arg d "$d" --argjson m "$m1" --argjson oc "$x1" --argjson ol "$x2" --argjson lb "$lb" --argjson lf "$lf" --argjson cb "$cb" --argjson cf "$cf" '.[$d]={matching:$m,only_cloud:$oc,only_local:$ol,local_bytes:$lb,local_files:$lf,cloud_bytes:$cb,cloud_files:$cf}')
-    printf '%s\n' "$out1" "$out2" | grep -E "ERROR|NOTICE" | head -20 >> "$MRB_LOG"
+    status_set '.media.running={kind:"check",dir:$d,started:$st,bytes:0,total_bytes:0,speed:0,files:0,eta:null,transferring:[]}' --arg d "$d" --arg st "$RUN_STARTED"
+    # local: path, size, time[, hash]; cloud: path, size[, hash]. Files younger than min_age are left out of both sides.
+    rcl lsf -R --files-only --format "pst${HASH:+h}" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" "$STAGING/$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/l.$d"; local lrc=${PIPESTATUS[0]}
+    timeout 4h "$RCB" --config "${RCONF:-/dev/null}" lsf -R --files-only --format "$cf_fmt" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" --tpslimit 10 "${REMOTE}$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/c.$d"; local crc=${PIPESTATUS[0]}
+    if [ "$lrc" -ne 0 ] || [ "$crc" -ne 0 ]; then status_set 'del(.media.running)'; status_set '.media.check={result:"failed",finished:$t,message:"A folder could not be listed, so the two sides could not be compared."}' --arg t "$(date -Is)"; log "check failed: listing $d (local $lrc, cloud $crc)"; return 1; fi
+    # path<TAB>size[<TAB>hash] for the local side, then compare
+    awk -F'\t' -v OFS='\t' -v H="${HASH:+1}" '{print $1,$2,(H?$4:"")}' "$TMP/l.$d" > "$TMP/l2.$d"
+    awk -F'\t' -v OFS='\t' -v H="${HASH:+1}" '{print $1,$2,(H?$3:"")}' "$TMP/c.$d" > "$TMP/c2.$d"
+    read -r m x y z < <(awk -F'\t' 'NR==FNR{c[$1]=$2 "\t" $3; next} {k=$2 "\t" $3; if($1 in c){ if(c[$1]==k) m++; else d++; delete c[$1] } else ol++} END{for(p in c) oc++; print m+0, oc+0, ol+0, d+0}' "$TMP/c2.$d" "$TMP/l2.$d")
+    lsum=$(awk -F'\t' '{b+=$2; n++} END{print b+0, n+0}' "$TMP/l2.$d"); csum=$(awk -F'\t' '{b+=$2; n++} END{print b+0, n+0}' "$TMP/c2.$d")
+    read -r lb lf <<< "$lsum"; read -r cb cf <<< "$csum"
+    oc=$((oc + x)); ol=$((ol + y)); df=$((df + z))
+    dirs=$(echo "$dirs" | jq -c --arg d "$d" --argjson m "$m" --argjson oc "$x" --argjson ol "$y" --argjson df "$z" --argjson lb "$lb" --argjson lf "$lf" --argjson cb "$cb" --argjson cf "$cf" '.[$d]={matching:$m,only_cloud:$oc,only_local:$ol,differ:$df,local_bytes:$lb,local_files:$lf,cloud_bytes:$cb,cloud_files:$cf}')
+    # everything here is in the cloud: remember that, so the nightly sync need not ask the cloud again
+    if [ "$y" -eq 0 ] && [ "$z" -eq 0 ]; then cut -f1-3 "$TMP/l.$d" > "$MANI/$d.tsv"; else rm -f "$MANI/$d.tsv"; fi
   done
+  status_set 'del(.media.running)'
   # what else lives in the staging area: kept here only, not mirrored
   local extras='[]' e name eb
   for e in "$STAGING"/* "$STAGING"/.[!.]*; do
     [ -d "$e" ] || continue; name=$(basename "$e"); case " ${DIRS[*]} " in *" $name "*) continue ;; esac
     eb=$(du -sb "$e" 2>/dev/null | cut -f1); extras=$(echo "$extras" | jq -c --arg n "$name" --argjson b "${eb:-0}" '. + [{name:$n,bytes:$b}]')
   done
-  local res=ok msg="Both sides match."
+  local res=ok msg="Both sides match."; [ -n "${HASH:-}" ] && msg="Both sides match, contents included."
+  local dtxt=; [ "$df" -gt 0 ] && dtxt=", $df differ${HASH:+ in content or size}"
   case "$MODE" in
-    keep_both) [ $((oc + ol)) -eq 0 ] || { res=differences; msg="$oc file(s) only in the cloud, $ol only here."; } ;;
-    cloud_only) [ "$ol" -eq 0 ] || { res=differences; msg="$ol file(s) here have not been uploaded yet."; } ;;
+    keep_both) [ $((oc + ol + df)) -eq 0 ] || { res=differences; msg="$oc file(s) only in the cloud, $ol only here$dtxt."; } ;;
+    cloud_only) [ $((ol + df)) -eq 0 ] || { res=differences; msg="$ol file(s) here have not been uploaded yet$dtxt."; } ;;
     local_only) msg="Kept here only; nothing to compare." ;;
   esac
-  status_set '.media.check={result:$r,finished:$t,started:$st,mode:$m,seconds:$s,only_cloud:$oc,only_local:$ol,dirs:$d,message:$msg}' --arg r "$res" --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson s "$((SECONDS - t0))" --argjson oc "$oc" --argjson ol "$ol" --argjson d "$dirs" --arg msg "$msg"
+  status_set '.media.check={result:$r,finished:$t,started:$st,mode:$m,seconds:$s,only_cloud:$oc,only_local:$ol,differ:$df,hashes:$h,dirs:$d,message:$msg}' --arg r "$res" --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson s "$((SECONDS - t0))" --argjson oc "$oc" --argjson ol "$ol" --argjson df "$df" --argjson h "$([ -n "${HASH:-}" ] && echo true || echo false)" --argjson d "$dirs" --arg msg "$msg"
   status_set '.media.extras=$x' --argjson x "$extras"
   [ "$res" = ok ] && mrb_alert_clear media_check || mrb_alert media_check "Media library: $msg"
-  log "=== media check done: $res ($msg) ==="
+  log "=== media $what done: $res ($msg) in $((SECONDS - t0))s ==="
 }
 
 # ---- set-up: what a new system still needs ------------------------------------------------------------------------------
@@ -208,8 +240,9 @@ case "$CMD" in
   sync) do_sync ;;
   pull) do_pull ;;
   check) do_check ;;
+  verify) HASH=1 do_check ;;
   setup-plan) need_cfg || exit 1; do_plan ;;
   mkdirs) do_mkdirs ;;
   retire-legacy) do_retire ;;
-  *) echo "usage: $0 status | sync | pull | check | setup-plan | mkdirs | retire-legacy" >&2; exit 1 ;;
+  *) echo "usage: $0 status | sync | pull | check | verify | setup-plan | mkdirs | retire-legacy" >&2; exit 1 ;;
 esac

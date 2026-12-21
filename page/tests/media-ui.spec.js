@@ -78,6 +78,7 @@ describe('media page', () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
     await click(q('[data-test=media-sync]')); expect(fn('run_media_sync')).toBe(1);
     await click(q('[data-test=media-check]')); expect(fn('run_media_check')).toBe(1);
+    await click(q('[data-test=media-verify]')); expect(fn('run_media_verify')).toBe(1);
     await click(q('[data-test=media-pull]')); expect(text()).toContain('Bring missing files down?'); expect(fn('run_media_pull')).toBe(0);
     await click(q('[data-test=pull-go]')); expect(fn('run_media_pull')).toBe(1);
   });

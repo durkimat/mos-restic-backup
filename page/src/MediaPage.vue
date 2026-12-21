@@ -26,6 +26,7 @@
           <v-btn size="small" color="primary" variant="tonal" :loading="busy === 'run_media_sync'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-upload-outline" data-test="media-sync" @click="run('run_media_sync', 'Media sync')">{{ mode === 'cloud_only' ? 'Move to the cloud now' : 'Sync now' }}</v-btn>
           <v-btn v-if="mode !== 'cloud_only'" size="small" variant="outlined" :loading="busy === 'run_media_pull'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-download-outline" data-test="media-pull" @click="pullAsk = true">Bring missing files down…</v-btn>
           <v-btn size="small" variant="outlined" :loading="busy === 'run_media_check'" :disabled="mover.state === 'running'" prepend-icon="mdi-compare" data-test="media-check" @click="run('run_media_check', 'Media check')">Check both sides now</v-btn>
+          <v-btn size="small" variant="text" :loading="busy === 'run_media_verify'" :disabled="mover.state === 'running'" prepend-icon="mdi-shield-check-outline" data-test="media-verify" @click="run('run_media_verify', 'Content check')">Compare contents too (slow)</v-btn>
         </div>
       </v-card>
 

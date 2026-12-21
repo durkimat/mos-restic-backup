@@ -26,9 +26,10 @@ Many media servers share one layout: new files land in a **local staging folder*
 | Command | What it does |
 |---|---|
 | `status` | Read-only facts every 30 minutes: mount answering, rc answering, cloud reachable, how the pool is built (branches and policies, read from the mergerfs command line), free space. |
-| `sync` | The mover. One run at a time (`/tmp/media-mover.lock`, the same lock the old script used). Skips files younger than `min_age`. Never overwrites a cloud file (`--ignore-existing`). Publishes what rclone is doing every 10 seconds (`.media.running`). |
+| `sync` | The mover. One run at a time (`/tmp/media-mover.lock`, the same lock the old script used). Skips files younger than `min_age`. Never overwrites a cloud file (`--ignore-existing`). Publishes what rclone is doing every 10 seconds (`.media.running`). In `keep_both` it keeps a saved list per folder (`state/media-manifest/<folder>.tsv`: path, size, time of every file known to be in the cloud) and only asks the cloud about files that are not on it, so a night with nothing new makes no cloud calls. Without a list it compares with the whole cloud folder once, then saves one. The list moves forward only after a clean run. |
 | `pull` | Brings cloud-only files down. Never deletes. Refused in `cloud_only`. |
-| `check` | Compares both sides by name and size, both ways, measures each side and lists the folders that are kept here only (such as `downloads`). Weekly. |
+| `check` | Compares both sides by name and size, both ways, measures each side and lists the folders that are kept here only (such as `downloads`). One listing of each side per folder, compared locally (the cloud is several accounts joined, so each listing is slow, and one listing instead of four is a large saving). A folder with nothing only-local writes the saved list that `sync` uses; a folder with differences deletes it, so the next sync does the full comparison. Weekly. |
+| `verify` | The same, but each file's QuickXorHash is compared too, which catches a copy whose size is right but whose content is not. The cloud stores the hash; the local side must read every file, so it is slow and run by hand ("Compare contents too" on the Media page). |
 | `setup-plan` | Read-only checklist for a new system: rclone, remote, reachable, mount, staging folders, the combined pool, and any old mover job. |
 | `mkdirs`, `retire-legacy` | The two safe fixes the plugin does itself: create the folders, switch off an older `media-mover.sh` cron entry. |
 

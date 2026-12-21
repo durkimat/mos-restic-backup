@@ -68,6 +68,7 @@ run_rebuild_plan()   { _detach bash "$ENGINE_DIR/mrb-rebuild.sh" plan; }
 run_media_sync()    { _detach bash "$ENGINE_DIR/mrb-media.sh" sync; }
 run_media_pull()    { _detach bash "$ENGINE_DIR/mrb-media.sh" pull; }
 run_media_check()   { _detach bash "$ENGINE_DIR/mrb-media.sh" check; }
+run_media_verify()  { _detach bash "$ENGINE_DIR/mrb-media.sh" verify; }
 run_media_plan()    { _detach bash "$ENGINE_DIR/mrb-media.sh" setup-plan; }
 run_flash_compare() { _detach bash "$ENGINE_DIR/mrb-boot-test.sh" compare; }
 run_boot_test()     { _detach bash "$ENGINE_DIR/mrb-boot-test.sh" boot; }   # reboots the NAS into the spare flash and back

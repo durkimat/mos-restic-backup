@@ -12,7 +12,7 @@ settings() { # settings <mode> [extra jq filter]
  "media":{"enabled":true,"mode":"$1","remote":"$T/cloud/","staging":"$T/staging","mount":"$T/mount","pool":"$T/pool","dirs":["movies","TV"],"min_age":"2h","bandwidth_limit":"off","max_duration":"1h","rc":"127.0.0.1:59999","rclone_binary":"$RB","rclone_config":"$T/rclone.conf"}}
 JSON
 }
-export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
+export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_PORT=25581 MRB_MEDIA_LOCK=$T/lock MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
 fail=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
 t() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$3', want '$2')"; }
 st() { jq -r "$1" "$T/log/status.json"; }
@@ -67,6 +67,24 @@ t "nothing in the cloud was removed" 1 "$(ls "$T/cloud/movies/D/d.mkv" | wc -l)"
 M sync; M check; t "after a sync and a pull both sides match" ok "$(st '.media.check.result')"
 t "and the alert clears" null "$(st '.alerts.media_check')"
 
+# ---- the saved list: nothing new means the cloud is not asked
+t "a clean check saved a list of what is in the cloud" 1 "$(ls "$T/log/state/media-manifest/movies.tsv" 2>/dev/null | wc -l)"
+M sync
+t "with nothing new, sync only compares with the saved list" manifest "$(st '.media.sync.method')"; t "and copies nothing" 0 "$(st '.media.sync.files')"; t "and says the cloud was not contacted" true "$(st '.media.sync.message | contains("not contacted")')"
+mk movies/H/h.mkv fresh2; old "$T/staging/movies/H/h.mkv"; M sync
+t "a new file after the list was saved is copied" "movies/H/h.mkv fresh2" "$(cat "$T/cloud/movies/H/h.mkv" 2>/dev/null)"; t "and only that one" 1 "$(st '.media.sync.files')"
+rm "$T/cloud/movies/H/h.mkv"; M sync
+t "a file that vanished from the cloud is not noticed by the quick run" 0 "$(ls "$T/cloud/movies/H/h.mkv" 2>/dev/null | wc -l)"
+M check; t "but the next full check finds it" 1 "$(st '.media.check.only_local')"
+t "and drops the saved list for that folder" 0 "$(ls "$T/log/state/media-manifest/movies.tsv" 2>/dev/null | wc -l)"
+M sync; t "so the following sync puts it back" "movies/H/h.mkv fresh2" "$(cat "$T/cloud/movies/H/h.mkv" 2>/dev/null)"; t "using the slow full comparison once" full "$(st '.media.sync.method')"
+M check; t "and the list is saved again" ok "$(st '.media.check.result')"
+# same size, different content: only the content check sees it
+mkdir -p "$T/cloud/movies/V"; echo aaaa > "$T/cloud/movies/V/v.mkv"; mk movies/V/v.mkv bbbb; echo bbbb > "$T/staging/movies/V/v.mkv"; old "$T/staging/movies/V/v.mkv" "$T/cloud/movies/V/v.mkv"
+M check; t "a normal check calls same-size files equal" ok "$(st '.media.check.result')"
+M verify; t "the content check finds a file whose content differs" 1 "$(st '.media.check.differ')"; t "and reports differences" differences "$(st '.media.check.result')"; t "and that it compared contents" true "$(st '.media.check.hashes')"
+rm -rf "$T/cloud/movies/V" "$T/staging/movies/V"; M verify; t "when they agree the content check is ok" ok "$(st '.media.check.result')"
+
 # ---- cloud only: move, remove the local copy after the upload
 settings cloud_only; mk movies/F/f.mkv moveme; old "$T/staging/movies/F/f.mkv"; M sync
 t "a file is uploaded" "movies/F/f.mkv moveme" "$(cat "$T/cloud/movies/F/f.mkv" 2>/dev/null)"
@@ -82,7 +100,7 @@ t "local only sends nothing" 0 "$(ls "$T/cloud/movies/G/g.mkv" 2>/dev/null | wc 
 settings keep_both; MRB_MEDIA_NOMOUNTCHECK= M sync
 t "a mount that is not mounted stops the sync" failed "$(st '.media.sync.result')"; t "with a clear reason" true "$(st '.media.sync.message | contains("mount")')"
 t "and an alert" true "$(st '.alerts.media_sync != null')"
-( exec 8>/tmp/media-mover.lock; flock 8; M sync ); t "a second job waits when one is running" "another media job is running" "$(st '.media.deferred.reason')"
+( exec 8>$T/lock; flock 8; M sync ); t "a second job waits when one is running" "another media job is running" "$(st '.media.deferred.reason')"
 
 # ---- set-up
 cat > "$T/cron.json" <<JSON
