@@ -39,9 +39,9 @@ CHANGED=$(echo "$OUT" | grep -c '^[<>c]')
 log "rsync done: $CHANGED file change(s)$([ $DRY -eq 1 ] && echo ' (dry run)')"
 
 NEW=$(mktemp); mrb_atexit 'rm -f "$NEW"'; cp /boot/grub/grub.cfg "$NEW"
-if grep -q 'BOOT_LABEL=' "$NEW"; then sed -i -E "s/BOOT_LABEL=[\"']?[A-Za-z0-9_.-]+[\"']?/BOOT_LABEL=$LABEL/g" "$NEW"
-else sed -i '/^menuentry "MOS"/,/^}/{ /^[[:space:]]*linux[[:space:]]/ s/$/ BOOT_LABEL='"$LABEL"'/ }' "$NEW"; fi
-grep -q 'panic=' "$NEW" || sed -i '/^menuentry "MOS"/,/^}/{ /^[[:space:]]*linux[[:space:]]/ s/$/ panic=60/ }' "$NEW"   # a kernel panic restarts the NAS instead of hanging
+# BOOT_LABEL has to be the last word on the boot line: the early boot code reads the label up to the next "=", so
+# "BOOT_LABEL=X panic=60" is read as the label "X panic" and the spare cannot find itself. panic=60 makes a crash restart the NAS.
+sed -i -E "/^menuentry \"MOS\"/,/^}/{ /^[[:space:]]*linux[[:space:]]/ { s/[[:space:]]+BOOT_LABEL=[^[:space:]]*//g; /panic=/! s/\$/ panic=60/; s/\$/ BOOT_LABEL=$LABEL/ } }" "$NEW"
 grep -q "BOOT_LABEL=$LABEL" "$NEW" || { log "FAILED: could not build grub.cfg with BOOT_LABEL=$LABEL"; mrb_alert flash_sync "Second flash: could not set boot label"; exit 1; }
 if ! cmp -s "$NEW" "$MNT/grub/grub.cfg"; then log "grub.cfg: $([ $DRY -eq 1 ] && echo would update || echo updating)"; [ $DRY -eq 0 ] && cp "$NEW" "$MNT/grub/grub.cfg"; fi
 

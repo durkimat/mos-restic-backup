@@ -114,6 +114,12 @@ describe('boot test note', () => {
     expect(bootTestNote({ now: at(0), boot_test: { deferred: { at: at(2), mode: 'scheduled', reason: 'r' } } })).toBeNull();
     expect(bootTestNote({ now: at(0), boot_test: { finished: at(1), deferred: { at: at(2), mode: 'manual', reason: 'r' } } })).toBeNull();
     expect(bootTestNote({ now: at(0), boot_test: { deferred: { at: at(300), reason: 'r' } } })).toBeNull();
+    // when a test you started finishes, the spinner gives way to the result
+    const done = (o) => bootTestNote({ now: at(0), boot_test: { mode: 'manual', finished: at(1), ...o } });
+    expect(done({ result: 'failed', message: 'the spare flash did not report back.' })).toMatchObject({ type: 'error', busy: false, text: expect.stringContaining('FAILED') });
+    expect(done({ result: 'ok', message: 'All checks passed.' })).toMatchObject({ type: 'success', busy: false, text: expect.stringContaining('passed') });
+    expect(bootTestNote({ now: at(0), boot_test: { mode: 'manual', result: 'failed', finished: at(7 * 60) } })).toBeNull();
+    expect(bootTestNote({ now: at(0), boot_test: { mode: 'scheduled', result: 'failed', finished: at(1) } })).toBeNull();
     expect(bootTestNote({})).toBeNull();
   });
 });

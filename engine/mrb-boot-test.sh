@@ -56,12 +56,16 @@ compare() {
     norm() { sed -E 's/BOOT_LABEL=[^ "]+//g; s/ panic=[0-9]+//g; s/[[:space:]]+$//' "$1"; }
     if [ -f "$mnt/grub/grub.cfg" ]; then
       grep -q "BOOT_LABEL=$LABEL" "$mnt/grub/grub.cfg" || PROBLEMS+=("the spare's boot menu does not name its own flash ($LABEL)")
+      # the early boot code reads the label up to the next "=", so anything after it on the line breaks the lookup
+      grep -Eq "^[[:space:]]*linux[[:space:]].*BOOT_LABEL=$LABEL[[:space:]]*$" "$mnt/grub/grub.cfg" || PROBLEMS+=("the spare's boot menu has words after BOOT_LABEL, so the spare could not find itself when it starts")
       [ "$(norm "$mnt/grub/grub.cfg")" = "$(norm "$BOOT/grub/grub.cfg")" ] || PROBLEMS+=("the spare's boot menu differs from the main one")
     else PROBLEMS+=("the spare has no grub/grub.cfg"); fi
     # the spare's own boot loader files are made by grub-install and differ from the main flash on purpose
     [ -n "$(ls "$mnt/grub/x86_64-efi" 2>/dev/null)" ] || PROBLEMS+=("the spare's boot loader files (grub/x86_64-efi) are missing")
     [ -s "$mnt/EFI/BOOT/BOOTX64.EFI" ] || PROBLEMS+=("the spare has no EFI/BOOT/BOOTX64.EFI, so a PC cannot start from it")
   fi
+  # let go of the read-only mount now: while it is held, the sync that follows would get the same read-only mount of the flash
+  if [ -z "${MRB_SPARE_MNT:-}" ] && [ -n "$mnt" ]; then umount "$mnt" 2>/dev/null; rmdir "$mnt" 2>/dev/null; fi
   if [ -d "$EFIVARS" ] && [ -n "$part" ] && { [ -z "${MRB_SPARE_MNT:-}" ] || [ -n "${MRB_SPARE_PARTUUID:-}" ]; }; then
     local pu; pu=${MRB_SPARE_PARTUUID:-$(blkid -s PARTUUID -o value "$part" 2>/dev/null)}
     ENTRY=$(python3 -I "$HERE/mrb-efi-entry.py" "$pu" "$EFIVARS" 2>/dev/null) || ENTRY=
@@ -121,7 +125,10 @@ boot_test() {
         '{id:$id,mode:$mode,phase:"armed",armed:$at,armed_epoch:$ep,deadline_epoch:$dl,spare_label:$sl,spare_part:$sp,primary_label:$pl,primary_part:$pp,entry:$e,kernel:$k,containers:$ct,pools:$pools,wait:$w,overall:$o}' > "$MARKER" || { log "cannot write the marker"; return 1; }
   # the spare flash gets the marker through the normal sync, which also proves the sync path
   step syncing
-  if [ -z "${MRB_SKIP_SYNC:-}" ]; then bash "$HERE/mrb-flash-sync.sh" >/dev/null 2>&1; fi
+  if [ -z "${MRB_SKIP_SYNC:-}" ] && ! bash "$HERE/mrb-flash-sync.sh" >/dev/null 2>&1; then
+    log "boot test: the marker could not be copied to the spare flash"; rm -f "$MARKER"; give_up
+    mrb_alert boot_test "Boot test not started: the spare flash could not be updated"; return 1
+  fi
   local bn="$EFIVARS/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c" hexv
   hexv="07000000${entry:2:2}${entry:0:2}"     # attributes, then the entry number as a little-endian 16 bit value
   if [ -d "$EFIVARS" ]; then

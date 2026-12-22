@@ -20,7 +20,7 @@ cat > "$T/boot/config/mos-restic-backup/settings.json" <<JSON
  "boot_test":{"enabled":true,"unattended":false,"defer_while":["$T/busy.lock"],"defer_processes":[],"rclone_rc":"","wait_containers_seconds":2,"overall_seconds":120}}
 JSON
 make_spare() {   # the spare is a copy of the primary with its own boot menu
-  rm -rf "$T/spare"; cp -a "$T/boot" "$T/spare"; sed -i 's|^  linux  /image quiet|  linux  /image quiet BOOT_LABEL=MOS_BACKUP panic=60|' "$T/spare/grub/grub.cfg"; rm -f "$T/spare/config/mos-restic-backup/boot-test.json"
+  rm -rf "$T/spare"; cp -a "$T/boot" "$T/spare"; sed -i 's|^  linux  /image quiet|  linux  /image quiet panic=60 BOOT_LABEL=MOS_BACKUP|' "$T/spare/grub/grub.cfg"; rm -f "$T/spare/config/mos-restic-backup/boot-test.json"
 }
 make_spare
 # firmware boot entries: 0003 = main flash (MBR signature 8120c3e9, partition 1), 0004 = spare (GPT guid)
@@ -77,6 +77,10 @@ t "and the alert clears" null "$(st '.alerts.flash_compare')"
 rm "$T/spare/EFI/BOOT/BOOTX64.EFI"; BT compare; t "a spare that cannot start a PC fails" failed "$(st '.flash.compare.result')"
 make_spare; echo extra > "$T/spare/leftover.txt"; BT compare; t "a file only on the spare is found" failed "$(st '.flash.compare.result')"
 make_spare; sed -i 's/BOOT_LABEL=MOS_BACKUP//' "$T/spare/grub/grub.cfg"; BT compare; t "a boot menu that does not name the spare fails" failed "$(st '.flash.compare.result')"
+make_spare; sed -i 's/quiet panic=60 BOOT_LABEL=MOS_BACKUP/quiet BOOT_LABEL=MOS_BACKUP panic=60/' "$T/spare/grub/grub.cfg"; BT compare; t "a label that is not the last word on the boot line fails" failed "$(st '.flash.compare.result')"
+# the line the sync builds from the main flash's own boot menu: label last, one panic=
+sed -E "/^menuentry \"MOS\"/,/^}/{ /^[[:space:]]*linux[[:space:]]/ { s/[[:space:]]+BOOT_LABEL=[^[:space:]]*//g; /panic=/! s/\$/ panic=60/; s/\$/ BOOT_LABEL=MOS_BACKUP/ } }" "$T/boot/grub/grub.cfg" > "$T/built.cfg"
+t "the sync puts the label last" "  linux  /image quiet panic=60 BOOT_LABEL=MOS_BACKUP" "$(grep -m1 '^[[:space:]]*linux  /image' "$T/built.cfg")"
 make_spare; echo different > "$T/spare/grub/x86_64-efi/normal.mod"; BT compare; t "the spare's own boot loader files may differ" ok "$(st '.flash.compare.result')"
 make_spare; rm -rf "$T/spare/grub/x86_64-efi"; BT compare; t "but a spare with no boot loader files fails" failed "$(st '.flash.compare.result')"
 make_spare; MRB_SPARE_PARTUUID=11111111-2222-3333-4444-555555555555 BT compare

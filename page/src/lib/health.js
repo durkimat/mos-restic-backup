@@ -29,6 +29,15 @@ export function bootTestNote(s) {
   const run = s.boot_test_run;
   if (run) return { type: 'info', busy: true, text: BOOT_STEPS[run.phase] || 'Boot test in progress: the NAS will restart twice (about 10 minutes).' };
   const bt = s.boot_test || {}; const d = bt.deferred;
+  // the spinner above ends when the engine clears boot_test_run, so a test you started yourself says how it went for a few hours
+  const nowMs = new Date(s.now || Date.now()).getTime();
+  const fin = bt.finished ? new Date(bt.finished).getTime() : 0;
+  const deferredAt = d && d.at ? new Date(d.at).getTime() : 0;
+  if (bt.mode === 'manual' && bt.result && fin && nowMs - fin < 6 * 36e5 && fin >= deferredAt) {
+    return bt.result === 'ok'
+      ? { type: 'success', busy: false, text: `The boot test passed. ${bt.message || ''}`.trim() }
+      : { type: 'error', busy: false, text: `The boot test FAILED. ${bt.message || ''}`.trim() };
+  }
   if (!d || (d.mode && d.mode !== 'manual')) return null;
   const at = new Date(d.at).getTime(); const now = new Date(s.now || Date.now()).getTime();
   if (bt.finished && new Date(bt.finished).getTime() > at) return null;
