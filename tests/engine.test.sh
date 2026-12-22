@@ -18,7 +18,9 @@ t() { [ "$2" = "$3" ] && ok "$1" || { bad "$1 (got '$3', want '$2')"; }; }
 act() { echo "{\"_action\":$1}" > "$T/mb.json"; bash "$ENG/mrb-action.sh" "$T/mb.json" >/dev/null 2>&1; jq -r ".actions[\"$2\"] | \"\(.state)\"" "$T/log/status.json"; }
 msg() { jq -r ".actions[\"$1\"].message" "$T/log/status.json"; }
 
+echo '{"alerts":{"backup":{"message":"Backup skipped: busy","since":"2026-01-01T00:00:00+00:00"}}}' > "$T/log/status.json"
 bash "$ENG/mrb-backup.sh" --local >/dev/null 2>&1; t "first backup ok" ok "$(jq -r '.backup.destinations.loc.result' "$T/log/status.json")"
+t "a good backup clears an old skipped alert" null "$(jq -r '.alerts.backup' "$T/log/status.json")"
 t "stats recorded" 1 "$(jq -r '.backup.destinations.loc.stats.snapshots' "$T/log/status.json")"
 bash "$ENG/mrb-backup.sh" --local >/dev/null 2>&1; t "second backup keeps stats and last_ok" 2 "$(jq -r '.backup.destinations.loc.stats.snapshots' "$T/log/status.json")"
 t "running flag cleared" null "$(jq -r '.backup.running' "$T/log/status.json")"

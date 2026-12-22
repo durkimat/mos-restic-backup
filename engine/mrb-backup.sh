@@ -254,7 +254,7 @@ if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then
   log "backup to ${D_NAME[$P]} OK (restic exit $rc)"
   SNAP=$(echo "$SUMMARY" | jq -r '.snapshot_id // empty'); ADDED=$(echo "$SUMMARY" | jq -r '.data_added // 0'); TOTAL=$(echo "$SUMMARY" | jq -r '.total_bytes_processed // 0')
   dest_status "$P" ok ",\"snapshot\":\"$SNAP\",\"bytes_added\":${ADDED:-0},\"bytes_total\":${TOTAL:-0},\"restic_exit\":$rc"
-  mrb_alert_clear "backup_${D_ID[$P]}"
+  mrb_alert_clear backup; mrb_alert_clear "backup_${D_ID[$P]}"   # "backup" = a run that was skipped or aborted
 else
   log "FAILED: backup to ${D_NAME[$P]} exit $rc"; dest_status "$P" failed ""; mrb_alert "backup_${D_ID[$P]}" "Backup to ${D_NAME[$P]} FAILED (restic exit $rc)"; exit 1
 fi
