@@ -131,7 +131,7 @@ function shape(v) {
   v.rclone = { binary: '', config: '', ...(v.rclone || {}) };
   v.alerts = { notify: true, stale_hours: 36, ...(v.alerts || {}) };
   v.schedule = v.schedule || {};
-  v.cpu = { enabled: false, boost: 'limited', max_mhz: 4200, energy: 'balance_power', ...(v.cpu || {}) };
+  v.cpu = { enabled: false, boost: 'limited', max_mhz: 0, energy: 'balance_power', ...(v.cpu || {}) };
   v.wait_for_lock = { file: '', seconds: 0, ...(v.wait_for_lock || {}) };
   ['second_flash', 'flash_bundle', 'restore_verify', 'publish'].forEach((k) => { v[k] = v[k] || {}; });
   v.rehearsal = { enabled: true, ...(v.rehearsal || {}) };

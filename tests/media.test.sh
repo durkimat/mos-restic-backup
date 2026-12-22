@@ -45,6 +45,7 @@ t "a second run with nothing new copies nothing" 0 "$(st '.media.sync.files')"
 
 # ---- check: both ways
 echo "movies/A/a.mkv one" > "$T/staging/movies/A/a.mkv"; old "$T/staging/movies/A/a.mkv"
+M verify; t "a full verify compares contents with whatever hash the cloud keeps" "ok true" "$(st '.media.check | "\(.result) \(.hashes)"')"
 M check; t "when both sides match the check is ok" ok "$(st '.media.check.result')"
 t "it counted the files it matched" true "$(st '.media.check.dirs.movies.matching >= 1')"
 t "and measured both sides" true "$(st '.media.check.dirs.movies | .local_bytes > 0 and .cloud_bytes > 0')"
@@ -123,10 +124,19 @@ t "the missing pool is flagged with how to fix it" true "$(st '.media.setup.step
 t "the remote is found" ok "$(st '.media.setup.steps[] | select(.id=="reach") | .state')"
 rm -rf "$T/staging"; M setup-plan; t "a missing staging folder is flagged" todo "$(st '.media.setup.steps[] | select(.id=="staging") | .state')"
 M mkdirs; t "the folders can be created" "1 1" "$(ls -d "$T/staging/movies" 2>/dev/null | wc -l) $(ls -d "$T/staging/TV" 2>/dev/null | wc -l)"
+if [ "$(id -u)" -eq 0 ] && id mos >/dev/null 2>&1; then
+  t "new folders belong to mos, not root" "mos mos mos" "$(stat -c %U "$T/staging" "$T/staging/movies" "$T/staging/TV" | xargs)"
+  mkdir -p "$T/cloud/movies/H"; echo down > "$T/cloud/movies/H/h.mkv"; settings keep_both; M pull
+  t "a file brought down belongs to mos" mos "$(stat -c %U "$T/staging/movies/H/h.mkv" 2>/dev/null)"
+fi
 M retire-legacy
 t "the old mover job is switched off" false "$(jq '.[0].enabled' "$T/cron.json")"; t "other jobs are left alone" true "$(jq '.[1].enabled' "$T/cron.json")"
 t "a backup of the cron file was kept" 1 "$(ls "$T"/cron.json.bak-mrb-media-* 2>/dev/null | wc -l)"
 M setup-plan; t "so the mover step is now fine" ok "$(st '.media.setup.steps[] | select(.id=="mover") | .state')"
+
+# a new system with nothing filled in
+echo '{"enabled":true,"log_dir":"'$T'/log","media":{"enabled":true}}' > "$T/settings.json"; M setup-plan
+t "nothing filled in: the checklist asks for the places" "todo false" "$(st '.media.setup | "\(.steps[] | select(.id=="where") | .state) \(.ready)"')"
 
 [ $fail -eq 0 ] && echo "ALL MEDIA TESTS PASSED" || echo "SOME MEDIA TESTS FAILED"
 exit $fail

@@ -29,7 +29,9 @@ RCB=$(cfg .media.rclone_binary); RCB=${RCB:-/usr/bin/rcloneorig}; RCONF=$(cfg .m
 mapfile -t DIRS < <(cfg_list .media.dirs); mapfile -t SKIP < <(cfg_list .media.skip)
 EX=(); for p in "${SKIP[@]}"; do [ -n "$p" ] && EX+=(--exclude "$p"); done
 rcl() { nice -n 10 ionice -c3 "$RCB" --config "${RCONF:-/dev/null}" "$@"; }
-need_cfg() { [ -n "$REMOTE" ] && [ -n "$STAGING" ] && [ ${#DIRS[@]} -gt 0 ] || { log "media settings are incomplete (remote, staging, folders)"; return 1; }; }
+need_cfg() { [ -n "$REMOTE" ] && [ -n "$STAGING" ] && [ -n "$MOUNT" ] && [ ${#DIRS[@]} -gt 0 ] || { log "media settings are incomplete (remote, staging, cloud folder, media folders)"; return 1; }; }
+# anything this job writes as root is handed to mos, the user MOS apps run as
+own_mos() { [ "$(id -u)" -eq 0 ] && id mos >/dev/null 2>&1 && [ -d "$1" ] && find "$1" -xdev -user root -exec chown -h mos:mos {} +; return 0; }
 TMP=$(mktemp -d); mrb_atexit 'rm -rf "$TMP"'
 bytes() { numfmt --to=iec "$1" 2>/dev/null || echo "$1"; }
 RCP=${MRB_MEDIA_PORT:-5581}   # rclone control ports used while a job runs: this one and the next
@@ -171,9 +173,9 @@ do_pull() {
   local d t0=$SECONDS di=0; run_flags 4
   log "=== media pull start ==="
   for d in "${DIRS[@]}"; do
-    di=$((di + 1)); mstep "Bringing $d down from the cloud" "$di" "${#DIRS[@]}"; mkdir -p "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
+    di=$((di + 1)); mstep "Bringing $d down from the cloud" "$di" "${#DIRS[@]}"; mkdir -p "$STAGING/$d"; own_mos "$STAGING/$d"; watch_start pull "$d" $((RCP + 1))
     "$RCB" --config "${RCONF:-/dev/null}" copy "${REMOTE}$d" "$STAGING/$d" "${EX[@]}" "${FL[@]}" --rc --rc-addr 127.0.0.1:$((RCP + 1)) --rc-no-auth > /dev/null 2>&1 < /dev/null
-    watch_stop
+    watch_stop; own_mos "$STAGING/$d"
     yield_asked && { yield_done pull; return 0; }
   done
   status_set '.media.pull={result:"ok",finished:$t,started:$st,seconds:$s,message:"Files that were only in the cloud have been copied here. Nothing was deleted."}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --argjson s "$((SECONDS - t0))"
@@ -181,19 +183,23 @@ do_pull() {
 }
 
 # ---- check: compare both sides --------------------------------------------------------------------------------------
-# One listing of each side per folder (not one check per direction), compared here. HASH=1 (verify) adds each file's QuickXorHash,
-# which the cloud stores and the local side has to read the file to compute.
+# One listing of each side per folder (not one check per direction), compared here. HASH=1 (verify) adds the cloud's own file hash,
+# if it keeps one, which the local side has to read the file to compute.
 do_check() {
   need_cfg || exit 1
   lock_run; RUN_STARTED=$(date -Is); facts
   local what=check; [ -n "${HASH:-}" ] && what=verify
   [ "$STAGING_OK" = true ] && [ "$MOUNT_OK" = true ] && [ "$CLOUD_OK" = true ] || { status_set '.media.check={result:"failed",finished:$t,message:"The staging folder, the mount or the cloud is not available, so the two sides could not be compared."}' --arg t "$(date -Is)"; return 1; }
   local d di=0 dirs='{}' oc=0 ol=0 df=0 t0=$SECONDS m x y z lb lf cb cf cf_fmt=ps hf=() lsum csum; log "=== media $what start ==="
-  [ -n "${HASH:-}" ] && { cf_fmt=psh; hf=(--hash quickxor); }
+  local htype= nohash=
+  if [ -n "${HASH:-}" ]; then
+    htype=$(rcl backend features "$REMOTE" 2>/dev/null | jq -r '.Hashes[0] // empty' 2>/dev/null)
+    if [ -n "$htype" ]; then cf_fmt=psh; hf=(--hash "$htype"); else HASH=; nohash=1; log "this cloud keeps no file hashes: comparing names and sizes only"; fi
+  fi
   yield_watch "lsf -R --files-only"; mrb_atexit yield_stop
   mkdir -p "$MANI"; mkdir -p "$STAGING" 2>/dev/null
   for d in "${DIRS[@]}"; do
-    [ -d "$STAGING/$d" ] || mkdir -p "$STAGING/$d"
+    [ -d "$STAGING/$d" ] || { mkdir -p "$STAGING/$d"; own_mos "$STAGING/$d"; }
     di=$((di + 1)); mstep "Listing $d on this NAS${HASH:+ and reading each file}" "$di" "${#DIRS[@]}"; mrun check "$d"
     # local: path, size, time[, hash]; cloud: path, size[, hash]. Files younger than min_age are left out of both sides.
     rcl lsf -R --files-only --format "pst${HASH:+h}" --separator "$TAB" "${hf[@]}" "${EX[@]}" --min-age "$MIN_AGE" "$STAGING/$d" 2>>"$MRB_LOG" | LC_ALL=C sort > "$TMP/l.$d"; local lrc=${PIPESTATUS[0]}
@@ -227,6 +233,7 @@ do_check() {
     cloud_only) [ $((ol + df)) -eq 0 ] || { res=differences; msg="$ol file(s) here have not been uploaded yet$dtxt."; } ;;
     local_only) msg="Kept here only; nothing to compare." ;;
   esac
+  [ -z "$nohash" ] || msg="$msg This cloud keeps no file hashes, so only names and sizes were compared."
   status_set '.media.check={result:$r,finished:$t,started:$st,mode:$m,seconds:$s,only_cloud:$oc,only_local:$ol,differ:$df,hashes:$h,dirs:$d,message:$msg}' --arg r "$res" --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson s "$((SECONDS - t0))" --argjson oc "$oc" --argjson ol "$ol" --argjson df "$df" --argjson h "$([ -n "${HASH:-}" ] && echo true || echo false)" --argjson d "$dirs" --arg msg "$msg"
   status_set '.media.extras=$x' --argjson x "$extras"
   # files that are only here are just waiting for the next sync: not worth an alert
@@ -239,9 +246,13 @@ do_plan() {
   facts
   local steps='[]'; add() { steps=$(echo "$steps" | jq -c --arg id "$1" --arg t "$2" --arg s "$3" --arg d "$4" --arg h "$5" '. + [{id:$id,title:$t,state:$s,detail:$d,how:$h}]'); }
   local rname=${REMOTE%%:*}
+  if [ -z "$REMOTE" ] || [ -z "$STAGING" ] || [ -z "$MOUNT" ] || [ -z "$POOL" ] || [ ${#DIRS[@]} -eq 0 ]; then
+    add where "The plugin knows where your library is" todo "Some of the places are not filled in yet." "Under Settings, Media library, enter the cloud remote, the local staging folder, the cloud folder, the combined library and the media folders."
+    status_set '.media.setup={checked:$t,steps:$s,ready:false}' --arg t "$(date -Is)" --argjson s "$steps"; log "setup plan: the media places are not filled in"; return 0
+  fi
   [ -x "$RCB" ] && add rclone "rclone is installed" ok "Found at $RCB." "" || add rclone "rclone is installed" todo "rclone was not found at $RCB." "Install the rclone plugin from the MOS plugin hub."
   if [ -n "$REMOTE" ] && [ -x "$RCB" ] && "$RCB" --config "${RCONF:-/dev/null}" listremotes 2>/dev/null | grep -qx "$rname:"; then add remote "A cloud remote is set up" ok "The remote \"$rname\" exists in the rclone configuration." ""
-  else add remote "A cloud remote is set up" todo "There is no rclone remote called \"${rname:-?}\"." "Run \`rclone config\` and add your cloud account (for OneDrive you sign in through a browser once). Then enter its name under Settings, Media library."; fi
+  else add remote "A cloud remote is set up" todo "There is no rclone remote called \"${rname:-?}\"." "Run \`rclone config\` and add your cloud account (many cloud accounts ask you to sign in through a browser once). Then enter its name under Settings, Media library."; fi
   [ "$CLOUD_OK" = true ] && add reach "The cloud answers" ok "The remote could be listed." "" || add reach "The cloud answers" todo "${CLOUD_MSG:-The remote could not be listed.}" "Check the internet connection and that the sign-in has not expired (\`rclone config reconnect $rname:\`)."
   [ "$MOUNT_OK" = true ] && add mount "The cloud is mounted as a folder" ok "$MOUNT is mounted and answering." "" || add mount "The cloud is mounted as a folder" todo "$MOUNT is not mounted or not answering." "Mount the remote at $MOUNT with the rclone plugin's mount settings in MOS."
   local missing=() d; for d in "${DIRS[@]}"; do [ -d "$STAGING/$d" ] || missing+=("$d"); done
@@ -263,7 +274,9 @@ do_plan() {
   log "setup plan: $(echo "$steps" | jq -r '[.[]|select(.state!="ok")|.id]|join(", ")|if .=="" then "everything is in place" else "still to do: "+. end')"
 }
 do_mkdirs() { need_cfg || exit 1; local d; [ -n "${MRB_MEDIA_NOMOUNTCHECK:-}" ] || [ "$(findmnt -n -o TARGET -T "$(dirname "$STAGING")" 2>/dev/null)" != "/" ] || { echo "FAILED: $(dirname "$STAGING") is not on a disk pool"; exit 1; }
-  for d in "${DIRS[@]}"; do mkdir -p "$STAGING/$d" || { echo "FAILED: cannot create $STAGING/$d"; exit 1; }; done; log "created the media folders in $STAGING"; echo "OK: ${DIRS[*]} exist in $STAGING"; }
+  local new=; [ -d "$STAGING" ] || new=1
+  for d in "${DIRS[@]}"; do mkdir -p "$STAGING/$d" || { echo "FAILED: cannot create $STAGING/$d"; exit 1; }; own_mos "$STAGING/$d"; done
+  [ -z "$new" ] || own_mos "$STAGING"; log "created the media folders in $STAGING"; echo "OK: ${DIRS[*]} exist in $STAGING"; }
 do_retire() {
   local pc="${MRB_CRON_JSON:-/boot/config/system/cron.json}" n
   [ -s "$pc" ] || { echo "OK: no cron file"; exit 0; }
@@ -281,7 +294,7 @@ case "$CMD" in
   pull) do_pull ;;
   check) do_check ;;
   verify) HASH=1 do_check ;;
-  setup-plan) need_cfg || exit 1; do_plan ;;
+  setup-plan) do_plan ;;
   mkdirs) do_mkdirs ;;
   retire-legacy) do_retire ;;
   *) echo "usage: $0 status | sync | pull | check | verify | setup-plan | mkdirs | retire-legacy" >&2; exit 1 ;;

@@ -50,24 +50,25 @@ const base = (over = {}) => ({ now: NOW, enabled: true, stale_hours: 36, schedul
   backup: { destinations: { loc: { result: 'ok', finished: hrs(8), last_ok: hrs(8), stats: { snapshots: 12, size_bytes: 5e9 } }, cld: { result: 'ok', finished: hrs(7), last_ok: hrs(7) } } }, ...over });
 let sm = summarize(base()); assert.equal(sm.level, 'ok'); assert.deepEqual(sm.reasons, []); assert.equal(sm.running, false);
 assert.equal(destinationRows(base())[0].stats.snapshots, 12);
-// the cloud copy failing (local fine) is a WARNING, not a problem, until it is older than the threshold
+// one failed cloud copy (local fine) is a calm note; once it is older than the threshold it is a warning
 let b = base(); b.backup.destinations.cld = { result: 'failed', finished: hrs(1), last_ok: hrs(20) };
-sm = summarize(b); assert.equal(sm.level, 'warn'); assert.ok(sm.reasons[0].includes('Your local backup is fine'));
-b.backup.destinations.cld.last_ok = hrs(50); assert.equal(summarize(b).level, 'bad');
-// the local backup failing is always a problem
-b = base(); b.backup.destinations.loc = { result: 'failed', finished: hrs(1), last_ok: hrs(30) }; assert.equal(summarize(b).level, 'bad');
-// stale success is a problem
-b = base(); b.backup.destinations.loc.last_ok = hrs(40); assert.equal(summarize(b).level, 'bad');
-// never run: warning (first backup pending), and not a warning while it is running
-b = base({ backup: {} }); assert.equal(summarize(b).level, 'warn'); assert.equal(destinationRows(b)[0].level, 'none');
-b = base({ backup: { running: { started: hrs(0.1) } } }); sm = summarize(b); assert.equal(sm.running, true); assert.equal(sm.level, 'ok');
+sm = summarize(b); assert.equal(sm.level, 'ok'); assert.ok(sm.notes[0].includes('did not finish'));
+b.backup.destinations.cld.last_ok = hrs(50); sm = summarize(b); assert.equal(sm.level, 'warn'); assert.ok(sm.reasons[0].includes('Your other copy is fine'));
+// last night's local backup failing is a warning while the last good one is recent
+b = base(); b.backup.destinations.loc = { result: 'failed', finished: hrs(1), last_ok: hrs(30) }; assert.equal(summarize(b).level, 'warn');
+// one place late is a warning; nothing recent anywhere is a problem
+b = base(); b.backup.destinations.loc.last_ok = hrs(40); assert.equal(summarize(b).level, 'warn');
+b.backup.destinations.cld.last_ok = hrs(40); assert.equal(summarize(b).level, 'bad');
+// never run: getting started, not a fault
+b = base({ backup: {} }); assert.equal(summarize(b).level, 'none'); assert.equal(destinationRows(b)[0].level, 'none');
+b = base({ backup: { running: { started: hrs(0.1) } } }); sm = summarize(b); assert.equal(sm.running, true); assert.equal(sm.level, 'none');
 // failed integrity check, backup flash, alerts
 b = base(); b.backup.destinations.loc.check = { result: 'failed', finished: hrs(2) }; assert.equal(summarize(b).level, 'bad');
 b = base({ flash: { boot: { running_from_backup: true } } }); assert.equal(summarize(b).level, 'bad');
 b = base({ alerts: { x: { message: 'boom' } } }); assert.ok(summarize(b).reasons.includes('boom'));
-// disabled: warn, features.restore_verify only matters when enabled
+// disabled is a warning; a test that has not run yet never colours the answer
 assert.equal(summarize(base({ enabled: false })).level, 'warn');
-assert.equal(summarize(base({ features: { local: true, cloud: true, restore_verify: true } })).level, 'warn');
+assert.equal(summarize(base({ features: { local: true, cloud: true, restore_verify: true } })).level, 'ok');
 // older helper without a destinations list still gives two rows
 b = base(); delete b.destinations; b.backup.local = b.backup.destinations.loc; b.backup.cloud = b.backup.destinations.cld; b.backup.destinations = {}; assert.equal(destinationRows(b).length, 2);
 // next run and wording

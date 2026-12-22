@@ -131,7 +131,7 @@
   "cpu": {
     "enabled": false,
     "boost": "limited",
-    "max_mhz": 4200,
+    "max_mhz": 0,
     "energy": "balance_power"
   },
   "rehearsal": {
@@ -141,7 +141,6 @@
       "/var/lib/docker/mos"
     ],
     "defer_while": [
-      "/tmp/media-localize.lock",
       "/tmp/media-mover.lock"
     ],
     "scratch_dir": "",
@@ -170,10 +169,10 @@
   "media": {
     "enabled": false,
     "mode": "keep_both",
-    "remote": "onedrive-union:",
-    "staging": "/mnt/HDD_raid1/media-staging",
-    "mount": "/mnt/remotes/onedrive",
-    "pool": "/mnt/media-virtual-pool",
+    "remote": "",
+    "staging": "",
+    "mount": "",
+    "pool": "",
     "dirs": [
       "movies",
       "TV",
@@ -186,7 +185,6 @@
     "rclone_binary": "/usr/bin/rcloneorig",
     "rclone_config": "",
     "skip": [
-      ".holyarrs-replaced/**",
       "downloads/**",
       "*.part",
       "*.!qB",

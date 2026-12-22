@@ -28,7 +28,7 @@
           <v-radio value="limited" label="Limited: a busy core may speed up to the limit below. Good middle ground." data-test="boost-limited" />
           <v-radio value="on" label="Full: no limit. Fastest, hottest." data-test="boost-on" />
         </v-radio-group>
-        <v-text-field v-if="s.cpu.boost === 'limited'" v-model.number="s.cpu.max_mhz" type="number" step="100" min="1000" density="compact" class="mt-2" label="Fastest any core may go (MHz)" :hint="capHint" persistent-hint data-test="cpu-cap" />
+        <v-text-field v-if="s.cpu.boost === 'limited'" v-model.number="s.cpu.max_mhz" type="number" step="100" min="0" density="compact" class="mt-2" label="Fastest any core may go (MHz)" :hint="capHint" persistent-hint data-test="cpu-cap" />
 
         <h4 class="mt-4 mb-1">Energy preference</h4>
         <v-select v-model="s.cpu.energy" :items="energyItems" item-title="t" item-value="v" density="compact" hide-details label="How eagerly the CPU speeds up" data-test="cpu-energy" />
@@ -52,7 +52,7 @@ const energyItems = [
 ];
 const ghz = (mhz) => (mhz ? `${(mhz / 1000).toFixed(1)} GHz` : '?');
 const base = computed(() => (live.value && live.value.boost === false && live.value.cap_mhz ? ghz(live.value.cap_mhz) : ''));
-const capHint = computed(() => (live.value && live.value.hardware_max_mhz ? `Top speed of this CPU: ${ghz(live.value.hardware_max_mhz)}. Heat rises fast near the top; about 4200 keeps it cool.` : 'Heat rises fast near the top speed.'));
+const capHint = computed(() => (live.value && live.value.hardware_max_mhz ? `Top speed of this CPU: ${ghz(live.value.hardware_max_mhz)}. Heat rises fast near the top, so a little lower runs much cooler. 0 means no limit.` : 'Heat rises fast near the top speed. 0 means no limit.'));
 async function refresh() { busy.value = true; try { live.value = await fetchCpu(); } catch (e) { live.value = { supported: false, reason: String(e.message || e) }; } busy.value = false; }
 onMounted(refresh);
 </script>

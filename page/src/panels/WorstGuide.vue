@@ -64,13 +64,13 @@ const planText = computed(() => (plan.value ? plan.value.steps.join(' ') : 'The 
 const poolNames = computed(() => (plan.value ? plan.value.pools.map((p) => `${p.name} (${p.raid_level || p.type}, ${p.devices} disks${p.min_disk_bytes ? ` of at least ${Math.round(p.min_disk_bytes / 1e9)} GB` : ''})`).join('; ') : 'the pools this NAS had'));
 const steps = computed(() => {
   if (what.value === 'disk') return [
-    { title: 'Do not panic', text: 'A mirrored pair keeps working on the other disk. Do not remove anything else.', tested: proof('disks') },
+    { title: 'Do not panic', text: 'A pool that keeps two copies carries on with the other disk. Do not remove anything else.', tested: proof('disks') },
     { title: 'Find out which disk', text: 'Open Home: the tile for Mirrored disks and the banner name the pool with a missing disk.' },
-    { title: 'Fit a new disk', text: 'It must be at least as big as the smaller disk of the pair. Fit it empty.', tested: proof('pool') },
+    { title: 'Fit a new disk', text: 'It must be at least as big as the one it replaces. Fit it empty.', tested: proof('pool') },
     { title: 'Replace it in MOS', text: 'In MOS, open Storage, choose the pool, and replace the missing disk with the new one. MOS copies the data across; it takes hours but the NAS stays usable. We cannot do this step for you because it erases disks.' },
   ];
   if (what.value === 'pool') return [
-    { title: 'Check your backups are intact', text: 'Your local copy is on the other pool and the off-site copy is in OneDrive. Do not reformat anything.' },
+    { title: 'Check your backups are intact', text: 'Your copies are in the places listed under Settings, Backup locations. Do not reformat anything.' },
     { title: 'Get the disks', text: planText.value, tested: proof('pool') },
     { title: 'Make the pool in MOS', text: `Create ${poolNames.value} in the MOS web page. MOS does this step because it erases disks.`, tested: proof('pool') },
     { title: 'Restore on start', text: `Create the file ${(s.value.auto_restore && s.value.auto_restore.flag_file) || '/boot/config/mos-restic-backup/RESTORE_ON_BOOT'} and restart. The NAS waits for the pool, restores the apps and their data from the backup, and starts them.`, tested: proof('apps', 'pool') },

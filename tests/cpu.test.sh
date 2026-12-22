@@ -34,7 +34,7 @@ cfg '{"enabled":true,"boost":"limited","max_mhz":9000,"energy":"power"}'; A >/de
 t "a cap above the hardware maximum means no cap" 5137904 "$(f scaling_max_freq)"
 cfg '{"enabled":true,"boost":"sideways"}'; t "unknown boost mode refused" "FAILED: unknown boost mode 'sideways'" "$(A)"
 cfg '{"enabled":true,"boost":"off","energy":"x; rm -rf /"}'; case "$(A)" in FAILED:*) ok "unknown energy preference refused" ;; *) bad "unknown energy preference refused" ;; esac
-cfg '{"enabled":true,"boost":"limited","max_mhz":"abc"}'; A >/dev/null; t "a nonsense cap falls back to 4200" 4200000 "$(f scaling_max_freq)"
+cfg '{"enabled":true,"boost":"limited","max_mhz":"abc"}'; A >/dev/null; t "a nonsense cap means no limit" 5137904 "$(f scaling_max_freq)"
 MRB_CPU_SYS=$T/none bash "$ENG/mrb-cpu.sh" status | jq -e '.supported == false' >/dev/null && ok "a machine without frequency control says so" || bad "no frequency control"
 # the cron entry
 echo '[]' > "$T/cron.json"; echo '{"enabled":true,"log_dir":"'$T'/log","cpu":{"enabled":true}}' > "$T/settings.json"

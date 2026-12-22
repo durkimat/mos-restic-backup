@@ -9,9 +9,9 @@
         <div v-for="(m, k) in MODES" :key="k" class="mb-2"><v-radio :value="k" :label="m.title" :data-test="'set-mode-' + k" /><div class="text-caption ml-8">{{ m.text }}</div></div>
       </v-radio-group>
       <h4 class="mt-4 mb-1">Where things are</h4>
-      <v-text-field v-model="s.media.remote" density="compact" label="Cloud remote (rclone name, with a colon)" hint="For example onedrive-union:" persistent-hint data-test="media-remote" />
+      <v-text-field v-model="s.media.remote" density="compact" label="Cloud remote (rclone name, with a colon)" hint="The name you gave it in rclone, for example gdrive: or onedrive:" persistent-hint data-test="media-remote" />
       <v-text-field v-model="s.media.staging" density="compact" label="Local staging folder" hint="On a disk pool. New files are written here first." persistent-hint class="mt-2" />
-      <v-text-field v-model="s.media.mount" density="compact" label="Cloud folder (where the remote is mounted)" class="mt-2" />
+      <v-text-field v-model="s.media.mount" density="compact" label="Cloud folder (where the remote is mounted)" hint="For example /mnt/remotes/cloud" persistent-hint class="mt-2" />
       <v-text-field v-model="s.media.pool" density="compact" label="Combined library (the mergerfs folder your apps use)" class="mt-2" />
       <v-text-field :model-value="(s.media.dirs || []).join(', ')" density="compact" label="Media folders, separated by commas" hint="Only these are kept in step. Other folders in staging (such as downloads) stay local." persistent-hint class="mt-2" @update:model-value="setDirs" />
       <h4 class="mt-4 mb-1">Limits</h4>

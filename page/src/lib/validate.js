@@ -14,6 +14,8 @@ export function check(s, ctx = {}) {
     ['daily', 'weekly', 'monthly'].forEach((k) => { const v = d.retention && d.retention[k]; if (v == null || v < 0 || !Number.isInteger(+v)) errors.push(`${nm}: the number of ${k} copies to keep must be 0 or more.`); });
     if (d.retention && +d.retention.daily + +d.retention.weekly + +d.retention.monthly === 0) errors.push(`${nm}: keep at least one copy.`);
   });
+  const m = s.media || {};
+  if (m.enabled && !['remote', 'staging', 'mount', 'pool'].every((k) => m[k])) warnings.push('Media library: fill in all the places, or the nightly sync cannot run.');
   if (!dests.some((d) => d.role === 'local')) warnings.push('There is no local copy. Restores will be slower and depend on the internet.');
   if (!dests.some((d) => d.role === 'offsite')) warnings.push('There is no off-site copy. A second disk in the same NAS does not protect against fire, theft or a power surge.');
   if (s.enabled && !s.log_dir) errors.push('Choose where logs and status files are kept (a data pool, not the boot flash).');

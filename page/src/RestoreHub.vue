@@ -2,7 +2,7 @@
   <div data-test="restore-hub">
     <v-card v-if="xs" class="pa-4 mb-4" variant="tonal" color="warning" data-test="emergency">
       <h3 class="text-subtitle-1 mb-2"><v-icon class="mr-1">mdi-lifebuoy</v-icon>If something has gone wrong, do these first</h3>
-      <ol class="pl-4 text-body-2"><li v-for="e in EMERGENCY" :key="e[0]" class="mb-1"><b>{{ e[0] }}</b> {{ e[1] }}</li></ol>
+      <ol class="pl-4 text-body-2"><li v-for="e in list" :key="e[0]" class="mb-1"><b>{{ e[0] }}</b> {{ e[1] }}</li></ol>
       <v-btn size="small" variant="outlined" prepend-icon="mdi-download" data-test="emergency-download" @click="download">Download this list</v-btn>
       <div class="text-caption mt-1">If the NAS is down this page does not load, so keep a copy somewhere else.</div>
     </v-card>
@@ -35,14 +35,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useDisplay } from 'vuetify';
 import Restore from './Restore.vue';
 import PutAppBack from './panels/PutAppBack.vue';
 import UndoPick from './panels/UndoPick.vue';
 import WorstGuide from './panels/WorstGuide.vue';
-import { EMERGENCY, emergencyText } from './lib/emergency.js';
-import { fetchStatus, ago } from './status.js';
+import { emergency, emergencyText } from './lib/emergency.js';
+import { fetchStatus, fetchSettings, ago } from './status.js';
 
 defineProps({ section: { type: String, default: 'files' }, initialDest: { type: String, default: '' } });
 defineEmits(['section']);
@@ -55,9 +55,14 @@ const SECTIONS = [
 ];
 const source = ref('backup');
 const status = ref(null);
-onMounted(async () => { try { status.value = await fetchStatus(); } catch (e) { /* no status yet */ } });
+const destinations = ref([]);
+const list = computed(() => emergency(destinations.value));
+onMounted(async () => {
+  try { status.value = await fetchStatus(); } catch (e) { /* no status yet */ }
+  try { destinations.value = (await fetchSettings()).destinations || []; } catch (e) { /* the list still works without names */ }
+});
 function download() {
-  const url = URL.createObjectURL(new Blob([emergencyText()], { type: 'text/plain' }));
+  const url = URL.createObjectURL(new Blob([emergencyText(destinations.value)], { type: 'text/plain' }));
   const a = document.createElement('a'); a.href = url; a.download = 'if-something-goes-wrong.txt'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
 </script>

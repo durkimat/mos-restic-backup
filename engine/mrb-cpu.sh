@@ -38,7 +38,7 @@ apply() {
   mode=$(cfg .cpu.boost); [ -n "$mode" ] || mode=limited
   cap=$(cfg .cpu.max_mhz); energy=$(cfg .cpu.energy)
   case "$mode" in off|limited|on) ;; *) echo "FAILED: unknown boost mode '$mode'"; exit 1 ;; esac
-  case "$cap" in ''|*[!0-9]*) cap=4200 ;; esac
+  case "$cap" in ''|*[!0-9]*) cap=0 ;; esac   # 0: no limit
   case "$energy" in ''|default|performance|balance_performance|balance_power|power) ;; *) echo "FAILED: unknown energy preference '$energy'"; exit 1 ;; esac
   hw=$(hwmax "$c"); hw=${hw:-0}
   # the kernel's dynamic EPP keeps the energy preference pinned: switch it off before setting one
@@ -48,9 +48,9 @@ apply() {
     off) [ -w "$BOOST" ] && echo 0 > "$BOOST"; setall scaling_max_freq "$hw" ;;
     on) [ -w "$BOOST" ] && echo 1 > "$BOOST"; setall scaling_max_freq "$hw" ;;
     limited) [ -w "$BOOST" ] && echo 1 > "$BOOST"
-             [ "$((cap * 1000))" -lt "$hw" ] && setall scaling_max_freq "$((cap * 1000))" || setall scaling_max_freq "$hw" ;;
+             [ "$cap" -gt 0 ] && [ "$((cap * 1000))" -lt "$hw" ] && setall scaling_max_freq "$((cap * 1000))" || setall scaling_max_freq "$hw" ;;
   esac
-  log "cpu: boost $mode$([ "$mode" = limited ] && echo ", cap $cap MHz"), energy ${energy:-unchanged}"
+  log "cpu: boost $mode$([ "$mode" = limited ] && [ "$cap" -gt 0 ] && echo ", cap $cap MHz"), energy ${energy:-unchanged}"
   echo "OK: CPU boost is $mode${energy:+, energy preference $energy}"
 }
 case "${1:-}" in

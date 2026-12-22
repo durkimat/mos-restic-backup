@@ -7,7 +7,7 @@
       <path d="M180 56 V84" class="ln data" marker-end="url(#mar)" />
 
       <g class="box" :class="poolCls" data-test="struct-pool"><rect x="14" y="88" width="332" height="96" rx="12" /><text x="30" y="110" class="t b">One combined library</text>
-        <text x="30" y="127" class="t s sub">{{ pool.path || '/mnt/media-virtual-pool' }} · mergerfs</text>
+        <text x="30" y="127" class="t s sub">{{ pool.path || 'combined folder' }} · mergerfs</text>
         <text x="30" y="146" class="t s">{{ words[0] || 'Not mounted' }}</text><text x="30" y="162" class="t s">{{ words[1] || '' }}</text>
         <circle cx="326" cy="108" r="9" :class="'bd-' + (pool.ok ? 'ok' : 'bad')" /><text x="326" y="112" class="g">{{ pool.ok ? '✓' : '!' }}</text></g>
 
