@@ -16,7 +16,7 @@
 #        rehearse_app {container}   (a practice restore of one app, started by hand)
 #        media_mkdirs | media_retire_legacy   (set-up helpers for the media library)
 #        media_ack_deletes                    (clear the big delete warning)
-#        media_boot_adopt | media_boot_revert   (the plugin handles startup, or hands it back)
+#        media_boot_install | media_boot_remove   (the plugin starts the cloud and the media pool at boot, or stops)
 #        media_release_apps                   (let apps paused during a cloud rescue run again)
 #        verify_kit {password}   (checks the copy of the password kept off the NAS; never stored)
 #        measure_tree {path}
@@ -59,8 +59,8 @@ media_ack_deletes)
   out=$(bash "$HERE/mrb-media.sh" ack-deletes 2>>"$MRB_LOG" | tail -1)
   case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "the warning could not be cleared" ;; esac
   ;;
-media_boot_adopt|media_boot_revert)
-  [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = media_boot_adopt ] && echo hand startup to the plugin || echo restore your earlier startup script)"
+media_boot_install|media_boot_remove)
+  [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = media_boot_install ] && echo let the plugin start the cloud and the media pool at boot || echo take the plugin out of the startup script)"
   out=$(bash "$HERE/mrb-boot.sh" "${TYPE#media_boot_}" 2>>"$MRB_LOG" | tail -1)
   case "$out" in OK:*) bash "$HERE/mrb-apply-schedule.sh" >>"$MRB_LOG" 2>&1; ok "${out#OK: }" ;; *) fail "${out#FAILED: }" ;; esac
   ;;

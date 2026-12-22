@@ -1,18 +1,18 @@
 #!/bin/bash
-# mrb-boot.sh - start the cloud and the media pool at boot, in place of a hand-written mounted.sh.
-#   adopt     record the running rclone command, keep the current mounted.sh as mounted.sh.before-mrb and put ours there
-#   revert    put the earlier mounted.sh back
+# mrb-boot.sh - start the cloud and the media pool at boot, from the plugin's block in mounted.sh.
+#   install   record the running rclone command and add the plugin's block to mounted.sh (the user's own lines stay,
+#             below it); safe to repeat
+#   remove    take the block out again, and the file if nothing else is left in it
 #   start     (from mounted.sh, before Docker) pool up with the local disks, then the cloud. When the cloud cannot be
 #             reached within media.boot_wait seconds, boot carries on and the rescue job keeps trying every minute
 #   prepare   (from the plugin's mos_start, before the disks) make the cloud folder, so MOS can mount the pool itself
-# A non-zero exit from "start" means nothing was done: the script then runs the earlier mounted.sh.
+# A non-zero exit from "start" means nothing was done.
 # Overrides for tests: MRB_BOOT_SCRIPT, MRB_MOUNT_VPOOLS, MRB_VPOOLS_JSON, and those of mrb-rescue.sh.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init media-boot
 CMD=${1:-}
 . "$HERE/mrb-mounts.sh" || exit 1
-BEFORE=$BOOT_SCRIPT.before-mrb
 VPOOLS=${MRB_VPOOLS_JSON:-/boot/config/vpools.json}
 MOUNT_VPOOLS=${MRB_MOUNT_VPOOLS:-/usr/local/bin/mos-mount_vpools}
 
@@ -27,34 +27,38 @@ arg_of() {   # arg_of <flag>: its value in the recorded command
   done
 }
 
+BEGIN='# >>> mos-restic-backup boot >>>'; END='# <<< mos-restic-backup boot <<<'
+block() {
+  cat <<END_BLOCK
+$BEGIN
+# Written by the MOS Restic Backup plugin, which starts the cloud and the media pool at boot.
+# Lines of your own can go below the closing line; "Remove" on the Media page takes this block out again.
+if [ -f "$HERE/mrb-boot.sh" ]; then bash "$HERE/mrb-boot.sh" start; fi
+$END
+END_BLOCK
+}
+
 case $CMD in
-adopt)
+install)
   [ -n "$MOUNT" ] && [ -n "$POOL" ] || { echo "FAILED: set the cloud folder and the media pool first"; exit 1; }
   [ -n "$(pool_json)" ] || { echo "FAILED: ${POOL##*/} is not a pool MOS knows about"; exit 1; }
   probe || { echo "FAILED: the cloud must be connected, so its command can be recorded"; exit 1; }
   remember; keep_command && [ -s "$BDIR/rclone.cmd" ] || { echo "FAILED: could not record how rclone was started"; exit 1; }
   if ! boot_managed; then
     mkdir -p "$(dirname "$BOOT_SCRIPT")"
-    if [ -f "$BOOT_SCRIPT" ]; then cp "$BOOT_SCRIPT" "$BEFORE" || { echo "FAILED: could not keep your script"; exit 1; }; else rm -f "$BEFORE"; fi
-    cat > "$BOOT_SCRIPT.tmp" <<END
-#!/bin/sh
-# >>> mos-restic-backup boot >>>
-# Written by the MOS Restic Backup plugin, which now starts the cloud and the media pool.
-# Your earlier script is $BEFORE ("Go back" on the Media screen restores it).
-# Other things you want run at boot can go below the closing line.
-if [ -f "$HERE/mrb-boot.sh" ] && bash "$HERE/mrb-boot.sh" start; then :
-elif [ -f "$BEFORE" ]; then bash "$BEFORE"
-fi
-# <<< mos-restic-backup boot <<<
-END
+    { if [ -f "$BOOT_SCRIPT" ] && head -1 "$BOOT_SCRIPT" | grep -q '^#!'; then head -1 "$BOOT_SCRIPT"; block; tail -n +2 "$BOOT_SCRIPT"
+      else echo '#!/bin/sh'; block; if [ -f "$BOOT_SCRIPT" ]; then cat "$BOOT_SCRIPT"; fi; fi; } > "$BOOT_SCRIPT.tmp" || { echo "FAILED: could not write $BOOT_SCRIPT"; exit 1; }
+    chmod --reference="$BOOT_SCRIPT" "$BOOT_SCRIPT.tmp" 2>/dev/null || chmod 755 "$BOOT_SCRIPT.tmp"
     mv "$BOOT_SCRIPT.tmp" "$BOOT_SCRIPT" || { echo "FAILED: could not write $BOOT_SCRIPT"; exit 1; }
     say "the plugin now starts the cloud and the media pool at boot"
   fi
-  publish_boot; echo "OK: the plugin now handles startup" ;;
-revert)
-  boot_managed || { echo "OK: the plugin was not handling startup"; publish_boot; exit 0; }
-  if [ -f "$BEFORE" ]; then mv "$BEFORE" "$BOOT_SCRIPT"; else rm -f "$BOOT_SCRIPT"; fi || { echo "FAILED: could not restore the script"; exit 1; }
-  say "your earlier startup script is back"; publish_boot; echo "OK: your earlier startup script is back" ;;
+  publish_boot; echo "OK: the plugin now starts the cloud and the media pool at boot" ;;
+remove)
+  boot_managed || { echo "OK: the plugin was not starting anything at boot"; publish_boot; exit 0; }
+  awk -v b="$BEGIN" -v e="$END" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "$BOOT_SCRIPT" > "$BOOT_SCRIPT.tmp" || { echo "FAILED: could not edit $BOOT_SCRIPT"; exit 1; }
+  if grep -q -v -e '^#!' -e '^[[:space:]]*$' "$BOOT_SCRIPT.tmp"; then chmod --reference="$BOOT_SCRIPT" "$BOOT_SCRIPT.tmp" 2>/dev/null; mv "$BOOT_SCRIPT.tmp" "$BOOT_SCRIPT"; else rm -f "$BOOT_SCRIPT.tmp" "$BOOT_SCRIPT"; fi \
+    || { echo "FAILED: could not edit $BOOT_SCRIPT"; exit 1; }
+  say "the plugin no longer starts anything at boot"; publish_boot; echo "OK: the plugin no longer starts anything at boot" ;;
 prepare)
   boot_managed && [ -n "$MOUNT" ] && mkdir -p "$MOUNT"
   exit 0 ;;
@@ -109,5 +113,5 @@ start)
   status_set '.media.boot=((.media.boot // {}) + {last:{at:$t,seconds:($s|tonumber),state:$st}})' --arg t "$(date -Is)" --arg s "$took" --arg st "$state"
   publish_boot
   exit 0 ;;
-*) echo "usage: $0 adopt|revert|start|prepare" >&2; exit 2 ;;
+*) echo "usage: $0 install|remove|start|prepare" >&2; exit 2 ;;
 esac

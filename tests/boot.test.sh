@@ -41,21 +41,24 @@ B() { bash "$ENG/mrb-boot.sh" "$@" 2>>"$T/out.log" | tee -a "$T/out.log"; }
 R() { bash "$ENG/mrb-rescue.sh" "$@" >>"$T/out.log" 2>&1; }
 boot() { B prepare; bash "$S" >>"$T/out.log" 2>&1; }
 branches() { getfattr --absolute-names -n user.mergerfs.branches --only-values "$T/pool/.mergerfs"; }
-mkdir -p "$T/scripts" "$T/cache"; printf '#!/bin/sh\necho old-script >> %s\n' "$T/old.log" > "$S"; cp "$S" "$T/original.sh"
+mkdir -p "$T/scripts" "$T/cache"
+printf '#!/bin/sh\necho own-line >> %s\n' "$T/own.log" > "$S"; cp "$S" "$T/original.sh"
 
 settings
-B adopt >/dev/null
-t "adopting needs a connected cloud" 0 "$(cmp -s "$S" "$T/original.sh"; echo $?)"
+B install >/dev/null
+t "installing needs a connected cloud" 0 "$(cmp -s "$S" "$T/original.sh"; echo $?)"
 "$RB" --config "$T/rclone.conf" mount "$T/cloud/" "$T/mount" --daemon --daemon-wait 15s --dir-cache-time 1s --cache-dir "$T/cache" || { echo "SKIP: cannot mount"; exit 0; }
 "$T/mount_vpools" pool || { echo "SKIP: cannot pool"; exit 0; }
 ORIG=$(branches)
-t "adopt" "OK: the plugin now handles startup" "$(B adopt | tail -1)"
-t "the old script is kept" 0 "$(cmp -s "$S.before-mrb" "$T/original.sh"; echo $?)"
+t "install" "OK: the plugin now starts the cloud and the media pool at boot" "$(B install | tail -1)"
+t "the shebang stays first" '#!/bin/sh' "$(head -1 "$S")"
+t "the user's line is kept, after the block" "echo own-line >> $T/own.log" "$(tail -1 "$S")"
+t "only one block" 1 "$(grep -c '>>> mos-restic-backup boot >>>' "$S")"
+B install >/dev/null
+t "installing twice changes nothing" 1 "$(grep -c '>>> mos-restic-backup boot >>>' "$S")"
 t "the rclone command is on the flash" true "$([ -s "$T/boot/rclone.cmd" ] && echo true)"
 t "kept private" 600 "$(stat -c %a "$T/boot/rclone.cmd")"
 t "shown as handled by the plugin" true "$(st .media.boot.managed)"
-B adopt >/dev/null
-t "adopting twice keeps the original script" 0 "$(cmp -s "$S.before-mrb" "$T/original.sh"; echo $?)"
 
 # ---- a normal start
 reboot_nas; : > "$T/vpools.log"; boot
@@ -65,7 +68,7 @@ t "cloud files are there" far "$(timeout 10 cat "$T/pool/movies/far.mkv")"
 t "saved pool settings are applied" 7 "$(getfattr --absolute-names -n user.mergerfs.cache.entry --only-values "$T/pool/.mergerfs")"
 t "rclone's cache folder is made" true "$([ -d "$T/cache" ] && echo true)"
 t "recorded as fine" ok "$(st .media.boot.last.state)"
-t "the old script does not run" "" "$(cat "$T/old.log" 2>/dev/null)"
+t "the user's own line ran too" true "$([ -s "$T/own.log" ] && echo true || echo false)"
 
 # ---- MOS had already mounted the pool
 reboot_nas; B prepare; "$T/mount_vpools" pool; : > "$T/vpools.log"; bash "$S" >>"$T/out.log" 2>&1
@@ -90,21 +93,27 @@ cp "$T/good.cmd" "$T/boot/rclone.cmd"; settings
 reboot_nas; cp "$T/vpools.json" "$T/vp.bak"; jq '.[0].paths += ["/mnt/mrb-no-such-disk/media"]' "$T/vp.bak" > "$T/vpools.json"
 settings '.media.boot_wait=4'; : > "$T/vpools.log"; boot
 t "missing disk: nothing is started" "" "$(cat "$T/vpools.log")$(pgrep -f -- "mount $T/cloud/ $T/mount")"
-t "and the old script is not run either" "" "$(cat "$T/old.log" 2>/dev/null)"
 cp "$T/vp.bak" "$T/vpools.json"; settings
 
-# ---- the plugin cannot do it: the old script runs
-reboot_nas; settings '.media.enabled=false'; boot
-t "switched off: the earlier script runs" old-script "$(cat "$T/old.log")"
-settings; : > "$T/old.log"; reboot_nas; sed "s|$(readlink -f "$ENG")|$T/gone|g" "$S" > "$T/noengine.sh"; bash "$T/noengine.sh"
-t "engine missing: the earlier script runs" old-script "$(cat "$T/old.log")"
+# ---- the plugin cannot do it: nothing is started
+reboot_nas; settings '.media.enabled=false'; : > "$T/vpools.log"; boot
+t "switched off: nothing is started" "" "$(cat "$T/vpools.log")$(pgrep -f -- "mount $T/cloud/ $T/mount")"
+settings; reboot_nas; sed "s|$(readlink -f "$ENG")|$T/gone|g" "$S" > "$T/noengine.sh"; bash "$T/noengine.sh"
+t "engine missing: the script does not fail" 0 "$?"
+t "so no cloud mount" false "$(mountpoint -q "$T/mount" && echo true || echo false)"
 
-# ---- go back
-t "revert" "OK: your earlier startup script is back" "$(B revert | tail -1)"
+# ---- remove
+t "remove" "OK: the plugin no longer starts anything at boot" "$(B remove | tail -1)"
 t "the script is exactly as before" 0 "$(cmp -s "$S" "$T/original.sh"; echo $?)"
-t "reverting again is harmless" "OK: the plugin was not handling startup" "$(B revert | tail -1)"
+t "removing again is harmless" "OK: the plugin was not starting anything at boot" "$(B remove | tail -1)"
+t "shown as not set up" false "$(st .media.boot.managed)"
 reboot_nas; B prepare
 t "and nothing is prepared any more" false "$([ -d "$T/mount" ] && echo true || echo false)"
+rm -f "$S"; mkdir -p "$T/mount" "$T/cache"; "$RB" --config "$T/rclone.conf" mount "$T/cloud/" "$T/mount" --daemon --daemon-wait 15s --dir-cache-time 1s --cache-dir "$T/cache"
+t "with no script at all, install makes one" "OK: the plugin now starts the cloud and the media pool at boot" "$(B install | tail -1)"
+t "it has a shebang and the block" '#!/bin/sh' "$(head -1 "$S")"
+B remove >/dev/null
+t "and remove deletes it again" false "$([ -e "$S" ] && echo true || echo false)"
 
 [ $fail = 0 ] && echo "ALL BOOT TESTS PASSED" || { echo "SOME TESTS FAILED"; tail -30 "$T/out.log"; }
 exit $fail

@@ -71,13 +71,12 @@ Limits: expect a stall of a minute or two before the cloud is dropped. This reac
 
 ## When the NAS starts
 
-By default your own startup script (`/boot/optional/scripts/mounted.sh`) starts the cloud mount and the pool. **Let the plugin do this…** on the Media page hands that over:
+**Set up startup…** on the Media page adds the plugin's block (between the `>>> mos-restic-backup boot >>>` lines) to `/boot/optional/scripts/mounted.sh`, creating the file if there is none. The cloud must be connected at that moment, so the command that started rclone can be recorded. Lines of your own already in the script stay and run after the block; if they also mount the cloud or the pool, take those out. **Remove…** takes the block out again (and the file, if nothing else is in it). Removing the plugin does the same.
 
-1. Your script is copied to `mounted.sh.before-mrb` and replaced by one that calls `mrb-boot.sh`. Lines of your own in the old script no longer run.
-2. At the next start the plugin waits for the disks, starts the media pool (local files work at once), then starts rclone with the command recorded while it was healthy, and adds the cloud.
-3. If the cloud does not answer within `media.boot_wait` seconds (default 60), the NAS carries on, apps that need cloud-only files are paused, and it is tried again every minute, whatever the choice above.
+1. The block calls `mrb-boot.sh start`. It waits for the disks, starts the media pool (local files work at once), then starts rclone with the recorded command, and adds the cloud.
+2. If the cloud does not answer within `media.boot_wait` seconds (default 60), the NAS carries on, apps that need cloud-only files are paused, and it is tried again every minute, whatever the choice above.
 
-If a disk is missing, nothing is mounted and you get an alert. If the plugin is not there to run, the old script runs instead. **Go back** on the Media page, or removing the plugin, restores it. Be at the NAS for the first restart.
+If a disk is missing, nothing is mounted and you get an alert. Be at the NAS for the first restart.
 
 ## What the plugin does not do
 It does not create the mergerfs pool or the rclone remote. Those stay with MOS (the rclone plugin and Storage, virtual pools); the checklist says exactly what to create there. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.

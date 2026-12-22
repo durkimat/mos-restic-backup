@@ -48,7 +48,7 @@ mos_start() {
 
 # Removing the plugin stops the schedules but KEEPS the engine, settings, password and repositories.
 uninstall() {
-  bash "$ENGINE_DIR/mrb-boot.sh" revert >/dev/null 2>&1     # hand startup back first
+  bash "$ENGINE_DIR/mrb-boot.sh" remove >/dev/null 2>&1     # take the plugin's block out of the startup script
   MRB_REMOVE_ALL=1 bash "$ENGINE_DIR/mrb-apply-schedule.sh" >/dev/null 2>&1
 }
 

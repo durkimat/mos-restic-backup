@@ -131,10 +131,9 @@ start_rclone() {
 }
 
 publish_boot() {
-  local managed=false ready=false
+  local managed=false
   boot_managed && managed=true
-  [ -s "$BDIR/rclone.cmd" ] || [ -s "$RDIR/rclone.cmd" ] && ready=true
-  # before the switch, the page shows what the current script does: those lines stop running
-  status_set '.media.boot=((.media.boot // {}) + {managed:$m, ready:$r, script:$s, current:$c})' --argjson m "$managed" --argjson r "$ready" --arg s "$BOOT_SCRIPT" \
+  # before the install, the page shows the script that is there: its lines keep running, below the plugin's block
+  status_set '.media.boot=((.media.boot // {}) + {managed:$m, script:$s, current:$c})' --argjson m "$managed" --arg s "$BOOT_SCRIPT" \
     --arg c "$($managed || head -c 6000 "$BOOT_SCRIPT" 2>/dev/null)"
 }
