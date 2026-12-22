@@ -1,5 +1,5 @@
 <template>
-  <div class="shell" :class="{ phone: xs }">
+  <div class="shell mrb-shell" :class="{ phone: xs }">
     <div class="d-flex align-center mb-4" style="gap: 8px">
       <h2 class="flex-grow-1">Restic Backup</h2>
       <v-chip v-if="jobs.count.value" color="primary" variant="tonal" size="small" data-test="jobs-chip" @click="jobsOpen = true"><v-icon start size="small" class="spin">mdi-sync</v-icon>{{ jobs.count.value }} running</v-chip>
@@ -102,4 +102,37 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+</style>
+
+<style>
+/* One look for the whole plugin: sizes, readable colours in dark mode, and the tile grid the pages share. */
+.mrb-shell { max-width: 1280px; margin: 0 auto; font-size: 15px; }
+.mrb-shell .text-caption { font-size: 13px !important; line-height: 1.45 !important; letter-spacing: 0 !important; }
+.mrb-shell .text-body-2 { font-size: 14px !important; line-height: 1.5 !important; }
+.mrb-shell h4 { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.mrb-shell .v-chip.v-chip--size-x-small { --v-chip-height: 26px; font-size: 13px; }
+.mrb-shell .v-chip.v-chip--size-small { --v-chip-height: 28px; font-size: 13.5px; }
+.mrb-shell .v-btn.v-btn--size-small, .mrb-shell .v-btn.v-btn--size-x-small { font-size: 13px; }
+/* tonal colours are the theme's own; on a dark page a dark green or blue text is lost, so lift it towards white */
+.v-theme--dark .mrb-shell .text-success, .mrb-shell .text-success.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-success)) 45%, #fff) !important; }
+.v-theme--dark .mrb-shell .text-warning, .mrb-shell .text-warning.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 45%, #fff) !important; }
+.v-theme--dark .mrb-shell .text-error, .mrb-shell .text-error.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-error)) 45%, #fff) !important; }
+.v-theme--dark .mrb-shell .text-info, .mrb-shell .text-info.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-info)) 45%, #fff) !important; }
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-primary, .v-theme--dark .mrb-shell .v-btn--variant-text.text-primary, .mrb-shell .v-btn--variant-tonal.text-primary.v-theme--dark, .mrb-shell .v-btn--variant-text.text-primary.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-primary)) 55%, #fff) !important; }
+
+/* and on a light page the same colours are a little too pale for small text */
+.mrb-shell .v-chip.text-success.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-success)) 60%, #000) !important; }
+.mrb-shell .v-chip.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }
+.mrb-shell .v-chip.text-info.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-info)) 60%, #000) !important; }
+
+.mrb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.mrb-tile { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(var(--v-border-color), 0.2); background: rgba(var(--v-theme-on-surface), 0.04); min-width: 0; }
+.mrb-tile .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mrb-tile .tile-label { font-size: 13px; color: rgba(var(--v-theme-on-surface), 0.72); }
+.mrb-tile .tile-main { font-size: 15px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.mrb-tile .tile-chip { align-self: flex-start; margin-top: auto; }
+.mrb-tiles.compact .tile-main { font-size: 14.5px; }
+@media (max-width: 600px) { .mrb-tiles.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .mrb-tiles.compact .mrb-tile { padding: 10px 12px; } }
+.mrb-tile.lv-warn { border-color: rgba(var(--v-theme-warning), 0.7); }
+.mrb-tile.lv-bad, .mrb-tile.lv-error { border-color: rgba(var(--v-theme-error), 0.7); }
 </style>

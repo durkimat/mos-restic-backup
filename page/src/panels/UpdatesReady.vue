@@ -4,7 +4,7 @@
       <v-btn v-if="ready.length > 1" size="x-small" variant="tonal" color="primary" class="mr-1" :disabled="!!u.running.value || u.queue.active" data-test="ready-update-all" @click="u.requestAll()">Update all</v-btn>
       <v-btn size="x-small" variant="text" @click="$emit('go', { tab: 'apps' })">All apps</v-btn></div>
     <div v-for="a in ready" :key="a.name" class="d-flex align-center py-1" style="gap: 8px" data-test="ready-row">
-      <span class="flex-grow-1"><b>{{ a.name }}</b><span class="text-caption"> {{ a.version ? `now ${a.version}` : '' }}{{ a.dependants.length ? ` · also stops ${a.dependants.join(', ')}` : '' }}</span></span>
+      <span class="flex-grow-1"><b>{{ a.name }}</b><span class="text-caption ml-2">{{ a.version ? `now ${a.version}` : '' }}{{ a.dependants.length ? ` · also stops ${a.dependants.join(', ')}` : '' }}</span></span>
       <v-btn size="small" color="primary" variant="flat" :disabled="!!u.running.value || u.queue.active" data-test="ready-update" @click="u.request(a)">Update</v-btn>
     </div>
     <UpdateRun :u="u" class="mt-2" />

@@ -23,20 +23,23 @@
         </div>
         <UpdateRun v-if="!selectedApp || wide" :u="u" />
 
-        <div v-for="a in shown" :key="a.name" class="app-row" :class="{ sel: selectedApp && selectedApp.name === a.name }" data-test="container" tabindex="0" role="button" @click="$emit('open', a.name)" @keydown.enter="$emit('open', a.name)">
-          <div class="avatar" aria-hidden="true">{{ a.name.slice(0, 1).toUpperCase() }}</div>
-          <div class="flex-grow-1" style="min-width: 0">
-            <div class="d-flex align-center flex-wrap" style="gap: 4px 8px"><strong>{{ a.name }}</strong>
-              <v-chip size="x-small" :color="chip(a).color" variant="tonal" :data-test="'chip-' + a.name">{{ chip(a).text }}</v-chip></div>
-            <div class="text-caption path">{{ a.version ? `Version ${a.version}` : a.image }}</div>
-            <div class="icons mt-1" :aria-label="`${a.name}: undo points ${a.undo.state}, practice restore ${a.test.state}`">
-              <v-icon size="small" :color="undoColor[a.undo.state]" :title="'Undo points: ' + a.undo.text">{{ a.undo.state === 'none' ? 'mdi-camera-off-outline' : 'mdi-camera-timer' }}</v-icon>
-              <v-icon size="small" :color="a.folders.length ? 'success' : 'grey'" :title="a.folders.length ? 'Its data is in the nightly backup' : 'No data to back up'">{{ a.folders.length ? 'mdi-cloud-check-outline' : 'mdi-cloud-off-outline' }}</v-icon>
-              <v-icon size="small" :color="testColor[a.test.state]" :title="'Practice restore: ' + (a.test.text || a.test.state)">{{ ['passed', 'old'].includes(a.test.state) ? 'mdi-check-decagram' : a.test.state === 'failed' ? 'mdi-alert' : 'mdi-decagram-outline' }}</v-icon>
+        <div class="mrb-tiles apps-grid">
+          <div v-for="a in shown" :key="a.name" class="mrb-tile app-tile" :class="{ sel: selectedApp && selectedApp.name === a.name }" data-test="container" tabindex="0" role="button" @click="$emit('open', a.name)" @keydown.enter="$emit('open', a.name)">
+            <div class="d-flex align-center" style="gap: 10px">
+              <div class="avatar" aria-hidden="true">{{ a.name.slice(0, 1).toUpperCase() }}</div>
+              <div class="flex-grow-1" style="min-width: 0"><strong class="app-name">{{ a.name }}</strong><div class="text-caption path">{{ a.version ? `Version ${a.version}` : a.image }}</div></div>
+            </div>
+            <div><v-chip size="small" :color="chip(a).color" variant="tonal" :data-test="'chip-' + a.name">{{ chip(a).text }}</v-chip></div>
+            <div class="d-flex align-center mt-auto" style="gap: 8px; min-height: 32px">
+              <div class="icons flex-grow-1" :aria-label="`${a.name}: undo points ${a.undo.state}, practice restore ${a.test.state}`">
+                <v-icon size="small" :color="undoColor[a.undo.state]" :title="'Undo points: ' + a.undo.text">{{ a.undo.state === 'none' ? 'mdi-camera-off-outline' : 'mdi-camera-timer' }}</v-icon>
+                <v-icon size="small" :color="a.folders.length ? 'success' : 'grey'" :title="a.folders.length ? 'Its data is in the nightly backup' : 'No data to back up'">{{ a.folders.length ? 'mdi-cloud-check-outline' : 'mdi-cloud-off-outline' }}</v-icon>
+                <v-icon size="small" :color="testColor[a.test.state]" :title="'Practice restore: ' + (a.test.text || a.test.state)">{{ ['passed', 'old'].includes(a.test.state) ? 'mdi-check-decagram' : a.test.state === 'failed' ? 'mdi-alert' : 'mdi-decagram-outline' }}</v-icon>
+              </div>
+              <v-btn v-if="a.update.available && a.update.can" size="small" color="primary" variant="flat" :disabled="!!u.running.value || u.queue.active" data-test="update" @click.stop="u.request(a)">Update</v-btn>
+              <v-icon v-else size="small" aria-hidden="true">mdi-chevron-right</v-icon>
             </div>
           </div>
-          <v-btn v-if="a.update.available && a.update.can" size="small" color="primary" variant="flat" :disabled="!!u.running.value || u.queue.active" data-test="update" @click.stop="u.request(a)">Update</v-btn>
-          <v-icon v-else size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </div>
         <div v-if="u.data.value && !shown.length" class="text-body-2" data-test="none">{{ filter === 'all' ? 'No apps found.' : 'Nothing to show here.' }}</div>
 
@@ -96,9 +99,11 @@ onMounted(() => u.load());
 </script>
 
 <style scoped>
-.app-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid rgba(var(--v-border-color), 0.12); cursor: pointer; border-radius: 6px; min-height: 56px; }
-.app-row:hover, .app-row:focus-visible, .app-row.sel { background: rgba(var(--v-theme-primary), 0.08); outline: none; }
-.avatar { width: 36px; height: 36px; border-radius: 10px; background: rgba(var(--v-theme-primary), 0.14); color: rgb(var(--v-theme-primary)); display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
-.icons { display: flex; gap: 10px; }
+.apps-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.app-tile { cursor: pointer; gap: 10px; }
+.app-tile:hover, .app-tile:focus-visible, .app-tile.sel { background: rgba(var(--v-theme-primary), 0.1); border-color: rgba(var(--v-theme-primary), 0.5); outline: none; }
+.app-name { font-size: 16px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 40px; height: 40px; border-radius: 10px; background: rgba(var(--v-theme-primary), 0.14); color: rgb(var(--v-theme-primary)); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; flex: none; }
+.icons { display: flex; gap: 12px; }
 .path { word-break: break-all; }
 </style>

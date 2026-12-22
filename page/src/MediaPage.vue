@@ -1,7 +1,7 @@
 <template>
   <div data-test="object-media">
     <div class="d-flex align-center mb-3" style="gap: 8px">
-      <h3 class="text-h6 flex-grow-1">Media library</h3>
+      <h3 class="text-h6">Media library</h3>
       <v-chip v-if="enabled" size="small" variant="tonal">{{ MODES[mode].short }}</v-chip>
     </div>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-3">{{ error }}</v-alert>
@@ -23,13 +23,15 @@
       </v-alert>
 
       <v-card class="pa-4 mb-3" data-test="media-watch">
-        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Status</h4><span v-if="checked" class="text-caption">checked {{ ago(checked, status.now) }}</span>
+        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Status</h4><span v-if="checked" class="text-caption">Checked {{ ago(checked, status.now) }}</span>
           <v-btn size="small" variant="text" :loading="busy === 'run_media_status'" data-test="watch-now" @click="run('run_media_status', 'Media status check')">Check now</v-btn></div>
-        <v-table density="compact" class="watch">
-          <tbody>
-            <tr v-for="r in rows" :key="r.id" :data-test="'watch-' + r.id"><th>{{ r.label }}</th><td><v-chip size="x-small" variant="tonal" :color="LEVEL[r.level].color" :prepend-icon="LEVEL[r.level].icon">{{ LEVEL[r.level].text }}</v-chip></td><td class="text-body-2">{{ r.detail }}</td></tr>
-          </tbody>
-        </v-table>
+        <div class="mrb-tiles compact">
+          <div v-for="r in rows" :key="r.id" class="mrb-tile" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
+            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><v-icon size="small" :color="LEVEL[r.level].color">{{ LEVEL[r.level].icon }}</v-icon></div>
+            <div class="tile-main">{{ r.detail }}</div>
+            <v-chip size="small" variant="tonal" :color="LEVEL[r.level].color" class="tile-chip">{{ LEVEL[r.level].text }}</v-chip>
+          </div>
+        </div>
         <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn me when this many files are deleted in a day" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
       </v-card>
 
@@ -51,13 +53,11 @@
       </v-card>
 
       <v-card class="pa-4 mb-3" data-test="boot-card">
-        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">When the NAS starts</h4>
-          <v-chip size="x-small" variant="tonal" :color="managed ? 'success' : undefined" data-test="boot-who">{{ managed ? 'This plugin starts it' : 'Not set up yet' }}</v-chip></div>
-        <v-table density="compact" class="facts">
-          <tbody>
-            <tr v-for="(x, i) in BOOT_STEPS" :key="i"><th><v-icon size="small">{{ x.icon }}</v-icon></th><td>{{ x.text }}</td></tr>
-          </tbody>
-        </v-table>
+        <div class="d-flex align-center mb-1" style="gap: 8px"><h4>When the NAS starts</h4>
+          <v-chip size="small" variant="tonal" :color="managed ? 'success' : undefined" data-test="boot-who">{{ managed ? 'This plugin starts it' : 'Not set up yet' }}</v-chip></div>
+        <div class="mrb-tiles">
+          <div v-for="(x, i) in BOOT_STEPS" :key="i" class="mrb-tile"><v-icon size="small" class="tile-icon">{{ x.icon }}</v-icon><div class="tile-main">{{ x.text }}</div></div>
+        </div>
         <div v-if="managed && lastBoot" class="d-flex align-center mt-2" style="gap: 6px" data-test="boot-last"><v-icon size="small" :color="lastBoot.state === 'ok' ? 'success' : 'warning'">{{ lastBoot.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
           <span class="text-body-2">Last start {{ ago(lastBoot.at, status.now) }}: {{ lastBoot.state === 'ok' ? `ready in ${lastBoot.seconds} seconds` : 'the cloud did not answer, so it was left to retry' }}</span></div>
         <v-btn v-if="!managed" size="small" color="primary" variant="tonal" class="mt-3" :loading="busy === 'boot'" data-test="boot-install" @click="bootAsk = 'install'">Set up startup…</v-btn>
@@ -70,11 +70,12 @@
           <div class="d-flex align-center" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong class="flex-grow-1" data-test="mover-title">{{ mover.title }}</strong></div>
           <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
         </template>
-        <v-table v-if="mover.state !== 'running'" density="compact" class="facts mt-2" data-test="media-facts">
-          <tbody>
-            <tr v-for="r in factRows" :key="r.id" :data-test="'fact-' + r.id"><th>{{ r.label }}</th><td><v-icon v-if="r.icon" size="small" :color="r.color">{{ r.icon }}</v-icon></td><td>{{ r.when }}</td><td class="text-right">{{ r.what }}</td></tr>
-          </tbody>
-        </v-table>
+        <div v-if="mover.state !== 'running'" class="mrb-tiles compact mt-3" data-test="media-facts">
+          <div v-for="r in factRows" :key="r.id" class="mrb-tile" :data-test="'fact-' + r.id">
+            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><v-icon v-if="r.icon" size="small" :color="r.color">{{ r.icon }}</v-icon></div>
+            <div class="tile-main">{{ r.when }}</div><div v-if="r.what" class="text-caption">{{ r.what }}</div>
+          </div>
+        </div>
         <div class="d-flex flex-wrap mt-3" style="gap: 6px">
           <v-btn size="small" color="primary" variant="tonal" :loading="busy === 'run_media_sync'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-upload-outline" data-test="media-sync" @click="run('run_media_sync', 'Media sync')">{{ mode === 'cloud_only' ? 'Move to the cloud now' : 'Sync now' }}</v-btn>
           <v-btn v-if="mode !== 'cloud_only'" size="small" variant="outlined" :loading="busy === 'run_media_pull'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-download-outline" data-test="media-pull" @click="pullAsk = true">Bring missing files down…</v-btn>
@@ -236,10 +237,6 @@ let timer; onMounted(() => { load(); loadChoices(); timer = setInterval(load, 10
 .srow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
 .path { word-break: break-all; }
 .gone { padding-left: 18px; font-size: 12px; }
-.watch { background: transparent; }
-.watch th { font-weight: 500; text-align: left; width: 1%; white-space: nowrap; }
-.watch td:nth-child(2) { width: 1%; white-space: nowrap; }
-.watch th, .watch td { padding: 0 6px !important; }
 .limit { max-width: 360px; }
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
