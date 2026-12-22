@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "enabled": true,
+  "password_file": "/boot/config/mos-restic-backup/restic.pass",
+  "restic_binary": "/boot/optional/bin/restic",
+  "log_dir": "/mnt/fast/backups/mos-restic-backup",
+  "state_dir": "/mnt/fast/backups/mos-restic-backup/state",
+  "cache_dir": "/mnt/fast/.tmp/restic-cache",
+  "sources": {
+    "include_boot": true,
+    "include_docker_state": true,
+    "appdata_dir": "",
+    "extra_paths": [
+      "/mnt/fast/projects/Projects/nas-admin",
+      "/mnt/fast/projects/Projects",
+      "/mnt/fast/projects/esphome",
+      "/mnt/fast/projects/.secrets",
+      "/mnt/fast/projects/.claude",
+      "/mnt/fast/projects/.config"
+    ],
+    "excludes": [
+      "/mnt/fast/appdata/jellyfin/cache",
+      "/mnt/fast/appdata/jellyfin/log",
+      "/mnt/fast/appdata/jellyfin/data/transcodes",
+      "/mnt/fast/appdata/**/*.tmp",
+      "/mnt/fast/appdata/holyarrs/backups",
+      "**/node_modules",
+      "**/__pycache__",
+      "**/.gradle",
+      "**/build/intermediates",
+      "/mnt/fast/projects/.claude/cache",
+      "/mnt/fast/projects/.claude/downloads",
+      "/mnt/fast/projects/.claude/paste-cache",
+      "/mnt/fast/projects/.claude/chrome",
+      "**/.venv",
+      "**/.cache"
+    ],
+    "ignore_uncovered": []
+  },
+  "stop_containers": [
+    "jellyfin",
+    "holyarrs",
+    "prowlarr",
+    "qbittorrent",
+    "uptime-kuma",
+    "freellmapi"
+  ],
+  "local_repo": {
+    "enabled": true,
+    "path": "/mnt/bulk/backups/restic-local"
+  },
+  "cloud_repo": {
+    "enabled": true,
+    "remote": "my-cloud",
+    "dir": "MOS-NAS-Backups",
+    "bandwidth_limit": "8M",
+    "transactions_per_second": 5,
+    "rclone_binary": "/usr/bin/rcloneorig",
+    "rclone_config": "/boot/optional/plugins/rclone/rclone.conf"
+  },
+  "retention": {
+    "local": {
+      "daily": 14,
+      "weekly": 8,
+      "monthly": 6
+    },
+    "cloud": {
+      "daily": 7,
+      "weekly": 4,
+      "monthly": 6
+    }
+  },
+  "maintenance_weekday": 7,
+  "local_check_percent": 5,
+  "schedule": {
+    "backup": "30 3 * * *",
+    "flash_sync": "15 5 * * *",
+    "flash_bundle": "45 5 * * 0",
+    "restore_verify": "0 6 1 * *",
+    "boot_check": "@reboot"
+  },
+  "wait_for_lock": {
+    "file": "/tmp/media-mover.lock",
+    "seconds": 10800
+  },
+  "second_flash": {
+    "enabled": true,
+    "label": "MOS_BACKUP",
+    "serial": "SERIAL-SPARE-2"
+  },
+  "flash_bundle": {
+    "enabled": true,
+    "keep": 3,
+    "dir": "flash"
+  },
+  "restore_verify": {
+    "enabled": true,
+    "sample_files": 20,
+    "max_file_bytes": 2000000
+  },
+  "publish": {
+    "enabled": true,
+    "guide_file": "/boot/config/mos-restic-backup/RESTORE-GUIDE.md"
+  },
+  "alerts": {
+    "notify": true,
+    "stale_hours": 36
+  },
+  "auto_restore": {
+    "flag_file": "/boot/config/mos-restic-backup/RESTORE_ON_BOOT",
+    "source": "auto",
+    "restore_boot_files": false,
+    "post_commands": [
+      "/usr/local/bin/mos-docker_autostart"
+    ],
+    "wait_network_seconds": 600,
+    "wait_mounts_seconds": 1800
+  },
+  "rclone": {
+    "binary": "/usr/bin/rcloneorig",
+    "config": "/boot/optional/plugins/rclone/rclone.conf"
+  },
+  "destinations": [
+    {
+      "id": "local",
+      "name": "Local copy",
+      "role": "local",
+      "type": "folder",
+      "enabled": true,
+      "path": "/mnt/bulk/backups/restic-local",
+      "retention": {
+        "daily": 14,
+        "weekly": 8,
+        "monthly": 6
+      }
+    },
+    {
+      "id": "cloud",
+      "name": "Off-site copy",
+      "role": "offsite",
+      "type": "rclone",
+      "enabled": true,
+      "remote": "my-cloud",
+      "dir": "MOS-NAS-Backups",
+      "bandwidth_limit": "8M",
+      "transactions_per_second": 5,
+      "retention": {
+        "daily": 7,
+        "weekly": 4,
+        "monthly": 6
+      }
+    }
+  ],
+  "restic_version": ""
+}

@@ -12,3 +12,7 @@ dist/
 # real captures from a NAS (personal data): generate locally, never commit
 page/tests/fixtures/
 .harness/
+
+# made-up sample data the page tests need (the patterns above would otherwise hide it)
+!page/tests/fixtures-sample/settings.json
+!page/tests/fixtures-sample/status.json

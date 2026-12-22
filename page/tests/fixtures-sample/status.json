@@ -1,0 +1,28 @@
+{
+  "flash": {
+    "boot": {
+      "device": "/dev/sda1",
+      "label": "MOS",
+      "serial": "SERIAL-AAA111",
+      "checked": "2026-12-16T14:35:30+00:00",
+      "running_from_backup": false
+    },
+    "sync": {
+      "result": "ok",
+      "finished": "2026-12-16T14:35:34+00:00",
+      "changed": 23,
+      "serial": "SERIAL-AAA111",
+      "label": "MOS_BACKUP"
+    }
+  },
+  "updated": "2026-12-16T14:35:34+00:00",
+  "now": "2026-12-16T16:46:08+00:00",
+  "enabled": true,
+  "stale_hours": 36,
+  "features": {
+    "local": true,
+    "cloud": true,
+    "second_flash": true,
+    "flash_bundle": true
+  }
+}
