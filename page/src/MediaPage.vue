@@ -50,6 +50,20 @@
         <v-alert v-if="rescueMode === 'auto' && rescue && rescue.state === 'ok' && !rescue.can_restart" type="info" variant="tonal" density="compact" class="mt-2">The plugin could not record how rclone was started, so it can leave the cloud out of the pool but cannot restart it.</v-alert>
       </v-card>
 
+      <v-card class="pa-4 mb-3" data-test="boot-card">
+        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">When the NAS starts</h4>
+          <v-chip size="x-small" variant="tonal" :color="managed ? 'success' : undefined" data-test="boot-who">{{ managed ? 'This plugin starts it' : 'Your own script starts it' }}</v-chip></div>
+        <v-table density="compact" class="facts">
+          <tbody>
+            <tr v-for="(x, i) in BOOT_STEPS" :key="i"><th><v-icon size="small">{{ x.icon }}</v-icon></th><td>{{ x.text }}</td></tr>
+          </tbody>
+        </v-table>
+        <div v-if="managed && lastBoot" class="d-flex align-center mt-2" style="gap: 6px" data-test="boot-last"><v-icon size="small" :color="lastBoot.state === 'ok' ? 'success' : 'warning'">{{ lastBoot.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
+          <span class="text-body-2">Last start {{ ago(lastBoot.at, status.now) }}: {{ lastBoot.state === 'ok' ? `ready in ${lastBoot.seconds} seconds` : 'the cloud did not answer, so it was left to retry' }}</span></div>
+        <v-btn v-if="!managed" size="small" color="primary" variant="tonal" class="mt-3" :loading="busy === 'boot'" data-test="boot-adopt" @click="bootAsk = 'adopt'">Let the plugin do this…</v-btn>
+        <v-btn v-else size="small" variant="outlined" class="mt-3" :loading="busy === 'boot'" data-test="boot-revert" @click="bootAsk = 'revert'">Go back to my script…</v-btn>
+      </v-card>
+
       <v-card class="pa-4 mb-3" data-test="mover-card">
         <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
         <template v-else>
@@ -116,6 +130,15 @@
       <v-btn size="small" variant="text" class="mt-2" :loading="busy === 'run_media_plan'" data-test="plan-again" @click="run('run_media_plan', 'Media set-up check')">Check again</v-btn>
     </v-card>
 
+    <v-dialog :model-value="!!bootAsk" max-width="560" @update:model-value="bootAsk = ''"><v-card v-if="bootAsk" class="pa-4" data-test="boot-dialog">
+      <template v-if="bootAsk === 'adopt'"><h3 class="text-subtitle-1 mb-2">Let the plugin start the cloud and the media pool?</h3>
+        <div class="text-body-2">Your startup script is kept beside the new one, and "Go back" restores it. Nothing changes until the next restart, so be around for the first one.</div>
+        <template v-if="currentScript"><div class="text-body-2 mt-2"><strong>These lines will no longer run.</strong> If any do something other than mounting the cloud and the pool, add them below the plugin's lines afterwards.</div>
+          <pre class="script" data-test="boot-script">{{ currentScript }}</pre></template></template>
+      <template v-else><h3 class="text-subtitle-1 mb-2">Go back to your own script?</h3>
+        <div class="text-body-2">The script you had before is put back. Lines added to the current one since then are not kept.</div></template>
+      <v-card-actions><v-spacer /><v-btn @click="bootAsk = ''">Cancel</v-btn><v-btn color="primary" variant="flat" data-test="boot-go" @click="bootGo">{{ bootAsk === 'adopt' ? 'Hand it over' : 'Go back' }}</v-btn></v-card-actions></v-card></v-dialog>
+
     <v-dialog v-model="pullAsk" max-width="480"><v-card class="pa-4"><h3 class="text-subtitle-1 mb-2">Bring missing files down?</h3>
       <div class="text-body-2">This copies every file that is only in the cloud to your local disks. It can be a lot of data and uses your internet connection, at the speed limit set under Settings. Nothing is deleted. It takes as long as it takes, and you can leave this page.</div>
       <v-card-actions><v-spacer /><v-btn @click="pullAsk = false">Cancel</v-btn><v-btn color="primary" variant="flat" data-test="pull-go" @click="pullAsk = false; run('run_media_pull', 'Bring media down')">Start</v-btn></v-card-actions></v-card></v-dialog>
@@ -168,6 +191,17 @@ async function setHold(name, on) {
   try { await changeSettings((m) => { m.rescue_hold = list; }); chosenHold.value = list; note.value = { ok: true, text: 'Saved.' }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; }
 }
 async function loadChoices() { try { const m = (await fetchSettings()).media || {}; savedHold.value = m.rescue_hold || null; chosenMode.value = m.rescue_mode || null; } catch { /* the defaults are shown */ } }
+const boot = computed(() => (status.value.media && status.value.media.boot) || {});
+const managed = computed(() => !!boot.value.managed);
+const lastBoot = computed(() => boot.value.last || null);
+const currentScript = computed(() => boot.value.current || '');
+const bootAsk = ref('');
+const BOOT_STEPS = [
+  { icon: 'mdi-harddisk', text: 'Waits for the disks, then starts the media pool: local files work at once' },
+  { icon: 'mdi-cloud-outline', text: 'Connects the cloud and adds it, before apps start when it answers within a minute' },
+  { icon: 'mdi-refresh', text: 'No answer: the NAS carries on, and the cloud is tried again every minute' },
+];
+function bootGo() { const what = bootAsk.value; bootAsk.value = ''; doSetup(`media_boot_${what}`, 'boot'); }
 const MOVER_ICON = { running: 'mdi-sync', idle: 'mdi-check-circle', failed: 'mdi-alert-octagon', waiting: 'mdi-pause-circle-outline', off: 'mdi-minus-circle-outline' };
 const MOVER_COLOR = { running: 'primary', idle: 'success', failed: 'error', waiting: undefined, off: undefined };
 const nextWhen = computed(() => {
@@ -201,6 +235,7 @@ let timer; onMounted(() => { load(); loadChoices(); timer = setInterval(load, 10
 .srow.done { padding: 4px 0; align-items: center; }
 .srow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
 .path { word-break: break-all; }
+.script { max-height: 220px; overflow: auto; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
 .gone { padding-left: 18px; font-size: 12px; }
 .watch { background: transparent; }
 .watch th { font-weight: 500; text-align: left; width: 1%; white-space: nowrap; }

@@ -43,10 +43,12 @@ plugin_update() {
 mos_start() {
   _sync_engine
   _publish_settings
+  bash "$ENGINE_DIR/mrb-boot.sh" prepare >/dev/null 2>&1    # runs before the disks mount; only makes a folder
 }
 
 # Removing the plugin stops the schedules but KEEPS the engine, settings, password and repositories.
 uninstall() {
+  bash "$ENGINE_DIR/mrb-boot.sh" revert >/dev/null 2>&1     # hand startup back first
   MRB_REMOVE_ALL=1 bash "$ENGINE_DIR/mrb-apply-schedule.sh" >/dev/null 2>&1
 }
 

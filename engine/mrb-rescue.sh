@@ -15,122 +15,13 @@ HERE=$(dirname "$(readlink -f "$0")")
 mrb_log_init media-rescue
 CMD=${1:-check}
 
-MOUNT=$(cfg .media.mount); MOUNT=${MOUNT%/}; POOL=$(cfg .media.pool); POOL=${POOL%/}
-ACTION=$(cfg .media.rescue_mode); ACTION=${ACTION:-alert}; T=$(cfg .media.rescue_timeout); T=${T:-20}
-PROC=${MRB_PROC:-/proc}; DK=${MRB_DOCKER:-docker}
-RDIR=${MRB_RESCUE_DIR:-/run/mrb-rescue}   # RAM: a reboot remounts everything afresh, and a command line may hold secrets
-mkdir -p -m 700 "$RDIR" || exit 1
-ST=$RDIR/state.json
+. "$HERE/mrb-mounts.sh" || exit 1
 [ -n "$MOUNT" ] || exit 0
-
-st()     { jq -r "$1 // empty" "$ST" 2>/dev/null; }
-st_set() { local f=$1; shift; [ -s "$ST" ] || echo '{}' > "$ST"; jq "$@" "$f" "$ST" > "$ST.tmp" 2>/dev/null && mv "$ST.tmp" "$ST"; }
-mounted() { awk -v p="${1// /\\040}" '$5==p {f=1} END{exit !f}' "$PROC/self/mountinfo" 2>/dev/null; }
-
-# bounded <seconds> <command...>: give up waiting even on a process the kernel will not let go of
-bounded() {
-  local n=$1 p i; shift
-  timeout -s KILL "$n" "$@" 9>&- & p=$!
-  for ((i = 0; i < n * 5 + 10; i++)); do kill -0 "$p" 2>/dev/null || { wait "$p"; return $?; }; sleep 0.2; done
-  return 124
-}
-probe() { mounted "$MOUNT" && bounded "$T" sh -c 'stat -f -- "$1" && ls -f -- "$1"' probe "$MOUNT" >/dev/null 2>&1; }
-
-# pids of the rclone process(es) that serve this mount
-rclone_pids() {
-  local f a
-  for f in "$PROC"/[0-9]*/cmdline; do
-    grep -qa rclone "$f" 2>/dev/null || continue
-    mapfile -d '' -t a < "$f" 2>/dev/null || continue
-    [[ ${a[0]##*/} == rclone* ]] || continue
-    printf '%s\n' "${a[@]:1}" | grep -qx mount && printf '%s\n' "${a[@]:1}" | grep -qxE -- "$(printf '%s' "$MOUNT" | sed 's/[][\.*^$+?(){}|]/\\&/g')/?" && { f=${f%/cmdline}; echo "${f##*/}"; }
-  done
-}
-remember() {   # the healthy mount's command line and rclone environment
-  local p; p=$(rclone_pids | head -1); [ -n "$p" ] || return 0
-  ( umask 077; cat "$PROC/$p/cmdline" > "$RDIR/rclone.cmd.tmp" && mv "$RDIR/rclone.cmd.tmp" "$RDIR/rclone.cmd"
-    tr '\0' '\n' < "$PROC/$p/environ" 2>/dev/null | grep -E '^(RCLONE_|HOME=|PATH=)' | tr '\n' '\0' > "$RDIR/rclone.env" )
-}
-
-# ---- the pool ---------------------------------------------------------------------------------------------------
-branches() { [ -n "$POOL" ] && mounted "$POOL" && bounded 15 getfattr --absolute-names -n user.mergerfs.branches --only-values "$POOL/.mergerfs" 2>/dev/null; }
-set_branches() { bounded 15 setfattr -n user.mergerfs.branches -v "$1" "$POOL/.mergerfs" 2>/dev/null; }
-is_cloud() { local p=${1%%=*}; p=${p%/}; [ "$p" = "$MOUNT" ] || [[ $p == "$MOUNT"/* ]]; }
-
-# ---- apps ---------------------------------------------------------------------------------------------------------
-# name<TAB>image for every running, not paused container that is given the library (or a folder in it)
-pool_apps() {
-  local ids
-  ids=$(timeout -k 5 20 "$DK" ps -q 2>/dev/null) && [ -n "$ids" ] || return 0
-  timeout -k 5 30 "$DK" inspect $ids 2>/dev/null | jq -r --arg p "$POOL" '.[] | select(.State.Running and (.State.Paused|not)) | select(any(.Mounts[]?; .Type=="bind" and (.Source==$p or (.Source|startswith($p+"/"))))) | [(.Name|ltrimstr("/")), (.Config.Image // "")] | @tsv'
-}
-# would files be missing with the cloud dropped? Unknown counts as yes
-cloud_only_files() {
-  [ "$(cfg .media.mode)" = cloud_only ] && return 0
-  [ "$(jq -r '.media.check.only_cloud' "$STATUS_FILE" 2>/dev/null)" != 0 ]
-}
-hold_apps() {
-  local name image chosen
-  chosen=$(jq -c '.media.rescue_hold // null' "$MRB_CFG")
-  while IFS=$'\t' read -r name image; do
-    [ -n "$name" ] || continue
-    if [ "$chosen" = null ]; then [[ "${name,,} ${image,,}" =~ jellyfin|plex|emby ]] && continue
-    else jq -e --arg n "$name" 'index($n) != null' <<< "$chosen" >/dev/null || continue; fi
-    st_set '.held=((.held // []) + [$n] | unique)' --arg n "$name"   # recorded first, so a slow pause is still undone later
-    if timeout -k 5 30 "$DK" pause "$name" >/dev/null 2>&1; then log "paused $name"; else log "could not pause $name"; fi
-  done < <(pool_apps)
-}
-release_apps() {
-  local n
-  while read -r n; do
-    [ -n "$n" ] || continue
-    timeout -k 5 30 "$DK" unpause "$n" >/dev/null 2>&1 && log "let $n run again"
-  done < <(jq -r '.held // [] | .[]' "$ST" 2>/dev/null)
-  st_set 'del(.held)'
-}
-
-# ---- drop, restart, add back ----------------------------------------------------------------------------------
-drop_cloud() {
-  local cur b keep= entry=
-  cur=$(branches) && [ -n "$cur" ] || return 1
-  local IFS=:
-  for b in $cur; do if is_cloud "$b"; then entry=$b; else keep=${keep:+$keep:}$b; fi; done
-  unset IFS
-  [ -n "$entry" ] && [ -n "$keep" ] || return 1   # not a member, or nothing would be left
-  st_set '.drop={original:$o,reduced:$k,entry:$e}' --arg o "$cur" --arg k "$keep" --arg e "$entry"
-  if set_branches "$keep"; then log "dropped the cloud from $POOL"; else log "could not drop the cloud from $POOL"; return 1; fi
-}
-add_cloud() {   # 0 when the pool has the cloud again (or never lost it)
-  local orig entry cur b
-  orig=$(st .drop.original); [ -n "$orig" ] || return 0
-  entry=$(st .drop.entry)
-  mounted "$POOL" || { st_set 'del(.drop)'; return 0; }   # pool stopped: it starts again from MOS's saved settings
-  cur=$(branches) && [ -n "$cur" ] || return 1
-  local IFS=:
-  for b in $cur; do is_cloud "$b" && { st_set 'del(.drop)'; return 0; }; done   # remounted meanwhile
-  unset IFS
-  if [ "$cur" = "$(st .drop.reduced)" ]; then set_branches "$orig" || return 1; else set_branches "+>$entry" || return 1; fi
-  log "added the cloud back to $POOL"; st_set 'del(.drop)'
-}
-stop_rclone() {   # also releases everything waiting on the mount
-  local p i
-  st_set '.last_restart=($n|tonumber)' --arg n "$(date +%s)"
-  for p in $(rclone_pids); do kill -9 "$p" 2>/dev/null; done
-  for ((i = 0; i < 50; i++)); do [ -z "$(rclone_pids)" ] && break; sleep 0.2; done
-  mounted "$MOUNT" && { bounded 20 fusermount -uz "$MOUNT" >/dev/null 2>&1 || bounded 20 umount -l "$MOUNT" >/dev/null 2>&1; }
-}
-start_rclone() {
-  local argv=() envs=() i
-  mapfile -d '' -t argv < "$RDIR/rclone.cmd"; [ -s "$RDIR/rclone.env" ] && mapfile -d '' -t envs < "$RDIR/rclone.env"
-  log "restarting rclone"
-  env -i "${envs[@]}" setsid "${argv[@]}" >/dev/null 2>&1 < /dev/null 9>&- &
-  for ((i = 0; i < ${MRB_RESCUE_WAIT:-90}; i += 3)); do sleep 3; probe && return 0; done
-  return 1
-}
 
 publish() {   # publish <state: ok|down|unmounted> [message]
   status_set '.media.rescue={checked:$t,mode:$a,state:$s,message:$m,dropped:($st.drop!=null),held:($st.held // []),since:($st.since // null),can_restart:($c=="1"),last:($st.last // null)}' \
     --arg t "$(date -Is)" --arg a "$ACTION" --arg s "$1" --arg m "${2:-}" --arg c "$([ -s "$RDIR/rclone.cmd" ] && echo 1)" --argjson st "$(cat "$ST" 2>/dev/null || echo '{}')"
+  publish_boot
 }
 tell() { cfg_true .alerts.notify && /usr/local/bin/notify -t "MOS Restic Backup" -m "$1" -p normal >/dev/null 2>&1; return 0; }
 alert_once() { [ "$(jq -r '.alerts.media_rescue.message // empty' "$STATUS_FILE" 2>/dev/null)" = "$1" ] || mrb_alert media_rescue "$1"; }
@@ -140,7 +31,7 @@ recovered() {   # the mount answers: put everything back
   release_apps
   if [ -n "$(st .down)" ]; then
     local secs=$(( $(date +%s) - $(st .down) ))
-    st_set '.last={at:$t,seconds:($s|tonumber)}|del(.down,.since,.last_restart)' --arg t "$(date -Is)" --arg s "$secs"
+    st_set '.last={at:$t,seconds:($s|tonumber)}|del(.down,.since,.last_restart,.boot)' --arg t "$(date -Is)" --arg s "$secs"
     log "the cloud is back after ${secs}s"; tell "The media cloud is back after $secs seconds."
   fi
   mrb_alert_clear media_rescue; publish ok
@@ -151,6 +42,9 @@ if [ "$CMD" = release ]; then
   flock -w 120 9 || { echo "FAILED: the rescue is busy"; exit 1; }
   release_apps; publish "$([ -n "$(st .down)" ] && echo down || echo ok)"; echo "OK: the apps are running"; exit 0
 fi
+# the boot step left the cloud to us: bring it up whatever the rescue setting says, and try every minute
+RETRY=${MRB_RESCUE_RETRY:-600}
+[ -n "$(st .boot)" ] && { ACTION=auto; RETRY=${MRB_RESCUE_RETRY:-50}; }
 if [ "$CMD" = off ] || [ "$ACTION" = off ] || ! cfg_true .media.enabled || ! cfg_true .enabled; then
   flock -w 120 9 || exit 1
   release_apps; add_cloud; [ -n "$(st .drop.original)" ] || rm -f "$ST"
@@ -170,7 +64,9 @@ if [ -z "$(st .down)" ]; then
   st_set '.down=($n|tonumber)|.since=$t' --arg n "$(date +%s)" --arg t "$(date -Is)"
   cloud_only_files && hold_apps                   # before the files disappear from view
 elif [ "$ACTION" != auto ]; then publish down "The cloud folder is not answering"; exit 0
-elif [ $(( $(date +%s) - $(st '.last_restart // 0') )) -lt "${MRB_RESCUE_RETRY:-600}" ]; then publish down "Waiting before trying rclone again"; exit 0
+elif [ $(( $(date +%s) - $(st '.last_restart // 0') )) -lt "$RETRY" ]; then
+  [ -n "$(st .boot)" ] && cloud_only_files && hold_apps   # apps that started after the boot step
+  publish down "Waiting before trying rclone again"; exit 0
 fi
 if [ ! -s "$RDIR/rclone.cmd" ]; then              # nothing to start it with: leave rclone be, it may recover by itself
   st_set '.last_restart=($n|tonumber)' --arg n "$(date +%s)"

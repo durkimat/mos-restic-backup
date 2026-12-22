@@ -12,6 +12,8 @@ LEGACY='["mos-backup.sh","sync-backup-flash.sh","boot-device-check.sh"]'
 # job key | script | enabled-expression
 MASTER=$(cfg_true .enabled && echo true || echo false)
 [ "${MRB_REMOVE_ALL:-}" = 1 ] && MASTER=false   # used by the plugin uninstall
+# the plugin handling startup needs the job that retries the cloud, whatever the rescue setting says
+boot_managed() { grep -q '^# >>> mos-restic-backup boot >>>' "${MRB_BOOT_SCRIPT:-/boot/optional/scripts/mounted.sh}" 2>/dev/null; }
 JOBS=(
   "backup|mrb-backup.sh|$MASTER"
   "flash_sync|mrb-flash-sync.sh|$([ "$MASTER" = true ] && cfg_true .second_flash.enabled && echo true || echo false)"
@@ -29,7 +31,7 @@ JOBS=(
   "bundle_check|mrb-bundle-check.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
   "rebuild_plan|mrb-rebuild.sh plan|$MASTER"
   "media_status|mrb-media.sh status|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
-  "media_rescue|mrb-rescue.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && [ "$(cfg .media.rescue_mode)" != off ] && echo true || echo false)"
+  "media_rescue|mrb-rescue.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && { [ "$(cfg .media.rescue_mode)" != off ] || boot_managed; } && echo true || echo false)"
   "media_sync|mrb-media.sh sync|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "media_check|mrb-media.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "readiness|mrb-readiness.sh|$MASTER"
@@ -54,7 +56,7 @@ done
 jq . "$TMP" >/dev/null || { echo "generated cron.json invalid, not applied" >&2; exit 1; }
 cat "$TMP" > "$CRON"
 # rescue being switched off must not leave apps paused or the cloud out of the pool
-if [ -z "${MRB_CRON_JSON:-}" ] && [ -s /run/mrb-rescue/state.json ] && { [ "$MASTER" != true ] || ! cfg_true .media.enabled || [ "$(cfg .media.rescue_mode)" = off ]; }; then bash "$HERE/mrb-rescue.sh" off >/dev/null 2>&1; fi
+if [ -z "${MRB_CRON_JSON:-}" ] && [ -s /run/mrb-rescue/state.json ] && ! { [ "$MASTER" = true ] && cfg_true .media.enabled && jq -e .boot /run/mrb-rescue/state.json >/dev/null 2>&1; } && { [ "$MASTER" != true ] || ! cfg_true .media.enabled || [ "$(cfg .media.rescue_mode)" = off ]; }; then bash "$HERE/mrb-rescue.sh" off >/dev/null 2>&1; fi
 [ -z "${MRB_CRON_JSON:-}" ] && /usr/local/bin/mos-cron_update
 [ -z "${MRB_CRON_JSON:-}" ] && cfg_true .cpu.enabled && bash "$HERE/mrb-cpu.sh" apply >/dev/null 2>&1
 echo "cron updated: $(jq -r '[.[]|select(.name|startswith("MOS Restic Backup:"))|.name]|length' "$CRON") managed entries"

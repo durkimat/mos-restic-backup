@@ -92,6 +92,26 @@ describe('media rescue', () => {
   });
 });
 
+describe('startup', () => {
+  const sent = (type) => posts.some((p) => p.body && p.body._action && p.body._action.type === type);
+  it('shows the script whose lines will stop running before handing startup to the plugin', async () => {
+    status.media.boot = { managed: false, ready: true, current: 'rclone mount onedrive: /mnt/x' };
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=boot-who]').textContent).toContain('Your own script');
+    await click(q('[data-test=boot-adopt]')); await flushPromises();
+    expect(q('[data-test=boot-script]').textContent).toContain('rclone mount onedrive:'); expect(sent('media_boot_adopt')).toBe(false);
+    await click(q('[data-test=boot-go]')); await flushPromises(); await flushPromises();
+    expect(sent('media_boot_adopt')).toBe(true);
+  });
+  it('once it starts things, shows the last start and offers the way back', async () => {
+    status.media.boot = { managed: true, ready: true, current: '', last: { at: hrs(2), seconds: 9, state: 'ok' } };
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=boot-last]').textContent).toContain('ready in 9 seconds');
+    await click(q('[data-test=boot-revert]')); await flushPromises(); await click(q('[data-test=boot-go]')); await flushPromises(); await flushPromises();
+    expect(sent('media_boot_revert')).toBe(true);
+  });
+});
+
 describe('media page', () => {
   it('draws how the library is built: apps, the combined library with its rules, the local copy, the cloud folder and the cloud', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();

@@ -69,8 +69,18 @@ If the restart does not help, the cloud stays out, it tries again every ten minu
 
 Limits: expect a stall of a minute or two before the cloud is dropped. This reacts to a folder that hangs or has died, not to an internet outage that rclone still answers through (the status check reports that).
 
+## When the NAS starts
+
+By default your own startup script (`/boot/optional/scripts/mounted.sh`) starts the cloud mount and the pool. **Let the plugin do this…** on the Media page hands that over:
+
+1. Your script is copied to `mounted.sh.before-mrb` and replaced by one that calls `mrb-boot.sh`. Lines of your own in the old script no longer run.
+2. At the next start the plugin waits for the disks, starts the media pool (local files work at once), then starts rclone with the command recorded while it was healthy, and adds the cloud.
+3. If the cloud does not answer within `media.boot_wait` seconds (default 60), the NAS carries on, apps that need cloud-only files are paused, and it is tried again every minute, whatever the choice above.
+
+If a disk is missing, nothing is mounted and you get an alert. If the plugin is not there to run, the old script runs instead. **Go back** on the Media page, or removing the plugin, restores it. Be at the NAS for the first restart.
+
 ## What the plugin does not do
-It does not start the rclone mount at boot or create the mergerfs pool. Those stay with your boot script and MOS (the rclone plugin and Storage, virtual pools); the checklist says exactly what to create there. It only restarts a mount that has hung or died, and only with "Fix it for me" switched on. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.
+It does not create the mergerfs pool or the rclone remote. Those stay with MOS (the rclone plugin and Storage, virtual pools); the checklist says exactly what to create there. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.
 
 ## Status (`status.json` `.media`)
 `health` (mount, rc, cloud, pool, staging), `sync`, `pull`, `check` (per folder: matching, only in the cloud, only here, sizes), `extras`, `running`, `deferred`, `setup`, `watch` (pools, apps, deletes).
