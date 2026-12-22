@@ -51,11 +51,10 @@ describe('object pages', () => {
     await vi.waitFor(() => expect(posts.some((p) => p.body && p.body._action && p.body._action.type === 'check' && p.body._action.dest === 'l')).toBe(true), { timeout: 8000 });
     await click(q('[data-test=backup-now]')); expect(posts.some((p) => p.body && p.body.function === 'run_backup')).toBe(true);
   }, 15000);
-  it('the disks page shows each pool, the disk health and the rebuild plan', async () => {
+  it('the disks page shows each pool, the disk health and a way to the rebuild steps', async () => {
     mountIt(ObjectPage, { kind: 'disks' }); await flushPromises(); await flushPromises();
     expect(q('[data-test=pool]').textContent).toContain('NVME_raid1'); expect(q('[data-test=pool]').textContent).toContain('Mirrored and complete'); expect(q('[data-test=pool]').textContent).toContain('2 of 2 disks present');
-    expect(q('[data-test=smart]').textContent).toContain('WD Blue'); expect(q('[data-test=rebuild-plan]').textContent).toContain('Nothing is needed from you');
-    await click(q('[data-test=plan-now]')); expect(posts.some((p) => p.body && p.body.function === 'run_rebuild_plan')).toBe(true);
+    expect(q('[data-test=smart]').textContent).toContain('WD Blue'); expect(q('[data-test=to-recovery]')).toBeTruthy();
   });
   it('a missing disk shows as a problem on the disks page', async () => {
     status.readiness.disks.pools[0].present = 1; status.readiness.disks.pools[0].missing = 1;
@@ -89,8 +88,8 @@ describe('risk sheets', () => {
     await click(q('[data-test=risk-run-compare]')); expect(posts.some((p) => p.body && p.body.function === 'run_flash_compare')).toBe(true);
     expect(q('[data-test=risk-run-boot]')).toBeNull();   // the boot test restarts the NAS, so it is started from its own page
   });
-  it('Home opens a risk from the If it breaks column', async () => {
-    mountIt(Plugin); await flushPromises(); await flushPromises();
+  it('Restore opens a risk from the If it breaks column', async () => {
+    window.location.hash = '#/restore/recovery'; mountIt(Plugin); await flushPromises(); await flushPromises();
     await click(q('[data-test=risk-disk]')); expect(q('[data-test=risk-sheet]').textContent).toContain('A disk dies');
     await click(q('[data-test=risk-open]')); expect(window.location.hash).toBe('#/home/disks');
   });

@@ -106,10 +106,10 @@ describe('snapshot health (status model)', () => {
 });
 
 describe('status page and widget', () => {
-  it('show a snapshots tile and say the backup came from a snapshot', async () => {
+  it('Home counts undo points on the map view', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'map', setItem: () => {} });
     mountIt(Status); await flushPromises(); await flushPromises();
-    expect(document.querySelector('[data-test="snapshots"]').textContent).toContain('Snapshots are healthy');
-    expect(text()).toContain('copied from a snapshot'); expect(text()).toContain('jelly');
+    expect(document.querySelector('[data-test=tile-undo]')).toBeTruthy(); vi.unstubAllGlobals();
   });
   it('the widget gets a snapshots line', async () => {
     mountIt(Widget); await flushPromises(); await flushPromises();

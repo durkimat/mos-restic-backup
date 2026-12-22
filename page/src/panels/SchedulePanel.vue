@@ -1,6 +1,5 @@
 <template>
   <div>
-    <p class="text-body-2 mb-3">Choose when each job runs. Pick how often and the time; the technical (cron) text is shown underneath for reference. Jobs run one after another, so leave some time between them.</p>
     <v-card v-for="j in jobs" :key="j.key" variant="outlined" class="pa-4 mb-3">
       <h4>{{ j.title }}</h4>
       <div class="text-caption mb-2">{{ j.help }}</div>
@@ -17,7 +16,7 @@
       <div class="text-body-2"><b>{{ describe(spec(j.key)) }}</b></div>
       <div class="text-caption">Cron: <code>{{ s.schedule[j.key] }}</code><span v-if="next(j.key).length"> &middot; next: {{ next(j.key).map((d) => d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).join('; ') }}</span></div>
     </v-card>
-    <v-alert v-if="!jobs.length" type="info" variant="tonal">Turn on a feature (boot flash protection, restore test) to schedule it here.</v-alert>
+    <div v-if="!jobs.length" class="text-body-2">Nothing to time until this is switched on above.</div>
   </div>
 </template>
 
@@ -25,10 +24,10 @@
 import { computed } from 'vue';
 import { FREQUENCIES, WEEKDAYS, fromCron, toCron, describe, validCron, nextRuns } from '../lib/schedule.js';
 
-const props = defineProps({ settings: Object });
+const props = defineProps({ settings: Object, keys: { type: Array, default: null } });
 const s = props.settings;
 s.schedule = s.schedule || {};
-const jobs = computed(() => [
+const all = computed(() => [
   { key: 'backup', title: 'Backup', help: 'Takes the backup and copies it to your other locations. Some apps pause briefly.' },
   ...(s.second_flash && s.second_flash.enabled ? [{ key: 'flash_sync', title: 'Second boot flash update', help: 'Keeps the spare boot flash identical to the main one.' }] : []),
   ...(s.second_flash && s.second_flash.enabled ? [{ key: 'flash_compare', title: 'Spare flash check', help: 'Compares every file on the spare flash with the main one, and checks its boot menu, boot entry and file system. Changes nothing.' }] : []),
@@ -39,6 +38,7 @@ const jobs = computed(() => [
   ...(s.rehearsal && s.rehearsal.enabled ? [{ key: 'rehearsal', title: 'Nightly practice restore (settings)', help: 'Restores the boot flash files and Docker settings from the local backup into a scratch folder and compares every file. Skipped while the library copy or the media mover is running.' }, { key: 'rehearsal_cloud', title: 'Off-site practice restore', help: 'The same, from the off-site copy (downloads about 1 GB).' }, { key: 'rehearsal_apps', title: 'App practice restore', help: 'Each night restores one app\'s data from the backup and starts a copy of it with no network, to prove it can be recovered. Takes the app rehearsed longest ago.' }, { key: 'rehearsal_pool', title: 'New pool practice restore', help: 'Builds a brand-new mirrored pool on temporary files, restores several small apps into it, starts one, then checks everything still reads with one disk taken away.' }] : []),
   ...(s.restore_verify && s.restore_verify.enabled ? [{ key: 'restore_verify', title: 'Restore test', help: 'Proves backups work by restoring a few files and comparing them.' }] : []),
 ]);
+const jobs = computed(() => (props.keys ? all.value.filter((j) => props.keys.includes(j.key)) : all.value));
 const doms = Array.from({ length: 28 }, (_, i) => i + 1);
 const everys = [1, 2, 3, 4, 6, 8, 12].map((v) => ({ v, t: `${v} hour${v > 1 ? 's' : ''}` }));
 const cache = {};

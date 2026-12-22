@@ -26,7 +26,7 @@
     <v-card class="pa-4 mb-3" data-test="app-undo">
       <h3 class="text-subtitle-1 mb-1"><v-icon size="small" class="mr-1">mdi-camera-timer</v-icon>Undo points</h3>
       <div class="text-body-2">{{ app.undo.text }}<span v-if="app.undo.newest"> Newest {{ ago(app.undo.newest) }}.</span></div>
-      <v-btn v-for="p in app.undo.policies" :key="p.id" size="x-small" variant="text" class="mt-1" prepend-icon="mdi-calendar-edit" data-test="change-schedule" @click="$emit('go', { tab: 'settings', path: 'settings/undo/' + encodeURIComponent(p.id) })">Change the schedule{{ app.undo.policies.length > 1 ? ` of ${p.path.split('/').pop()}` : '' }}</v-btn>
+      <v-btn v-for="p in app.undo.policies" :key="p.id" size="x-small" variant="text" class="mt-1" prepend-icon="mdi-calendar-edit" data-test="change-schedule" @click="$emit('go', { tab: 'restore', path: 'restore/undo/' + encodeURIComponent(p.id) })">Change the schedule{{ app.undo.policies.length > 1 ? ` of ${p.path.split('/').pop()}` : '' }}</v-btn>
     </v-card>
 
     <v-card class="pa-4 mb-3" data-test="app-backup">

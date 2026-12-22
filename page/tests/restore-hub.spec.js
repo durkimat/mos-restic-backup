@@ -59,10 +59,14 @@ const actions = () => posts.map((p) => p.body && p.body._action).filter(Boolean)
 
 
 describe('Restore hub', () => {
-  it('has the four ways of getting things back', async () => {
+  it('opens on a list of ways of getting things back, and what has been proven', async () => {
+    mountIt(RestoreHub, {}); await flushPromises(); await flushPromises();
+    expect(qa('[data-test^=sec-]').map((b) => b.getAttribute('data-test'))).toEqual(['sec-files', 'sec-app', 'sec-worst', 'sec-undo', 'sec-recovery', 'sec-last']);
+    expect(qa('[data-test^=proof-]').map((b) => b.getAttribute('data-test'))).toEqual(['proof-app', 'proof-pool', 'proof-boot', 'proof-all']);
+  });
+  it('opens one of them at a time, with a way back', async () => {
     mountIt(RestoreHub, { section: 'files' }); await flushPromises(); await flushPromises();
-    expect(qa('[data-test^=sec-]').map((b) => b.textContent.trim())).toEqual(['Get files back', 'Put an app back', 'If the worst happens', 'Last restore']);
-    expect(text()).toContain('Choose a restore point');
+    expect(text()).toContain('Choose a restore point'); expect(q('[data-test=sec-back]')).toBeTruthy(); expect(q('[data-test=sec-app]')).toBeNull();
   });
   it('gets files back from an undo point too, in the same place', async () => {
     const orig = global.fetch;
@@ -88,15 +92,15 @@ describe('Restore hub', () => {
     await vi.waitFor(() => expect(actions().length).toBe(2), { timeout: 8000 });
     expect(actions()[1]).toMatchObject({ type: 'recover_app', container: 'holyarrs', source: 'auto', confirm: 'RECOVER' });
   }, 20000);
-  it('on a phone the emergency list comes first and can be downloaded', async () => {
-    const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
+  it('the emergency checklist is one row, opened when wanted, and can be downloaded', async () => {
     let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { blob = b; return 'blob:x'; }; URL.revokeObjectURL = () => {};
-    mountIt(RestoreHub, { section: 'files' }); await flushPromises(); await flushPromises();
+    mountIt(RestoreHub, {}); await flushPromises(); await flushPromises();
+    expect(q('[data-test=emergency]')).toBeNull();
+    await click(q('[data-test=emergency-open]'));
     expect(q('[data-test=emergency]').textContent).toContain('Do not wipe or reformat anything');
     await click(q('[data-test=emergency-download]')); expect(blob).toBeTruthy(); expect(await blob.text()).toContain('MOS_BACKUP');
-    URL.createObjectURL = orig; window.innerWidth = was; window.dispatchEvent(new Event('resize'));
+    URL.createObjectURL = orig;
   });
-  it('on a computer there is no emergency card', async () => { mountIt(RestoreHub, { section: 'files' }); await flushPromises(); expect(q('[data-test=emergency]')).toBeNull(); });
   it('the guided recovery builds its steps from the rebuild plan and shows what has been proven', async () => {
     statusExtra = { top: { features: { rehearsal: true }, rehearsal: { pool: { result: 'ok', finished: hrs(30) } }, rebuild: { plan: { at: new Date().toISOString(), blank_disks: [], pools: [{ name: 'NVME_raid1', type: 'btrfs', raid_level: 'raid1', devices: 2, min_disk_bytes: 1e12, present: false }], steps: ['Create the pool "NVME_raid1" in the MOS web page.'] } } } };
     mountIt(RestoreHub, { section: 'worst' }); await flushPromises(); await flushPromises();
@@ -112,10 +116,12 @@ describe('Restore hub', () => {
     mountIt(RestoreHub, { section: 'last' }); await flushPromises(); await flushPromises();
     expect(text()).toContain('12 items restored into /mnt/x/restore'); expect(text()).toContain('holyarrs was put back from snapshot abc12345');
   });
-  it('the Restore tab of the plugin opens on files and moves between the sections', async () => {
+  it('the Restore tab of the plugin opens a section and goes back to the list', async () => {
     window.location.hash = '#/restore/app';
     mountIt(Plugin); await flushPromises(); await flushPromises();
     expect(q('[data-test=put-back]')).toBeTruthy();
+    await click(q('[data-test=sec-back]')); await flushPromises();
+    expect(window.location.hash).toBe('#/restore');
     await click(q('[data-test=sec-last]')); await flushPromises();
     expect(window.location.hash).toBe('#/restore/last'); window.location.hash = '';
   });

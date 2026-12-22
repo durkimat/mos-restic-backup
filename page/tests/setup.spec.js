@@ -29,17 +29,20 @@ beforeEach(() => {
   });
 });
 afterEach(() => { document.body.innerHTML = ''; });
-const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) { if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await flushPromises(); } } await flushPromises(); };
+const go = async (w, id) => { w.vm.$.setupState.open(id); await flushPromises(); await flushPromises(); };
+const IDS = ['places', 'password', 'sources', 'schedule', 'apps', 'undo', 'media', 'flash', 'tests', 'advanced', 'nas'];
+// every section once, returning what each of them said
+const visit = async (w) => { let text = document.body.textContent; for (const id of IDS) { await go(w, id); text += document.body.textContent; } return text; };
 const vuetify = createVuetify({ components, directives });
-const mountIt = (C) => mount(C, { global: { plugins: [vuetify] }, attachTo: document.body });
+const mountIt = (C, props) => mount(C, { props, global: { plugins: [vuetify] }, attachTo: document.body });
 const noWarn = () => { const w = vi.spyOn(console, 'warn').mockImplementation(() => {}); const e = vi.spyOn(console, 'error').mockImplementation(() => {}); return () => { const calls = [...w.mock.calls, ...e.mock.calls].map((c) => String(c[0]).slice(0, 200)); w.mockRestore(); e.mockRestore(); return calls; }; };
 
 describe('Setup page', () => {
   it('renders every section with real data and no Vue warnings', async () => {
     const done = noWarn();
-    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
-    const text = document.body.textContent;
-    for (const frag of ['1. Where backups are kept', '2. Encryption password', '3. What to back up', '4. When', '5. Boot flash protection', 'Advanced', 'Save and apply']) expect(text).toContain(frag);
+    const w = mountIt(Setup); await flushPromises(); await flushPromises();
+    const text = await visit(w);
+    for (const frag of ['Where backups are kept', 'Encryption password', 'What to back up', 'Undo points', 'Boot flash', 'Practice restores', 'Notifications and advanced', 'Heat and power']) expect(text).toContain(frag);
     expect(text).toContain('A password is set');
     expect(text).toContain('Local copy'); expect(text).toContain('Off-site copy');
     expect(text).toMatch(/About [\d.]+ (GB|MB)/);
@@ -47,16 +50,31 @@ describe('Setup page', () => {
     const problems = done(); expect(problems, problems.join('\n')).toEqual([]);
     w.unmount();
   });
-  it('each numbered button opens the section with that number', async () => {
+  it('each row opens its own section, one at a time, and the times sit with their feature', async () => {
     const w = mountIt(Setup); await flushPromises(); await flushPromises();
-    const chips = [...document.querySelectorAll('[data-test=steps] .v-chip')];
-    const groups = ['grp-places', 'grp-password', 'grp-sources', 'grp-schedule', 'grp-flash'];
-    for (let i = 0; i < chips.length; i += 1) {
-      w.vm.$.setupState.open = []; await flushPromises();
-      chips[i].click(); await flushPromises();
-      const opened = [...document.querySelectorAll('.v-expansion-panel--active')].map((p) => p.getAttribute('data-test'));
-      expect(opened).toEqual([groups[i]]);
+    for (const id of IDS) {
+      document.querySelector(`[data-test=set-${id}]`).click(); await flushPromises();
+      expect([...document.querySelectorAll('[data-test^=grp-]')].map((e) => e.getAttribute('data-test'))).toEqual(['grp-' + id]);
+      expect(w.emitted('section').pop()).toEqual([id]);
     }
+    await go(w, 'schedule'); expect(document.querySelectorAll('[data-test=grp-schedule] .v-card').length).toBe(1);
+    w.unmount();
+  });
+  it('"Finish setting up" leads to what is missing and goes away when nothing is', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises();
+    const s = w.vm.$.setupState.s; s.enabled = true; await flushPromises();
+    s.enabled = false; await flushPromises();
+    expect(document.querySelector('[data-test=finish]').textContent).toContain('switch on the backup schedule');
+    document.querySelector('[data-test=finish-go]').click(); await flushPromises();
+    expect(document.querySelector('[data-test=grp-schedule]')).toBeTruthy();
+    s.enabled = true; await flushPromises();
+    expect(document.querySelector('[data-test=finish]')).toBeNull();
+    w.unmount();
+  });
+  it('visiting every section is not a change, even when the settings lack newer keys', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises();
+    await visit(w);
+    expect(document.querySelector('[data-test=save-bar]')).toBeNull();
     w.unmount();
   });
   it('a password check that fails is not reported as "no password", and can be retried', async () => {
@@ -66,7 +84,7 @@ describe('Setup page', () => {
       if (broken && body && body.args && body.args[0] === '--password-status') throw new Error('timed out');
       return real(url, opts);
     });
-    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'password');
     expect(document.body.textContent).not.toContain('No password is set');
     expect(document.querySelector('[data-test=password-unknown]').textContent).toContain('timed out');
     broken = false; document.querySelector('[data-test=password-retry]').click(); await flushPromises(); await flushPromises();
@@ -87,8 +105,8 @@ describe('Setup page', () => {
     w.unmount();
   });
   it('the update options live in Settings, under Apps and updates, and save with everything else', async () => {
-    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
-    expect(document.querySelector('[data-test=grp-apps]').textContent).toContain('Apps and updates');
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'apps');
+    expect(document.querySelector('[data-test=grp-apps]').textContent).toContain('Updates');
     expect(document.querySelector('[data-test=updates-panel]')).toBeTruthy();
     w.vm.$.setupState.s.updates.enabled = true; w.vm.$.setupState.s.updates.default_mode = 'auto'; await flushPromises();
     [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Save and apply')).click(); await flushPromises(); await flushPromises();
@@ -97,7 +115,7 @@ describe('Setup page', () => {
     w.unmount();
   });
   it('hidden safeguards are listed in Settings and can be shown again', async () => {
-    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'advanced');
     expect(document.querySelector('[data-test=hidden-panel]').textContent).toContain('Nothing is hidden');
     w.vm.$.setupState.s.ui.hidden_safeguards.push('boot'); await flushPromises();
     expect(document.querySelector('[data-test=hidden-row]').textContent).toContain('Weekly boot test');
@@ -106,8 +124,9 @@ describe('Setup page', () => {
     w.unmount();
   });
   it('practice restores and the recovery guide have their own group, apart from the boot flash', async () => {
-    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'tests');
     expect(document.querySelector('[data-test=tests-panel]').textContent).toContain('Nightly practice restore');
+    await go(w, 'flash');
     expect(document.querySelector('[data-test=grp-flash]').textContent).not.toContain('Nightly practice restore');
     expect(document.querySelector('[data-test=grp-flash]').textContent).toContain('Weekly boot test');
     w.unmount();

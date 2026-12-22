@@ -1,11 +1,12 @@
 <template>
-  <div>
+  <div ref="root">
     <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">{{ loadError }}</v-alert>
     <v-skeleton-loader v-if="!s && !loadError" type="card, card" />
     <template v-else-if="s">
-      <p class="text-body-2 mb-4">
-        Set up what is backed up, where it goes and when. Fields marked <b>*</b> are required. Nothing changes until you press <b>Save and apply</b> at the bottom.
-      </p>
+      <div class="d-flex align-center mb-3" style="gap: 8px">
+        <v-btn v-if="!mdAndUp && current" icon="mdi-arrow-left" variant="text" size="small" aria-label="Back to Settings" data-test="set-back" @click="open('')" />
+        <h3 class="text-h6">{{ !mdAndUp && current ? labelOf(current) : 'Settings' }}</h3>
+      </div>
 
       <v-alert v-if="check.errors.length" type="warning" variant="tonal" class="mb-3" title="To fix before saving">
         <ul class="pl-4"><li v-for="e in check.errors" :key="e">{{ e }}</li></ul>
@@ -14,62 +15,49 @@
         <ul class="pl-4"><li v-for="w in check.warnings" :key="w">{{ w }}</li></ul>
       </v-alert>
 
-      <v-switch v-model="s.enabled" color="primary" density="comfortable" hide-details label="Run backups automatically on the schedule below" class="mb-2" />
+      <v-card v-if="todo.length && (mdAndUp || !current)" variant="outlined" color="warning" class="pa-3 mb-3 d-flex align-center" style="gap: 10px" data-test="finish">
+        <v-icon color="warning">mdi-alert-outline</v-icon>
+        <div class="flex-grow-1"><strong>Finish setting up</strong><div class="text-caption">{{ todo.length }} left: {{ todo[0].t }}</div></div>
+        <v-btn color="primary" variant="flat" data-test="finish-go" @click="open(todo[0].panel)">Do it</v-btn>
+      </v-card>
 
-      <div class="d-flex flex-wrap mb-3" style="gap: 8px" data-test="steps">
-        <v-chip v-for="st in steps" :key="st.i" :color="st.done ? 'success' : st.optional || st.unknown ? undefined : 'warning'" :variant="st.done ? 'tonal' : 'outlined'" size="small" :prepend-icon="st.done ? 'mdi-check-circle-outline' : st.optional || st.unknown ? 'mdi-circle-outline' : 'mdi-alert-circle-outline'" @click="openStep(st.panel)">
-          {{ st.i + 1 }}. {{ st.t }}<span v-if="st.optional && !st.done">&nbsp;(optional)</span>
-        </v-chip>
+      <div :class="{ split: mdAndUp }">
+        <nav v-if="mdAndUp || !current" aria-label="Settings sections" data-test="set-nav">
+          <template v-for="g in GROUPS" :key="g.title">
+            <h4 class="grp">{{ g.title }}</h4>
+            <v-card class="px-3">
+              <v-switch v-if="g.title === 'Backups'" v-model="s.enabled" color="primary" density="compact" hide-details label="Run backups automatically" data-test="set-enabled" />
+              <button v-for="it in g.items" :key="it.id" type="button" class="set-row" :class="{ on: mdAndUp && current === it.id }" :aria-current="mdAndUp && current === it.id ? 'page' : undefined" :data-test="'set-' + it.id" @click="open(it.id)">
+                <v-icon size="small">{{ it.icon }}</v-icon>
+                <span class="flex-grow-1">{{ it.label }}<span class="text-caption d-block">{{ it.value() }}</span></span>
+                <v-icon v-if="!mdAndUp" size="small" aria-hidden="true">mdi-chevron-right</v-icon>
+              </button>
+            </v-card>
+          </template>
+        </nav>
+
+        <div v-if="current" :key="current" :data-test="'grp-' + current" style="min-width: 0">
+          <h4 v-if="mdAndUp" class="mb-3">{{ labelOf(current) }}</h4>
+          <UpdatesPanel v-if="current === 'apps'" :settings="s" />
+          <template v-else-if="current === 'undo'"><Snapshots part="rules" @saved="undoSaved" />
+            <v-btn variant="outlined" prepend-icon="mdi-folder-clock-outline" data-test="undo-browse" @click="$emit('go', 'restore/undo')">See the folders and get files back</v-btn></template>
+          <DestinationsPanel v-else-if="current === 'places'" :settings="s" />
+          <PasswordPanel v-else-if="current === 'password'" :settings="s" />
+          <SourcesPanel v-else-if="current === 'sources'" :settings="s" />
+          <MediaPanel v-else-if="current === 'media'" :settings="s" />
+          <FlashPanel v-else-if="current === 'flash'" :settings="s" />
+          <TestsPanel v-else-if="current === 'tests'" :settings="s" />
+          <CpuPanel v-else-if="current === 'nas'" :settings="s" />
+          <AdvancedPanel v-else-if="current === 'advanced'" :settings="s" @import-settings="applyImport" />
+          <template v-if="TIMES[current]">
+            <h4 v-if="current !== 'schedule'" class="mt-4 mb-2">When</h4>
+            <SchedulePanel :settings="s" :keys="TIMES[current]" />
+          </template>
+        </div>
       </div>
 
-      <v-expansion-panels v-model="open" multiple class="mb-4">
-        <v-expansion-panel value="apps" data-test="grp-apps">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-apps</v-icon>Apps and updates</v-expansion-panel-title>
-          <v-expansion-panel-text><UpdatesPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="places" data-test="grp-places">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-database-outline</v-icon>1. Where backups are kept</v-expansion-panel-title>
-          <v-expansion-panel-text><DestinationsPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="password" data-test="grp-password">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-key-outline</v-icon>2. Encryption password</v-expansion-panel-title>
-          <v-expansion-panel-text><PasswordPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="sources" data-test="grp-sources">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-folder-multiple-outline</v-icon>3. What to back up</v-expansion-panel-title>
-          <v-expansion-panel-text><SourcesPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="media" data-test="grp-media">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-movie-open-outline</v-icon>Media library</v-expansion-panel-title>
-          <v-expansion-panel-text><MediaPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="schedule" data-test="grp-schedule">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-calendar-clock</v-icon>4. Schedules</v-expansion-panel-title>
-          <v-expansion-panel-text><SchedulePanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="flash" data-test="grp-flash">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-usb-flash-drive-outline</v-icon>5. Boot flash protection</v-expansion-panel-title>
-          <v-expansion-panel-text><FlashPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="tests" data-test="grp-tests">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-check-decagram-outline</v-icon>Practice restores and the recovery guide</v-expansion-panel-title>
-          <v-expansion-panel-text><TestsPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="nas" data-test="grp-nas">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-thermometer</v-icon>This NAS: heat and power</v-expansion-panel-title>
-          <v-expansion-panel-text><CpuPanel :settings="s" /></v-expansion-panel-text>
-        </v-expansion-panel>
-        <v-expansion-panel value="advanced" data-test="grp-advanced">
-          <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced: notifications, save and load</v-expansion-panel-title>
-          <v-expansion-panel-text><AdvancedPanel :settings="s" @import-settings="applyImport" /></v-expansion-panel-text>
-        </v-expansion-panel>
-      </v-expansion-panels>
-
-      <v-sheet class="pa-3 d-flex align-center flex-wrap" elevation="4" rounded style="position: sticky; bottom: 8px; z-index: 5; gap: 4px 8px">
-        <span class="text-body-2 flex-grow-1" style="min-width: 11rem">
-          <v-icon :color="dirty ? 'warning' : 'success'" size="small">{{ dirty ? 'mdi-circle-edit-outline' : 'mdi-check-circle-outline' }}</v-icon>
-          {{ dirty ? 'You have unsaved changes' : 'All changes saved' }}
-        </span>
+      <v-sheet v-if="dirty || saving" class="pa-3 mt-3 d-flex align-center flex-wrap" elevation="4" rounded style="position: sticky; bottom: 8px; z-index: 5; gap: 4px 8px" data-test="save-bar">
+        <span class="text-body-2 flex-grow-1" style="min-width: 10rem"><v-icon color="warning" size="small">mdi-circle-edit-outline</v-icon> You have unsaved changes</span>
         <v-btn variant="text" :disabled="!dirty" @click="load">Discard changes</v-btn>
         <v-btn color="primary" :disabled="check.errors.length > 0 || !dirty" :loading="saving" @click="save">Save and apply</v-btn>
       </v-sheet>
@@ -79,7 +67,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, provide, onMounted } from 'vue';
+import { ref, reactive, computed, provide, onMounted, watch } from 'vue';
+import { useDisplay } from 'vuetify';
+import Snapshots from './Snapshots.vue';
+import { fromCron, describe } from './lib/schedule.js';
 import DestinationsPanel from './panels/DestinationsPanel.vue';
 import PasswordPanel from './panels/PasswordPanel.vue';
 import SourcesPanel from './panels/SourcesPanel.vue';
@@ -94,6 +85,9 @@ import { fetchSettings, fetchRemotes, fetchContainers, fetchDisks, fetchAppdata,
 import { check as runCheck } from './lib/validate.js';
 import { normaliseExcludes } from './lib/model.js';
 
+const props = defineProps({ section: { type: String, default: '' } });
+const emit = defineEmits(['section', 'go']);
+const { mdAndUp } = useDisplay();
 const s = ref(null); const original = ref(''); const loadError = ref(''); const saving = ref(false); const snack = ref(false); const snackText = ref('');
 const ctx = reactive({
   pools: [], remotes: [], containers: [], disks: [], bootUsed: 0, appdata: '', appdataDirs: [], sizes: { measured: null, items: [], groups: [] },
@@ -102,20 +96,63 @@ const ctx = reactive({
 });
 provide('ctx', ctx);
 
-const open = ref(['places', 'password']);
 const steps = computed(() => {
   const v = s.value; if (!v) return [];
   const dests = (v.destinations || []).filter((d) => d.enabled !== false);
   const placed = dests.length > 0 && dests.every((d) => (d.type === 'folder' ? d.path : d.remote));
   return [
-    { i: 0, t: 'Where', panel: 'places', done: placed },
-    { i: 1, t: 'Password', panel: 'password', done: !!(ctx.password && ctx.password.exists), unknown: !ctx.password },
-    { i: 2, t: 'What', panel: 'sources', done: !!(v.sources && (v.sources.include_boot || v.sources.appdata_dir || ctx.appdata || (v.sources.extra_paths || []).length)) },
-    { i: 3, t: 'When', panel: 'schedule', done: !!v.enabled && !!(v.schedule && v.schedule.backup) },
-    { i: 4, t: 'Boot flash', panel: 'flash', done: !!((v.second_flash && v.second_flash.enabled) || (v.flash_bundle && v.flash_bundle.enabled)), optional: true },
+    { t: 'choose where backups are kept', panel: 'places', done: placed },
+    { t: 'set the encryption password', panel: 'password', done: !ctx.password || !!ctx.password.exists },
+    { t: 'choose what to back up', panel: 'sources', done: !!(v.sources && (v.sources.include_boot || v.sources.appdata_dir || ctx.appdata || (v.sources.extra_paths || []).length)) },
+    { t: 'switch on the backup schedule', panel: 'schedule', done: !!v.enabled && !!(v.schedule && v.schedule.backup) },
   ];
 });
-function openStep(panel) { if (!open.value.includes(panel)) open.value = [...open.value, panel]; }
+const todo = computed(() => steps.value.filter((x) => !x.done));
+const when = (c) => (c ? describe(fromCron(c)) : 'Not set');
+const GROUPS = [
+  { title: 'Backups', items: [
+    { id: 'places', label: 'Where backups are kept', icon: 'mdi-database-outline', value: () => (s.value.destinations || []).filter((d) => d.enabled !== false).map((d) => d.name).join(' and ') || 'Nowhere yet' },
+    { id: 'password', label: 'Encryption password', icon: 'mdi-key-outline', value: () => (!ctx.password ? 'Checking' : ctx.password.exists ? 'Set' : 'Not set') },
+    { id: 'sources', label: 'What to back up', icon: 'mdi-folder-multiple-outline', value: () => [s.value.sources.include_boot && 'boot flash', s.value.sources.include_docker_state && 'Docker settings', 'app data'].filter(Boolean).join(', ') },
+    { id: 'schedule', label: 'When', icon: 'mdi-calendar-clock', value: () => (s.value.enabled ? when(s.value.schedule.backup) : 'Automatic backups are off') },
+  ] },
+  { title: 'Apps', items: [
+    { id: 'apps', label: 'Updates', icon: 'mdi-apps', value: () => (s.value.updates.enabled ? 'Checked every day' : 'Not checked automatically') },
+    { id: 'undo', label: 'Undo points', icon: 'mdi-camera-timer', value: () => (s.value.snapshots && s.value.snapshots.enabled ? 'On a schedule' : 'Not on a schedule') },
+  ] },
+  { title: 'Media', items: [
+    { id: 'media', label: 'Library folders and schedule', icon: 'mdi-movie-open-outline', value: () => (s.value.media.enabled ? (s.value.media.dirs || []).join(', ') : 'Off') },
+  ] },
+  { title: 'Recovery', items: [
+    { id: 'flash', label: 'Boot flash', icon: 'mdi-usb-flash-drive-outline', value: () => (s.value.second_flash.enabled ? 'Spare flash kept updated' : 'No spare flash') },
+    { id: 'tests', label: 'Practice restores', icon: 'mdi-check-decagram-outline', value: () => (s.value.rehearsal.enabled ? 'Every night' : 'Off') },
+  ] },
+  { title: 'System', items: [
+    { id: 'advanced', label: 'Notifications and advanced', icon: 'mdi-cog-outline', value: () => 'Notifications, clean-up, save and load' },
+    { id: 'nas', label: 'Heat and power', icon: 'mdi-thermometer', value: () => (s.value.cpu.enabled ? 'Managed by this plugin' : 'Left to the NAS') },
+  ] },
+];
+// the job times shown under each section: a time lives with the thing it runs
+const TIMES = {
+  schedule: ['backup'], apps: ['updates'], media: ['media_sync', 'media_check', 'media_status'],
+  flash: ['flash_sync', 'flash_compare', 'boot_test', 'boot_test_retry', 'flash_bundle'],
+  tests: ['rehearsal', 'rehearsal_cloud', 'rehearsal_apps', 'rehearsal_pool', 'restore_verify'],
+};
+const ITEMS = GROUPS.flatMap((g) => g.items);
+const labelOf = (id) => (ITEMS.find((i) => i.id === id) || {}).label || 'Settings';
+const picked = ref(props.section); const root = ref(null);
+watch(() => props.section, (v) => { picked.value = v; });
+// a computer always shows one section beside the list; a phone shows the list until a row is tapped
+const current = computed(() => (ITEMS.some((i) => i.id === picked.value) ? picked.value : mdAndUp.value ? 'places' : ''));
+function open(id) {
+  picked.value = id; emit('section', id);
+  if (!mdAndUp.value) root.value?.scrollIntoView?.({ block: 'start' });   // a phone swaps the list for the section: start at its top
+}
+// the undo point switches save by themselves; take them into the form so a later "Save and apply" does not undo them
+function undoSaved(sn) {
+  if (!s.value) return;
+  const before = JSON.parse(original.value); before.snapshots = sn; s.value.snapshots = JSON.parse(JSON.stringify(sn)); original.value = JSON.stringify(before);
+}
 function applyImport(obj) {   // fill the form in place so every panel keeps its reference
   const v = shape(obj); Object.keys(s.value).forEach((k) => delete s.value[k]); Object.assign(s.value, v);
   if (!s.value.version) s.value.version = 2;
@@ -135,6 +172,14 @@ function shape(v) {
   v.wait_for_lock = { file: '', seconds: 0, ...(v.wait_for_lock || {}) };
   ['second_flash', 'flash_bundle', 'restore_verify', 'publish'].forEach((k) => { v[k] = v[k] || {}; });
   v.rehearsal = { enabled: true, ...(v.rehearsal || {}) };
+  // every default a section would fill in when first opened belongs here: filled in later, it reads as an unsaved change
+  v.updates = { enabled: false, auto_rollback: true, notify: true, ...(v.updates || {}) };
+  v.updates.default_mode = v.updates.default_mode || 'notify';
+  v.media = { enabled: false, ...(v.media || {}) };
+  v.media.mode = v.media.mode || 'keep_both';
+  v.media.dirs = v.media.dirs || ['movies', 'TV', 'music'];
+  v.boot_test = v.boot_test || { enabled: false };
+  v.ui = { hidden_safeguards: [], snoozed: {}, ...(v.ui || {}) };
   return v;
 }
 
@@ -184,3 +229,12 @@ async function save() {
 }
 onMounted(load);
 </script>
+
+<style scoped>
+.split { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; align-items: start; }
+.grp { font-size: 14px !important; margin: 12px 0 6px; }
+.set-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 0; text-align: left; background: none; border: 0; border-top: 1px solid rgba(var(--v-border-color), 0.2); color: inherit; font: inherit; cursor: pointer; }
+.set-row:first-child { border-top: 0; }
+.set-row.on { color: rgb(var(--v-theme-primary)); font-weight: 600; }
+.set-row:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); }
+</style>

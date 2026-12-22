@@ -98,7 +98,7 @@ describe('Apps tab', () => {
   it('an app\'s undo points card links to the schedule of its folder, and that opens the folder\'s dialog', async () => {
     const w = mountIt(Apps, { selected: 'holyarrs' }); await flushPromises();
     await click(q('[data-test=change-schedule]'));
-    expect(w.emitted('go')[0][0]).toEqual({ tab: 'settings', path: 'settings/undo/p1' });
+    expect(w.emitted('go')[0][0]).toEqual({ tab: 'restore', path: 'restore/undo/p1' });
   });
   it('"Test it now" sends the practice restore for that app', async () => {
     mountIt(Apps, { selected: 'holyarrs' }); await flushPromises();

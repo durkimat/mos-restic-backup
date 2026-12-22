@@ -53,7 +53,7 @@
           <div v-for="o in model.other" :key="o.id" class="text-body-2"><v-icon size="x-small" class="mr-1">mdi-folder-outline</v-icon>{{ o.name }} · {{ o.count }} undo point{{ o.count === 1 ? '' : 's' }}</div>
         </div>
 
-        <button type="button" class="auto-row mt-3" data-test="auto-settings" @click="$emit('go', { tab: 'settings' })">
+        <button type="button" class="auto-row mt-3" data-test="auto-settings" @click="$emit('go', { tab: 'settings', path: 'settings/apps' })">
           <span class="flex-grow-1" data-test="auto-note">{{ autoText }}</span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </button>
         <div v-if="u.data.value && u.data.value.history && u.data.value.history.length" class="text-caption mt-2" data-test="last-run">Recent: {{ u.data.value.history.slice(-3).map((h) => `${h.container} ${h.version_from || '?'} → ${h.version_to || '?'}`).join(', ') }}</div>

@@ -95,18 +95,19 @@ describe('system map', () => {
 });
 
 describe('Home view', () => {
-  it('shows the map by default on a computer, switches to tiles, and remembers it', async () => {
+  it('lists what is protected, offers the map, and remembers the choice', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
-    expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeNull();
-    await click(q('[data-test=view-tiles]')); await flushPromises();
-    expect(q('[data-test=strip]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('tiles');
+    expect(q('[data-test=protected]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull();
+    expect(q('[data-test=row-local]').textContent).toContain('Local copy');
+    await click(q('[data-test=view-map]')); await flushPromises();
+    expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('map');
     document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises();
-    expect(q('[data-test=strip]')).toBeTruthy();
+    expect(q('[data-test=system-map]')).toBeTruthy();
+    await click(q('[data-test=view-tiles]')); expect(q('[data-test=protected]')).toBeTruthy();
   });
-  it('shows the picture on a phone too, and the tiles are one tap away', async () => {
-    const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize'));
+  it('draws the tall picture on a phone', async () => {
+    const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize')); window.localStorage.setItem('mrb.homeView', 'map');
     mountIt(Status); await flushPromises(); await flushPromises();
-    expect(q('[data-test=map-svg-phone]')).toBeTruthy(); expect(q('[data-test=view-tiles]')).toBeTruthy();
-    await click(q('[data-test=view-tiles]')); expect(q('[data-test=strip]')).toBeTruthy(); window.innerWidth = was; window.dispatchEvent(new Event('resize'));
+    expect(q('[data-test=map-svg-phone]')).toBeTruthy(); window.innerWidth = was; window.dispatchEvent(new Event('resize'));
   });
 });

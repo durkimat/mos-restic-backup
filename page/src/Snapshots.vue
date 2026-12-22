@@ -1,18 +1,16 @@
 <template>
   <div>
-    <p class="text-body-2 mb-4">
-      An <b>undo point</b> (its technical name is a snapshot) is an instant, frozen copy of a folder. It costs almost no space until files change, so you can keep many.
-      Use them to get back a deleted file or undo a bad app update in seconds. They live on the same disks as the folder, so they
-      <b>do not replace your backups</b>: if a disk dies, only the backups help.
-    </p>
+    <div v-if="part !== 'folders'" class="d-flex align-center mb-2" style="gap: 4px">
+      <span class="text-body-2">Instant copies of a folder, for quick undo. Changes here save at once.</span>
+      <InfoButton label="About undo points">An undo point (its technical name is a snapshot) is an instant, frozen copy of a folder. It costs almost no space until files change, so you can keep many. Use them to get back a deleted file or undo a bad app update in seconds. They live on the same disks as the folder, so they do not replace your backups: if a disk dies, only the backups help.</InfoButton>
+    </div>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
     <v-alert v-if="list && !list.pools.length" type="info" variant="tonal" class="mb-4" data-test="no-btrfs">
       None of your storage pools can take snapshots (they need the btrfs filesystem). Nothing here is needed on those pools.
     </v-alert>
 
     <!-- options -->
-    <v-card class="pa-4 mb-4" data-test="options">
-      <h3 class="mb-2">Settings</h3>
+    <v-card v-if="part !== 'folders'" class="pa-4 mb-4" data-test="options">
       <v-switch v-model="opt.enabled" color="primary" density="compact" hide-details label="Keep undo points of my app folders, on a schedule" data-test="opt-enabled" @update:model-value="saveOpts" />
       <div class="text-caption ml-12 mb-2">Every hour the NAS takes an undo point of each folder below when one is due, and removes old ones by the schedule you set for that folder.</div>
       <v-switch v-model="opt.backup" color="primary" density="compact" hide-details label="Back up from an undo point, so my apps never need stopping" data-test="opt-backup" @update:model-value="saveOpts" />
@@ -24,6 +22,7 @@
       <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
     </v-card>
 
+    <div v-if="part !== 'rules'">
     <!-- pools -->
     <v-row v-if="list && list.pools.length" class="mb-1">
       <v-col v-for="p in list.pools" :key="p.mount" cols="12" md="6">
@@ -102,6 +101,8 @@
       <v-card class="pa-3 text-body-2"><div v-for="u in list.unmanaged" :key="u.id">{{ u.id }}: {{ u.count }} snapshot(s) in {{ u.mount }}/.snapshots/rollback/{{ u.id }}</div></v-card>
     </template>
 
+    </div>
+
     <FolderPicker v-model="addPicker" start="/mnt" title="Choose a folder to protect with snapshots" @select="addFolder" />
 
     <!-- convert dialog -->
@@ -177,6 +178,7 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useDisplay } from 'vuetify';
 import FolderPicker from './panels/FolderPicker.vue';
+import InfoButton from './panels/InfoButton.vue';
 import UndoRestore from './panels/UndoRestore.vue';
 import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor, scrubInfo } from './status.js';
 
@@ -208,7 +210,8 @@ const policies = computed(() => ((list.value && list.value.policies) || []).map(
   return { ...p, name: p.path.split('/').filter(Boolean).pop(), level, text };
 }));
 
-const props = defineProps({ focus: { type: String, default: '' } });
+const props = defineProps({ focus: { type: String, default: '' }, part: { type: String, default: '' } });   // '' = both, 'rules' = the switches, 'folders' = the rest
+const emit = defineEmits(['saved']);
 let timer; let focused = false;
 async function load() {
   try {
@@ -222,7 +225,7 @@ async function load() {
 }
 async function mutate(fn) {
   const cur = await fetchSettings(); cur.snapshots = cur.snapshots || {}; fn(cur.snapshots);
-  await saveSettings(cur); settings.value = cur;
+  await saveSettings(cur); settings.value = cur; emit('saved', cur.snapshots);
 }
 async function saveOpts() {
   try {

@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import Plugin from '../src/Plugin.vue';
 import Status from '../src/Status.vue';
 import Restore from '../src/Restore.vue';
+import RecoveryProof from '../src/panels/RecoveryProof.vue';
+import ObjectPage from '../src/ObjectPage.vue';
 import Widget from '../src/Widget.vue';
 import AdvancedPanel from '../src/panels/AdvancedPanel.vue';
 import { exportSettings } from '../src/lib/model.js';
@@ -56,14 +58,14 @@ const byText = (sel, t) => [...document.querySelectorAll(sel)].find((e) => e.tex
 const actionPosts = () => posts.filter((p) => p.body && p.body._action).map((p) => p.body._action);
 
 describe('Status page', () => {
-  it('shows a healthy hero, one tile per destination with size and counts, and the next run', async () => {
+  it('shows a healthy hero, one row per place with when it was last backed up, and the next run', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     const t = text();
     expect(t).toContain('Everything is protected');
-    expect(document.querySelectorAll('[data-test="dest"]').length).toBe(2);
-    expect(t).toContain('Disk'); expect(t).toContain('OneDrive'); expect(t).toContain('Restore points: 14'); expect(t).toMatch(/Space used: 13\.0 GB/);
+    expect(document.querySelector('[data-test=row-local]').textContent).toContain('Backed up');
+    expect(document.querySelector('[data-test=row-offsite]').textContent).toContain('Backed up');
     expect(t).toMatch(/Next backup (today|tomorrow|\w+day) at/);
-    expect(t).toContain('Last check: OK');
+    expect(document.querySelector('[data-test=could-recover]').textContent).toMatch(/Tested \d+ of \d+ ways back/);
   });
   it('one missed off-site copy is a note, a failed local backup is amber, and nothing fresh anywhere is a problem', async () => {
     status.backup.destinations['cloud-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(20) };
@@ -85,28 +87,26 @@ describe('Status page', () => {
     expect(byText('button', 'Back up now').disabled).toBe(true);
   });
   it('runs a quick check on one destination through the action mailbox', async () => {
-    mountIt(Status); await flushPromises(); await flushPromises();
-    await click(document.querySelectorAll('[data-test="dest"] button')[0]);   // Maintenance menu of the first tile
-    await click(byText('.v-list-item', 'Quick check'));
+    mountIt(ObjectPage, { kind: 'places' }); await flushPromises(); await flushPromises();
+    await click(document.querySelector('[data-test=quick-local-1]'));
     await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
     expect(actionPosts()).toContainEqual({ type: 'check', read_percent: 0, dest: 'local-1' });
-    expect(text()).toContain('all good');
   });
-  it('lists how each kind of failure has been proven on the Status page', async () => {
+  it('lists how each kind of failure has been proven under Could you recover', async () => {
     status.rehearsal = { local: { result: 'ok', finished: hrs(5), identical: 800, left_out: 0 } };
-    mountIt(Status); await flushPromises(); await flushPromises();
-    expect(text()).toContain('Recovery readiness');
+    mountIt(RecoveryProof); await flushPromises(); await flushPromises();
+    expect(text()).toContain('What has been proven');
     expect(document.querySelector('[data-test=ready-config]').textContent).toContain('800 files');
     expect(document.querySelector('[data-test=ready-pool]').textContent).toContain('not proven yet');
   });
   it('has buttons to run the rehearsals by hand', async () => {
-    mountIt(Status); await flushPromises(); await flushPromises();
+    mountIt(RecoveryProof); await flushPromises(); await flushPromises();
     const btns = [...document.querySelectorAll('[data-test=rehearse-buttons] button')].map((b) => b.textContent.trim());
     expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now', 'Check the spare flash now', 'Boot-test the spare flash now']);
   });
   it('shows what a rebuild would need and checks the password kept outside the NAS', async () => {
     status.rebuild = { plan: { at: new Date().toISOString(), blank_disks: [{ dev: '/dev/sdz' }], steps: ['Create the pool "NVME_raid1" in the MOS web page.', 'Then do nothing.'] } };
-    mountIt(Status); await flushPromises(); await flushPromises();
+    mountIt(RecoveryProof); await flushPromises(); await flushPromises();
     expect(document.querySelector('[data-test=rebuild-steps]').textContent).toContain('Create the pool "NVME_raid1"');
     const input = document.querySelector('[data-test=kit-input] input'); input.value = 'my-typed-password'; input.dispatchEvent(new Event('input')); await flushPromises();
     document.querySelector('[data-test=kit-btn]').click(); await flushPromises(); await new Promise((r) => setTimeout(r, 1800)); await flushPromises();
@@ -128,8 +128,8 @@ describe('Status page', () => {
     document.querySelector('[data-test=turn-off-yes]').click(); await flushPromises(); await flushPromises();
     expect(posts.filter((p) => p.body && p.body.rehearsal && p.body.rehearsal.enabled === false).length).toBe(1);
   });
-  it('Home shows a strip of twelve tiles, the unused one greyed out, and a tap explains it', async () => {
-    status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'tiles');
+  it('the map view has a strip of twelve tiles, the unused one greyed out, and a tap explains it', async () => {
+    status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'map');
     mountIt(Status); await flushPromises(); await flushPromises();
     const tiles = document.querySelectorAll('[data-test=strip] .tile'); expect(tiles.length).toBe(12);
     expect(document.querySelector('[data-test=tile-boot]').className).toContain('off'); expect(document.querySelector('[data-test=tile-boot] .badge')).toBeNull();
@@ -140,21 +140,21 @@ describe('Status page', () => {
     expect(document.querySelector('[data-test=legend]').textContent).toContain('Greyed out');
   });
   it('"Don\'t show this" on a feature that is not in use hides it, and Settings can show it again', async () => {
-    window.localStorage.setItem('mrb.homeView', 'tiles');
+    window.localStorage.setItem('mrb.homeView', 'map');
     mountIt(Status); await flushPromises(); await flushPromises();
     document.querySelector('[data-test=tile-boot]').click(); await flushPromises();
     document.querySelector('[data-test=tile-hide]').click(); await flushPromises(); await flushPromises();
     const saved = posts.filter((p) => p.body && p.body.ui && p.body.ui.hidden_safeguards && p.body.ui.hidden_safeguards.includes('boot'));
     expect(saved.length).toBe(1);
   });
-  it('the Protect, Test and If it breaks path is on Home, with the calm count of tests', async () => {
-    mountIt(Status); await flushPromises(); await flushPromises();
+  it('the Protect, Test and If it breaks path is under Could you recover, with the calm count of tests', async () => {
+    mountIt(RecoveryProof); await flushPromises(); await flushPromises();
     const path = document.querySelector('[data-test=path]'); expect(path).toBeTruthy();
     expect(path.querySelector('[data-test=path-protect]').textContent).toContain('Local backup'); expect(path.querySelector('[data-test=confidence]').textContent).toMatch(/Tested \d+ of \d+ ways back/);
     expect(path.querySelector('[data-test=path-recover]').textContent).toContain('An app breaks');
   });
   it('asks before booting the spare flash, then runs the test', async () => {
-    mountIt(Status); await flushPromises(); await flushPromises();
+    mountIt(RecoveryProof); await flushPromises(); await flushPromises();
     document.querySelector('[data-test=boot-test-btn]').click(); await flushPromises();
     expect(document.body.textContent).toContain('Boot the spare flash now?');
     expect(posts.filter((p) => p.body && p.body.function === 'run_boot_test').length).toBe(0);
@@ -230,11 +230,11 @@ describe('Restore page: ticking the stop-apps box', () => {
 });
 
 describe('plugin shell and settings file', () => {
-  it('has Home, Apps, Media, Restore and Settings; the destination button jumps to Restore', async () => {
+  it('has Home, Apps, Media, Restore and Settings; old restore links still work', async () => {
     mountIt(Plugin); await flushPromises(); await flushPromises();
     const tabs = [...document.querySelectorAll('.v-tab')].map((x) => x.textContent.trim());
     expect(tabs).toEqual(['Home', 'Apps', 'Media', 'Restore', 'Settings']);
-    await click(byText('button', 'Restore from here')); await flushPromises(); await flushPromises();
+    window.location.hash = '#/restore/files'; window.dispatchEvent(new Event('hashchange')); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point');
   });
   it('a running job shows as a chip on every page and opens the Running jobs sheet with its step', async () => {
@@ -249,17 +249,18 @@ describe('plugin shell and settings file', () => {
     window.location.hash = '#/home'; mountIt(Plugin); await flushPromises(); await flushPromises();
     expect(document.querySelector('[data-test=jobs-chip]')).toBeNull(); expect(document.querySelector('[data-test=jobs-btn]')).toBeTruthy();
   });
-  it('old tab names still work as links, and settings holds both Setup and Undo points', async () => {
+  it('old tab names still work as links, and undo points moved to Restore', async () => {
     window.location.hash = '#/updates';
     let w = mountIt(Plugin); await flushPromises(); await flushPromises();
     expect(document.querySelector('[data-test=check]')).toBeTruthy();   // the Updates page is now inside Apps
     w.unmount(); document.body.innerHTML = '';
-    window.location.hash = '#/settings/undo';
+    window.location.hash = '#/snapshots';
     w = mountIt(Plugin); await flushPromises(); await flushPromises();
-    expect(document.querySelector('[data-test=settings-page]')).toBeTruthy();
     expect(text()).toContain('Folders with undo points');
-    document.querySelector('[data-test=sub-setup]').click(); await flushPromises(); await flushPromises();
-    expect(window.location.hash).toBe('#/settings'); expect(text()).toContain('Where backups are kept');
+    w.unmount(); document.body.innerHTML = '';
+    window.location.hash = '#/settings';
+    w = mountIt(Plugin); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=settings-page]')).toBeTruthy(); expect(text()).toContain('Where backups are kept');
     w.unmount(); document.body.innerHTML = ''; window.location.hash = '';
   });
   it('on a phone the five places are a bar at the bottom, not tabs', async () => {
@@ -268,7 +269,7 @@ describe('plugin shell and settings file', () => {
     const items = [...document.querySelectorAll('[data-test=bottomnav] .bn-item')].map((b) => b.textContent.trim());
     expect(items).toEqual(['Home', 'Apps', 'Media', 'Restore', 'Settings']); expect(document.querySelectorAll('.v-tab').length).toBe(0);
     document.querySelectorAll('[data-test=bottomnav] .bn-item')[3].click(); await flushPromises(); await flushPromises();
-    expect(text()).toContain('Choose a restore point');
+    expect(text()).toContain('Some files');
     w.unmount(); document.body.innerHTML = ''; window.innerWidth = was; window.dispatchEvent(new Event('resize')); window.location.hash = '';
   });
   it('exports settings without secrets and loads them back into the form', async () => {

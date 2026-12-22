@@ -20,6 +20,8 @@
           <v-btn size="small" variant="tonal" :loading="busy === 'q' + d.id" prepend-icon="mdi-shield-search" :data-test="'quick-' + d.id" @click="maint(d, { type: 'check', read_percent: 0 }, 'Quick check')">Quick check</v-btn>
           <v-btn size="small" variant="text" :loading="busy === 'd' + d.id" @click="maint(d, { type: 'check', read_percent: 5 }, 'Deep check')">Deep check (reads 5%)</v-btn>
           <v-btn size="small" variant="text" @click="maint(d, { type: 'unlock' }, 'Unlocking')">Remove stale locks</v-btn>
+          <v-btn size="small" variant="text" @click="maint(d, { type: 'refresh_stats' }, 'Refreshing')">Refresh size and count</v-btn>
+          <v-btn size="small" variant="text" prepend-icon="mdi-backup-restore" :data-test="'restore-from-' + d.id" @click="go('restore/files', d.id)">Restore files</v-btn>
         </div>
       </v-card>
       <div class="d-flex flex-wrap" style="gap: 8px"><v-btn color="primary" variant="flat" :loading="busy === 'run_backup'" prepend-icon="mdi-cloud-upload-outline" data-test="backup-now" @click="run('run_backup', 'Back up now')">Back up now</v-btn><v-btn variant="outlined" :loading="busy === 'run_backup_local'" @click="run('run_backup_local', 'Local copy only')">Local copy only</v-btn></div>
@@ -39,12 +41,7 @@
         <strong class="mb-1 d-block">Disk health</strong>
         <div v-for="d in smart" :key="d.dev" class="text-body-2 d-flex align-center" style="gap: 8px"><v-icon size="small" :color="d.ok ? 'success' : 'warning'">{{ d.ok ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon><span class="flex-grow-1">{{ d.model || d.dev }}</span><span class="text-caption">{{ d.ok ? 'healthy' : d.problem }}{{ d.temp_c != null ? ` · ${d.temp_c} °C` : '' }}{{ d.wear_percent != null ? ` · ${d.wear_percent}% worn` : '' }}</span></div>
       </v-card>
-      <v-card class="pa-4" data-test="rebuild-plan">
-        <strong class="mb-1 d-block">If a disk or pool had to be replaced</strong>
-        <div v-if="plan"><div v-for="(st, i) in plan.steps" :key="i" class="text-body-2">{{ i + 1 }}. {{ st }}</div><div class="text-caption mt-1">Worked out {{ ago(plan.at, status.now) }}. Empty disks found: {{ plan.blank_disks.length }}.</div></div>
-        <div v-else class="text-body-2">Not worked out yet.</div>
-        <v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'run_rebuild_plan'" data-test="plan-now" @click="run('run_rebuild_plan', 'Rebuild plan')">Work it out now</v-btn>
-      </v-card>
+      <v-btn variant="outlined" prepend-icon="mdi-lifebuoy" data-test="to-recovery" @click="go('restore/recovery')">What replacing a disk or pool would take</v-btn>
     </template>
 
     <!-- boot flashes -->
@@ -90,7 +87,8 @@ import { placeState } from './lib/strip.js';
 import { bootTestNote, watchBootTest } from './lib/health.js';
 
 const props = defineProps({ kind: { type: String, default: 'places' } });
-defineEmits(['back']);
+const emit = defineEmits(['back', 'go']);
+const go = (path, dest) => emit('go', { path, dest });
 const TITLE = { places: 'Backups', disks: 'Disks and pools', flash: 'Boot flash' };
 const CHIP = { ok: { text: 'Working', color: 'success' }, run: { text: 'Running now', color: 'primary' }, wait: { text: 'First run waiting', color: undefined }, note: { text: 'Note', color: 'info' }, warn: { text: 'Needs attention', color: 'warning' }, bad: { text: 'Problem', color: 'error' } };
 const status = ref({}); const bootNote = computed(() => bootTestNote(status.value)); const error = ref(''); const busy = ref(''); const note = ref(null); const bootAsk = ref(false);
@@ -103,7 +101,6 @@ const pools = computed(() => {
     return { ...p, free_percent: x.free_percent, bad: p.missing > 0 || p.present < p.devices || (x.device_errors || 0) > 0, errorsText: x.device_errors > 0 ? `The disks report errors (${x.device_errors} counters are not zero).` : 'No disk errors reported.', scrubText: sc ? sc.text : 'No disk check (scrub) information yet.' }; });
 });
 const smart = computed(() => (status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.smart) || []);
-const plan = computed(() => (status.value.rebuild && status.value.rebuild.plan) || null);
 async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function run(fn, label) { busy.value = fn; try { await runAction(fn, label); note.value = { ok: true, text: `${label} started. The result appears here in a moment.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(() => { busy.value = ''; load(); }, 3000); }
 async function maint(d, action, label) {

@@ -35,13 +35,12 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = ''; });
 const vuetify = createVuetify({ components, directives });
 const opt = { global: { plugins: [vuetify] }, attachTo: document.body };
-const openAll = async () => { for (const t of document.querySelectorAll('.v-expansion-panel-title')) if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await flushPromises(); } await flushPromises(); };
-const setup = async () => { const w = mount(Setup, opt); await flushPromises(); await flushPromises(); await openAll(); return w; };
+const setup = async (section) => { const w = mount(Setup, { ...opt, props: { section } }); await flushPromises(); await flushPromises(); return w; };
 const btn = (txt) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().includes(txt));
 
 describe('schedule picker', () => {
   it('changes the cron text from friendly choices', async () => {
-    const w = await setup(); const sp = w.findComponent(SchedulePanel).vm.$.setupState; const s = w.vm.$.setupState.s;
+    const w = await setup('schedule'); const sp = w.findComponent(SchedulePanel).vm.$.setupState; const s = w.vm.$.setupState.s;
     expect(s.schedule.backup).toBe('30 3 * * *');
     sp.setFreq('backup', 'weekdays'); await flushPromises(); expect(s.schedule.backup).toBe('30 3 * * 0');
     sp.toggleDay('backup', 3, true); await flushPromises(); expect(s.schedule.backup).toBe('30 3 * * 0,3');
@@ -54,17 +53,17 @@ describe('schedule picker', () => {
 describe('what to back up', () => {
   it('shows the folder tree by default and a plain list on request, and remembers the choice', async () => {
     const store = {}; vi.stubGlobal('localStorage', { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } });
-    const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
+    const w = await setup('sources'); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
     expect(document.querySelector('[data-test=tree]')).toBeTruthy(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBe(0);
     sp.view = 'list'; sp.saveView('list'); await flushPromises();
     expect(document.querySelector('[data-test=tree]')).toBeNull(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBeGreaterThan(0);
     expect(store['mrb-sources-view']).toBe('list'); w.unmount(); document.body.innerHTML = '';
-    const w2 = await setup(); expect(document.querySelector('[data-test=tree]')).toBeNull(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBeGreaterThan(0);
+    const w2 = await setup('sources'); expect(document.querySelector('[data-test=tree]')).toBeNull(); expect(document.querySelectorAll('[data-test=extra-row]').length).toBeGreaterThan(0);
     vi.unstubAllGlobals();
   });
 
   it('toggles exclusion groups, custom exclusions need a reason, unprotected folders can be decided', async () => {
-    const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
+    const w = await setup('sources'); const sp = w.findComponent(SourcesPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
     const g = sp.groups.find((x) => x.id === 'caches'); expect(g).toBeTruthy();
     sp.toggleGroup(g, true); await flushPromises(); expect(s.sources.excludes.some((e) => e.pattern === '**/cache' && e.reason)).toBe(true);
     sp.toggleGroup(g, false); await flushPromises(); expect(s.sources.excludes.some((e) => e.pattern === '**/cache')).toBe(false);
@@ -80,7 +79,7 @@ describe('what to back up', () => {
 });
 describe('what to back up on a narrow screen', () => {
   it('lists app folders as stacked rows (no table), each with its name, size, users and a stop option', async () => {
-    const w = await setup(); const sp = w.findComponent(SourcesPanel);
+    const w = await setup('sources'); const sp = w.findComponent(SourcesPanel);
     expect(sp.find('table').exists()).toBe(false);
     const rows = sp.findAll('[data-test="app-row"]'); expect(rows.length).toBe(sp.vm.$.setupState.appRows.length); expect(rows.length).toBeGreaterThan(3);
     const withApp = rows.find((r) => r.text().includes('Used by')); expect(withApp.text()).toContain('Stop it while copying');
@@ -89,7 +88,7 @@ describe('what to back up on a narrow screen', () => {
 });
 describe('what to back up: sizes of folders that are not backed up', () => {
   it('shows a size, or the reason there is none, for every undecided folder; groups show what they match', async () => {
-    const w = await setup(); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
+    const w = await setup('sources'); const sp = w.findComponent(SourcesPanel).vm.$.setupState;
     const u = sp.uncovered[0];
     expect(sp.sizeText(u.path)).toMatch(/not measured/);       // nothing measured for it yet: says what to do, never a blank
     sp.ctx.sizes.items.push({ key: `uncovered:${u.path}`, path: u.path, bytes: 4.2e9 }); expect(sp.sizeText(u.path)).toBe('4.2 GB');
@@ -100,7 +99,7 @@ describe('what to back up: sizes of folders that are not backed up', () => {
 });
 describe('password', () => {
   it('shows the password on demand and changes it through the mailbox without exposing it in settings', async () => {
-    const w = await setup(); const pp = w.findComponent(PasswordPanel).vm.$.setupState;
+    const w = await setup('password'); const pp = w.findComponent(PasswordPanel).vm.$.setupState;
     btn('Show password').click(); await flushPromises(); expect([...document.querySelectorAll('input')].some((i) => i.value === 'hunter2-hunter2')).toBe(true);
     pp.changing = true; await flushPromises();
     pp.generate(); await flushPromises(); expect(pp.p1.length).toBeGreaterThanOrEqual(24); expect(pp.p1).toBe(pp.p2);
@@ -113,7 +112,7 @@ describe('password', () => {
 });
 describe('second boot flash', () => {
   it('refuses the boot flash and needs the serial typed before erasing', async () => {
-    const w = await setup(); const s = w.vm.$.setupState.s; s.second_flash.serial = ''; s.second_flash.enabled = false; await flushPromises();
+    const w = await setup('flash'); const s = w.vm.$.setupState.s; s.second_flash.serial = ''; s.second_flash.enabled = false; await flushPromises();
     const fp = w.findComponent(FlashPanel).vm.$.setupState;
     const items = fp.diskItems; const boot = items.find((i) => /current boot flash/.test(i.t)); expect(boot.props.disabled).toBe(true);
     const spare = items.find((i) => !/current boot flash/.test(i.t)); expect(spare).toBeTruthy();
@@ -128,7 +127,7 @@ describe('second boot flash', () => {
 });
 describe('locations and folder picker', () => {
   it('builds a folder from a pool + name, adds locations, and the picker lists folders', async () => {
-    const w = await setup(); const dp = w.findComponent(DestinationsPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
+    const w = await setup('places'); const dp = w.findComponent(DestinationsPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
     const d = s.destinations.find((x) => x.type === 'folder'); const pool = dp.poolItems.find((p) => /NVME|HDD|pool/i.test(p.v));
     dp.setPool(d, pool.v); dp.setSub(d, 'my-backups'); expect(d.path).toBe(`${pool.v}/my-backups`);
     const n = s.destinations.length; dp.add('offsite'); expect(s.destinations.length).toBe(n + 1); expect(s.destinations.at(-1).retention.daily).toBe(14);

@@ -205,8 +205,9 @@ describe('media page', () => {
 describe('media settings', () => {
   it('Settings has a Media library group with the mode and the places', async () => {
     const w = mountIt(Setup); await flushPromises(); await flushPromises();
-    for (const t of document.querySelectorAll('.v-expansion-panel-title')) { if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await flushPromises(); } } await flushPromises();
-    const p = q('[data-test=media-panel]'); expect(p).toBeTruthy(); expect(p.textContent).toContain('Keep a copy in both places'); expect(p.textContent).toContain('Local staging folder');
+    w.vm.$.setupState.open('media'); await flushPromises();
+    const p = q('[data-test=media-panel]'); expect(p).toBeTruthy(); expect(p.textContent).toContain('chosen on the Media tab'); expect(p.textContent).toContain('Local staging folder');
+    expect(q('[data-test=set-mode-keep_both]')).toBeNull();               // the choice is made in one place
     w.vm.$.setupState.s.media.mode = 'cloud_only'; await flushPromises();
     [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Save and apply')).click(); await flushPromises(); await flushPromises();
     const save = posts.find((x) => x.url.includes('/plugins/settings/mos-restic-backup')); expect(save.body.media.mode).toBe('cloud_only');

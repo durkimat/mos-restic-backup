@@ -170,7 +170,7 @@ export function scrubInfo(p, now = Date.now()) {
 const epochIso = (e) => (e ? new Date(e * 1000).toISOString() : null);
 export function snapshotHealth(s) {
   const f = (s && s.features) || {};
-  if (!s || !f.snapshots) return { level: 'none', title: 'Snapshots are off', text: 'Instant restore points for your app folders. Set them up on the Snapshots tab.', rows: [], reasons: [] };
+  if (!s || !f.snapshots) return { level: 'none', title: 'Snapshots are off', text: 'Instant restore points for your app folders. Set them up in Settings, Undo points.', rows: [], reasons: [] };
   const sm = s.snapshots && s.snapshots.summary;
   if (!sm) return { level: 'none', title: 'Waiting for the first snapshots', text: 'The snapshot job runs every hour.', rows: [], reasons: [] };
   const reasons = []; let level = 'ok';

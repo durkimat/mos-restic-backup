@@ -12,17 +12,12 @@
     </v-tabs>
 
     <MediaPage v-if="tab === 'media'" />
-    <ObjectPage v-else-if="tab === 'home' && objectKind" :kind="objectKind" @back="go('home')" />
-    <Status v-show="tab === 'home' && !objectKind" @restore="openRestore" @snapshots="go('settings/undo')" @go="onGo" />
+    <ObjectPage v-else-if="tab === 'home' && objectKind" :kind="objectKind" @back="go('home')" @go="onGo" />
+    <Status v-show="tab === 'home' && !objectKind" @go="onGo" />
     <Apps v-if="tab === 'apps'" :selected="appName" @open="openApp" @go="onGo" />
-    <RestoreHub v-if="tab === 'restore'" :section="restoreSection" :initial-dest="restoreDest" @section="go('restore/' + $event)" />
+    <RestoreHub v-if="tab === 'restore'" :section="restoreSection" :initial-dest="restoreDest" :focus="undoFocus" @section="go($event ? 'restore/' + $event : 'restore')" @go="onGo" />
     <div v-if="tab === 'settings'" data-test="settings-page">
-      <v-btn-toggle :model-value="sub" mandatory density="comfortable" divided class="mb-4" @update:model-value="go('settings' + ($event === 'undo' ? '/undo' : ''))">
-        <v-btn value="setup" prepend-icon="mdi-cog-outline" data-test="sub-setup">Backups and setup</v-btn>
-        <v-btn value="undo" prepend-icon="mdi-camera-timer" data-test="sub-undo">Undo points</v-btn>
-      </v-btn-toggle>
-      <Setup v-if="sub === 'setup'" />
-      <Snapshots v-else :focus="undoFocus" />
+      <Setup :section="settingsSection" @section="go($event ? 'settings/' + $event : 'settings')" @go="go" />
     </div>
 
     <!-- phone: a bar at the bottom of the plugin (thumbs reach it; four items never get cut off) -->
@@ -40,7 +35,6 @@ import { useDisplay } from 'vuetify';
 import Status from './Status.vue';
 import RestoreHub from './RestoreHub.vue';
 import Setup from './Setup.vue';
-import Snapshots from './Snapshots.vue';
 import Apps from './Apps.vue';
 import ObjectPage from './ObjectPage.vue';
 import MediaPage from './MediaPage.vue';
@@ -60,16 +54,17 @@ const TABS = [
 ];
 // where the page is, kept in the address after the # so the Back button works and a place can be linked to.
 // The old names (status, updates, snapshots, setup) still work.
-const LEGACY = { status: 'home', updates: 'apps', snapshots: 'settings/undo', setup: 'settings' };
+const LEGACY = { status: 'home', updates: 'apps', snapshots: 'restore/undo', setup: 'settings' };
 const here = ref('home');
 function read() {
   let h = ''; try { h = (window.location.hash || '').replace(/^#\/?/, ''); } catch (e) { h = ''; }
   if (/^home\/media/.test(h)) h = 'media';   // Media used to live under Home
+  h = h.replace(/^settings\/undo\//, 'restore/undo/');   // one folder's schedule now lives with the folders
   const first = h.split('/')[0];
   here.value = LEGACY[first] || (TABS.some((t) => t.id === first) ? h : 'home');
 }
 const tab = computed(() => here.value.split('/')[0]);
-const sub = computed(() => (here.value.split('/')[1] === 'undo' ? 'undo' : 'setup'));
+const settingsSection = computed(() => (tab.value === 'settings' ? here.value.split('/')[1] || '' : ''));
 function go(path) {
   here.value = path;
   try { window.location.hash = `#/${path}`; } catch (e) { /* keep the in-memory route */ }
@@ -77,12 +72,11 @@ function go(path) {
 const appName = computed(() => (tab.value === 'apps' ? decodeURIComponent(here.value.split('/')[1] || '') : ''));
 function openApp(name) { go(name ? `apps/${encodeURIComponent(name)}` : 'apps'); }
 // a tile or card on Home asks to open another place
-function onGo(l) { if (!l) return; go(l.path || l.tab || 'home'); }
-const restoreSection = computed(() => (tab.value === 'restore' && ['files', 'app', 'last', 'worst'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : 'files'));
+function onGo(l) { if (!l) return; if (l.dest) restoreDest.value = l.dest; go(l.path || l.tab || 'home'); }
+const restoreSection = computed(() => (tab.value === 'restore' && ['files', 'app', 'last', 'worst', 'undo', 'recovery'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
 const objectKind = computed(() => (tab.value === 'home' && ['places', 'disks', 'flash'].includes(here.value.split('/')[1]) ? here.value.split('/')[1] : ''));
-const undoFocus = computed(() => (tab.value === 'settings' ? decodeURIComponent(here.value.split('/')[2] || '') : ''));
+const undoFocus = computed(() => (tab.value === 'restore' && here.value.split('/')[1] === 'undo' ? decodeURIComponent(here.value.split('/')[2] || '') : ''));
 const restoreDest = ref('');
-function openRestore(id) { restoreDest.value = id; go('restore'); }
 // the number of apps with an update waiting, shown on the Apps tab
 const ready = ref(0); let timer;
 // a spinner on the Media tab while the mover works, an amber mark when something there needs a look
