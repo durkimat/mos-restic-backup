@@ -15,6 +15,24 @@
     </v-card>
 
     <template v-else>
+      <v-alert v-if="deletes" type="warning" variant="tonal" class="mb-3" data-test="delete-warning">
+        <strong>{{ deletes.count }} media files deleted in the last day</strong> <span class="text-caption">({{ fmt(deletes.bytes) }})</span>
+        <ul class="gone my-1"><li v-for="x in deletes.examples" :key="x" class="path">{{ x }}</li></ul>
+        <div class="text-body-2">Not you? Files still in the cloud come back with "Bring missing files down". Files deleted from both are in your cloud account's recycle bin.</div>
+        <v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'ack'" data-test="delete-ack" @click="doSetup('media_ack_deletes', 'ack')">That was me</v-btn>
+      </v-alert>
+
+      <v-card class="pa-4 mb-3" data-test="media-watch">
+        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Status</h4><span v-if="checked" class="text-caption">checked {{ ago(checked, status.now) }}</span>
+          <v-btn size="small" variant="text" :loading="busy === 'run_media_status'" data-test="watch-now" @click="run('run_media_status', 'Media status check')">Check now</v-btn></div>
+        <v-table density="compact" class="watch">
+          <tbody>
+            <tr v-for="r in rows" :key="r.id" :data-test="'watch-' + r.id"><th>{{ r.label }}</th><td><v-chip size="x-small" variant="tonal" :color="LEVEL[r.level].color" :prepend-icon="LEVEL[r.level].icon">{{ LEVEL[r.level].text }}</v-chip></td><td class="text-body-2">{{ r.detail }}</td></tr>
+          </tbody>
+        </v-table>
+        <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn me when this many files are deleted in a day" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
+      </v-card>
+
       <v-card class="pa-4 mb-3" data-test="mover-card">
         <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
         <template v-else>
@@ -94,7 +112,7 @@ import JobRow from './panels/JobRow.vue';
 import { listJobs } from './lib/jobs.js';
 import { useJobs } from './lib/useJobs.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } from './status.js';
-import { MODES, moverState, fmtMediaBytes } from './lib/media.js';
+import { MODES, moverState, fmtMediaBytes, watchRows, bigDelete } from './lib/media.js';
 import { nextRuns } from './lib/schedule.js';
 
 const status = ref({}); const error = ref(''); const note = ref(null); const busy = ref(''); const pullAsk = ref(false);
@@ -108,6 +126,14 @@ const check = computed(() => status.value.media && status.value.media.check);
 const dirs = computed(() => Object.entries((check.value && check.value.dirs) || {}).map(([name, d]) => ({ name, ...d })));
 const extras = computed(() => (status.value.media && status.value.media.extras) || []);
 const setup = computed(() => (status.value.media && status.value.media.setup) || null);
+const rows = computed(() => watchRows(status.value));
+const deletes = computed(() => bigDelete(status.value));
+const checked = computed(() => status.value.media && status.value.media.watch && status.value.media.watch.checked);
+const LEVEL = { ok: { text: 'OK', color: 'success', icon: 'mdi-check-circle' }, note: { text: 'Note', color: 'info', icon: 'mdi-information-outline' }, warn: { text: 'Needs attention', color: 'warning', icon: 'mdi-alert-circle-outline' }, bad: { text: 'Problem', color: 'error', icon: 'mdi-alert-octagon' }, wait: { text: 'Waiting', color: undefined, icon: 'mdi-clock-outline' } };
+const limit = computed(() => { const d = status.value.media && status.value.media.watch && status.value.media.watch.deletes; return picked.value ?? (d ? d.limit : 25); });
+const picked = ref(null);
+const limitItems = computed(() => [...new Set([0, 10, 25, 100, limit.value])].sort((a, b) => a - b).map((v) => ({ value: v, title: v ? `${v} files` : 'Never warn me' })));
+async function setLimit(v) { try { await changeSettings((m) => { m.delete_warn_files = v; }); picked.value = v; note.value = { ok: true, text: 'Saved.' }; await runAction('run_media_status', 'Media status check'); } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(load, 3000); }
 const MOVER_ICON = { running: 'mdi-sync', idle: 'mdi-check-circle', failed: 'mdi-alert-octagon', waiting: 'mdi-pause-circle-outline', off: 'mdi-minus-circle-outline' };
 const MOVER_COLOR = { running: 'primary', idle: 'success', failed: 'error', waiting: undefined, off: undefined };
 const nextWhen = computed(() => {
@@ -141,6 +167,12 @@ let timer; onMounted(() => { load(); timer = setInterval(load, 10000); }); onUnm
 .srow.done { padding: 4px 0; align-items: center; }
 .srow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }
 .path { word-break: break-all; }
+.gone { padding-left: 18px; font-size: 12px; }
+.watch { background: transparent; }
+.watch th { font-weight: 500; text-align: left; width: 1%; white-space: nowrap; }
+.watch td:nth-child(2) { width: 1%; white-space: nowrap; }
+.watch th, .watch td { padding: 0 6px !important; }
+.limit { max-width: 360px; }
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

@@ -36,6 +36,30 @@ export function moverState(s) {
   return { state: 'waiting', title: 'Has not run yet', detail: 'The first run is at the scheduled time, or press Sync now.' };
 }
 
+const names = (list) => list.map((x) => x.name).join(', ');
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export function bigDelete(s) { const d = s && s.media && s.media.watch && s.media.watch.deletes; return d && d.limit > 0 && d.count >= d.limit ? d : null; }
+
+// the status table on the Media page: one row per thing media depends on. level: ok | note | warn | bad | wait (not looked at yet)
+export function watchRows(s) {
+  const m = (s && s.media) || {}; const h = m.health || {}; const w = m.watch || {}; const issues = mediaIssues(s); const rows = [];
+  const rank = ['bad', 'warn', 'note'];
+  const row = (id, label, ids, seen, detail) => { const hit = issues.filter((i) => ids.includes(i.id)); const level = rank.find((l) => hit.some((i) => i.level === l)) || (seen ? 'ok' : 'wait'); rows.push({ id, label, level, detail: seen || hit.length ? detail : 'not checked yet' }); };
+  const pools = w.pools || []; const down = pools.filter((p) => !p.ok);
+  row('disks', 'Disk pools', ['disks', 'staging', 'space'], !!w.pools, down.length ? `not mounted: ${names(down)}` : h.staging && h.staging.ok === false ? 'media folder missing' : `${pools.length} mounted${h.staging && h.staging.free_percent != null ? ` · ${h.staging.free_percent}% free for media` : ''}`);
+  row('pool', 'Media pool', ['pool'], !!h.pool, h.pool && h.pool.ok ? 'mounted' : 'not mounted');
+  const apps = w.apps; const up = (apps || []).filter((a) => a.running); const blind = up.filter((a) => a.sees === false);
+  row('apps', 'Media apps', ['apps', 'stopped'], !!apps, !apps ? 'Docker did not answer' : !apps.length ? 'none use the media pool' : blind.length ? `not seeing the pool: ${names(blind)}` : [`${up.length} running, seeing the pool`, apps.length > up.length ? `stopped: ${names(apps.filter((a) => !a.running))}` : ''].filter(Boolean).join(' · '));
+  row('cloud', 'Cloud', ['mount', 'cloud'], !!h.cloud, h.mount && h.mount.ok === false ? 'folder not answering' : h.cloud && h.cloud.ok === false ? 'could not be reached' : 'answering');
+  const sy = m.sync; const mode = m.mode || 'keep_both';
+  row('copy', 'Cloud copy', ['sync'], mode === 'local_only' || !!(sy && sy.finished), mode === 'local_only' ? 'not used' : sy && sy.result === 'failed' ? 'last sync failed' : sy && sy.result === 'paused' ? 'paused for the backup' : 'last sync fine');
+  const ck = m.check; const only = ck && ck.dirs ? Object.values(ck.dirs).reduce((n, d) => n + (d.only_cloud || 0), 0) : null;
+  if (mode !== 'local_only') rows.push({ id: 'onlycloud', label: 'Cloud only', level: only == null ? 'wait' : only && mode === 'keep_both' ? 'note' : 'ok', detail: only == null ? 'not measured yet' : `${plural(only, 'file')} at the last check` });
+  const d = w.deletes;
+  row('deletes', 'Deleted files', ['deletes'], !!d, d ? `${d.count} in the last day` : '');
+  return rows;
+}
+
 // facts the headline and the tile need: [{ level: 'bad' | 'warn' | 'note', why, id }]
 // files that exist here but not yet in the cloud are simply waiting for the next sync: nothing is wrong
 export const waitingOnly = (c) => !!c && (c.only_cloud || 0) === 0 && (c.differ || 0) === 0 && (c.only_local || 0) > 0;
@@ -49,8 +73,16 @@ export function mediaIssues(s) {
     else if (h.staging && h.staging.free_percent != null && h.staging.free_percent < 10) out.push({ level: 'warn', id: 'space', why: `Only ${h.staging.free_percent}% is free where new media is stored.` });
     if (h.mount && h.mount.ok === false) out.push({ level: 'warn', id: 'mount', why: 'The cloud folder for your media is not answering, so cloud-only files cannot be played.' });
     else if (h.cloud && h.cloud.ok === false) out.push({ level: 'note', id: 'cloud', why: `The cloud could not be reached${h.cloud.message ? ` (${h.cloud.message})` : ''}.` });
-    if (h.pool && h.pool.ok === false) out.push({ level: 'warn', id: 'pool', why: 'The combined media library is not mounted, so Jellyfin cannot see your media.' });
+    if (h.pool && h.pool.ok === false) out.push({ level: 'bad', id: 'pool', why: 'The combined media library is not mounted, so your media apps cannot see it.' });
   }
+  const w = m.watch || {};
+  const down = (w.pools || []).filter((p) => !p.ok);
+  if (down.length) out.push({ level: 'bad', id: 'disks', why: `Disk pool not mounted: ${names(down)}.` });
+  const blind = (w.apps || []).filter((a) => a.sees === false);
+  if (blind.length && !(h && h.pool && h.pool.ok === false)) out.push({ level: 'bad', id: 'apps', why: `${names(blind)} cannot see the media library. Restart ${blind.length === 1 ? 'it' : 'them'}.` });
+  const stopped = (w.apps || []).filter((a) => !a.running);
+  if (stopped.length) out.push({ level: 'note', id: 'stopped', why: `${names(stopped)} ${stopped.length === 1 ? 'is' : 'are'} stopped.` });
+  if (bigDelete(s)) out.push({ level: 'warn', id: 'deletes', why: `${w.deletes.count} media files were deleted from this NAS in the last day.` });
   if (m.sync && m.sync.result === 'failed') out.push({ level: 'warn', id: 'sync', why: `The last media sync failed: ${m.sync.message}` });
   const c = m.check;
   if (c && c.result === 'differences' && mode === 'keep_both') {

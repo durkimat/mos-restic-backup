@@ -2,7 +2,8 @@
 # mrb-media.sh - the media library: a local staging folder on a disk pool, a cloud copy reached through rclone, and a
 # mergerfs pool (set up in MOS) that presents the two as one library. This script owns the POLICY and the STATUS; MOS
 # owns the mount and the pool.
-#   status           read-only facts: is the mount answering, is the cloud reachable, how is the pool built, is there room
+#   status           read-only facts and the watch: mount, cloud, pool, room, disk pools, media apps, unusual deletes
+#   ack-deletes      "that was me": forget the files counted by the big delete warning
 #   sync             push new local files up (mode keep_both: copy; cloud_only: move; local_only: nothing)
 #   pull             bring files that exist only in the cloud down to the local staging folder (never deletes)
 #   check            compare both sides by name and size, both ways, and measure each side
@@ -15,7 +16,8 @@
 # Speed: the cloud is several accounts joined together, so every folder listing costs several round trips. Sync therefore keeps a
 # local manifest per folder (path, size, time of every file known to be in the cloud) and only contacts the cloud about files
 # that are not in it. A clean check (or a full sync run) writes the manifest.
-# Overrides for tests: MRB_MEDIA_YIELD, MRB_MEDIA_LOCK, MRB_MEDIA_PORT, MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON.
+# Overrides for tests: MRB_MEDIA_YIELD, MRB_MEDIA_LOCK, MRB_MEDIA_PORT, MRB_MEDIA_NOMOUNTCHECK=1, MRB_CRON_JSON, MRB_VPOOLS_JSON,
+# MRB_POOLS_JSON, MRB_PROC, MRB_DOCKER.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init media
@@ -68,7 +70,94 @@ facts() {
   status_set '.media.health={checked:$t,mount:{ok:$m,path:$mp,fstype:$f},rc:{ok:$r},cloud:{ok:$c,message:$cm,remote:$rem},pool:{ok:$p,path:$pp,branches:$b,create:$cr,search:$se},staging:{ok:$s,path:$sp,total_bytes:($z|tonumber),free_bytes:($a|tonumber),free_percent:$fr}}' \
     --arg t "$(date -Is)" --argjson m "$mount_ok" --arg mp "$MOUNT" --arg f "$fst" --argjson r "$rc_ok" --argjson c "$cloud_ok" --arg cm "$cloud_msg" --arg rem "$REMOTE" \
     --argjson p "$pool_ok" --arg pp "$POOL" --argjson b "$branches" --arg cr "$create" --arg se "$search" --argjson s "$st_ok" --arg sp "$STAGING" --arg z "${size:-0}" --arg a "${avail:-0}" --argjson fr "$free"
-  MOUNT_OK=$mount_ok; CLOUD_OK=$cloud_ok; CLOUD_MSG=$cloud_msg; RC_OK=$rc_ok; STAGING_OK=$st_ok
+  MOUNT_OK=$mount_ok; POOL_OK=$pool_ok; CLOUD_OK=$cloud_ok; CLOUD_MSG=$cloud_msg; RC_OK=$rc_ok; STAGING_OK=$st_ok
+}
+
+# ---- the watch: what media depends on, checked without touching the cloud or changing anything ---------------------
+# raise an alert only when the trouble is new, so a problem that lasts is notified once
+watch_alert() { # watch_alert <key> <message, empty when all is well>
+  if [ -z "$2" ]; then mrb_alert_clear "$1"; elif [ "$(jq -r --arg k "$1" '.alerts[$k] != null' "$STATUS_FILE" 2>/dev/null)" != true ]; then mrb_alert "$1" "$2"; fi
+}
+# the device a path is mounted from, as a given mount table sees it (reads /proc only, so a stuck mount cannot stall it)
+mount_dev() { awk -v p="${2// /\\040}" '$5==p {d=$3} END{print d}' "$1" 2>/dev/null; }
+watch_pools() {
+  local pj=${MRB_POOLS_JSON:-/boot/config/pools.json} name ok out='[]'
+  [ -s "$pj" ] || { echo "$out"; return; }
+  while IFS= read -r name; do
+    ok=false; mountpoint -q "/mnt/$name" 2>/dev/null && ok=true
+    out=$(echo "$out" | jq -c --arg n "$name" --argjson o "$ok" '. + [{name:$n,mount:("/mnt/"+$n),ok:$o}]')
+  done < <(jq -r '.[] | select(.automount != false) | .name' "$pj" 2>/dev/null)
+  echo "$out"
+}
+# every container that is given the combined library (or a folder in it), and whether it still sees the mounted one
+watch_apps() { # prints a JSON list, or null when Docker does not answer
+  local dk=${MRB_DOCKER:-docker} proc=${MRB_PROC:-/proc} ids list host name run pid dest sees out='[]'
+  [ -n "$POOL" ] && command -v "$dk" >/dev/null 2>&1 && ids=$(timeout -k 5 30 "$dk" ps -aq 2>/dev/null) || { echo null; return; }
+  [ -n "$ids" ] || { echo "$out"; return; }
+  list=$(timeout -k 5 60 "$dk" inspect $ids 2>/dev/null) || { echo null; return; }
+  host=$(mount_dev "$proc/self/mountinfo" "$POOL")
+  while IFS=$'\t' read -r name run pid dest; do
+    sees=null
+    if [ "$run" = true ]; then sees=false; [ -n "$host" ] && [ "$(mount_dev "$proc/$pid/mountinfo" "$dest")" = "$host" ] && sees=true; fi
+    out=$(echo "$out" | jq -c --arg n "$name" --argjson r "$run" --argjson s "$sees" '. + [{name:$n,running:$r,sees:$s}]')
+  done < <(echo "$list" | jq -r --arg p "$POOL" '.[] | (first(.Mounts[]? | select(.Type=="bind" and (.Source==$p or (.Source|startswith($p+"/")))))) as $m | [(.Name|ltrimstr("/")), .State.Running, .State.Pid, $m.Destination] | @tsv')
+  echo "$out"
+}
+# Big delete warning: compare the files on this NAS with the last look. A file is gone when neither its name nor the file
+# itself (inode: a rename or a move keeps it) is anywhere in the media folders. Gone files are counted over 24 hours.
+# watch_deletes [rebase]: rebase takes the new look without counting (after this plugin moved files to the cloud itself)
+watch_deletes() {
+  local seen=$STATE_DIR/media-seen.tsv gone=$STATE_DIR/media-gone.tsv root=$STATE_DIR/media-seen.root cur=$TMP/seen now d p limit
+  limit=$(cfg .media.delete_warn_files); limit=${limit:-25}
+  [ "$STAGING_OK" = true ] || return 0
+  [ -n "${MRB_MEDIA_NOMOUNTCHECK:-}" ] || [ "$(findmnt -n -o TARGET -T "$STAGING" 2>/dev/null)" != / ] || return 0   # its disk pool is not mounted
+  local skip=(); for p in "${SKIP[@]}"; do case "$p" in ''|*/*) ;; *) skip+=(! -name "$p") ;; esac; done
+  (
+    flock -w 60 6 || exit 0
+    : > "$cur"
+    for d in "${DIRS[@]}"; do
+      [ -d "$STAGING/$d" ] || continue
+      find "$STAGING/$d" -xdev -type f "${skip[@]}" -printf "%i\t%s\t$d/%P\n" >> "$cur" 2>/dev/null || exit 0   # a partial look proves nothing
+    done
+    now=$(date +%s); touch "$gone"
+    [ "$(cat "$root" 2>/dev/null)" = "$STAGING" ] || { rm -f "$seen"; : > "$gone"; echo "$STAGING" > "$root"; }
+    if [ -f "$seen" ] && [ "${1:-}" != rebase ]; then
+      awk -F'\t' -v now="$now" -v dirs="$(printf '%s\n' "${DIRS[@]}")" 'BEGIN{n=split(dirs,a,"\n"); for(i=1;i<=n;i++) want[a[i]]=1}
+        FILENAME==ARGV[1] {ino[$1]=1; path[$3]=1; next} {split($3,s,"/")} (s[1] in want) && !($1 in ino) && !($3 in path) {print now "\t" $2 "\t" $3}' "$cur" "$seen" >> "$gone"
+    fi
+    # drop what is older than a day, and what has come back
+    awk -F'\t' -v since="$((now - 86400))" 'FILENAME==ARGV[1] {path[$3]=1; next} $1>=since && !($3 in path)' "$cur" "$gone" > "$gone.new" && mv "$gone.new" "$gone"
+    cp "$cur" "$seen"
+    status_set '.media.watch.deletes={count:($c|tonumber),bytes:($b|tonumber),limit:($l|tonumber),since:(if $s=="" then null else ($s|tonumber|todate) end),examples:($e|split("\n")|map(select(.!="")))}' \
+      --arg c "$(wc -l < "$gone")" --arg b "$(awk -F'\t' '{b+=$2} END{printf "%.0f", b}' "$gone")" --arg l "$limit" --arg s "$(head -1 "$gone" | cut -f1)" --arg e "$(tail -n 5 "$gone" | cut -f3)"
+  ) 6>"$STATE_DIR/media-watch.lock"
+  local n; n=$(wc -l < "$gone" 2>/dev/null || echo 0)
+  if [ "$limit" -gt 0 ] && [ "$n" -ge "$limit" ]; then watch_alert media_deletes "$n media files were deleted from this NAS in the last day. If that was not you, open the Media page now, while they can still be got back."
+  else mrb_alert_clear media_deletes; fi
+}
+watch() {
+  local pools apps was_cloud bad
+  was_cloud=$1
+  pools=$(watch_pools); apps=$(watch_apps)
+  status_set '.media.watch+={checked:$t,pools:$p,apps:$a}' --arg t "$(date -Is)" --argjson p "$pools" --argjson a "$apps"
+  bad=$(echo "$pools" | jq -r '[.[]|select(.ok|not)|.name]|join(", ")'); watch_alert media_disks "${bad:+Disk pool not mounted: $bad.}"
+  bad=; [ -n "$POOL" ] && [ "$POOL_OK" != true ] && bad="The combined media library $POOL is not mounted."; watch_alert media_pool "$bad"
+  bad=$(echo "$apps" | jq -r '[(. // [])[]|select(.sees == false)|.name]|join(", ")'); [ "$POOL_OK" = true ] || bad=; watch_alert media_apps "${bad:+Not seeing the media library: $bad. Restart the app.}"
+  # one missed answer from the cloud is normal; two in a row is worth telling
+  bad=; [ -n "$REMOTE" ] && [ "$CLOUD_OK" != true ] && [ "$was_cloud" = false ] && bad="The cloud for your media has not answered twice in a row."; watch_alert media_cloud "$bad"
+  # in cloud only mode a running job moves files away itself: leave the count to it
+  [ "$MODE" = cloud_only ] && ! ( flock -n 9 ) 9>"${MRB_MEDIA_LOCK:-/tmp/media-mover.lock}" && return 0
+  watch_deletes
+}
+do_status() {
+  need_cfg || exit 1
+  local was; was=$(jq -r '.media.health.cloud.ok' "$STATUS_FILE" 2>/dev/null)
+  facts; watch "$was"
+}
+do_ack() {
+  : > "$STATE_DIR/media-gone.tsv"
+  status_set 'if .media.watch.deletes then .media.watch.deletes+={count:0,bytes:0,since:null,examples:[]} else . end'
+  mrb_alert_clear media_deletes; log "big delete warning acknowledged"; echo "OK: the warning is cleared"
 }
 
 # ---- one run at a time; show what it is doing -------------------------------------------------------------------
@@ -126,6 +215,7 @@ do_sync() {
   [ "$CLOUD_OK" = true ] || { sync_fail "the cloud is not reachable${CLOUD_MSG:+ ($CLOUD_MSG)}"; return 1; }
   local verb=copy files=0 d rc t0=$SECONDS di=0 stp L0 looked=0 fresh=0 method=manifest paused=; [ "$MODE" = cloud_only ] && verb=move; L0=$(wc -l < "$MRB_LOG" 2>/dev/null || echo 0)
   run_flags 2; mkdir -p "$MANI"
+  [ "$MODE" = cloud_only ] && watch_deletes
   log "=== media sync start ($MODE) ==="
   for d in "${DIRS[@]}"; do
     [ -d "$STAGING/$d" ] || continue
@@ -153,6 +243,7 @@ do_sync() {
       if [ $rc -eq 0 ]; then cp "$cur" "$mf"; elif [ "$full" = true ]; then log "$d: no manifest written, the next run will compare again"; fi
     fi
   done
+  [ "$MODE" = cloud_only ] && watch_deletes rebase
   # what was sent: count from the log of this run
   files=$(tail -n +$((L0 + 1)) "$MRB_LOG" | grep -c ": Copied (new)")
   if [ -n "$paused" ]; then yield_done sync; return 0; fi
@@ -289,7 +380,8 @@ do_retire() {
 }
 
 case "$CMD" in
-  status) need_cfg || exit 1; facts ;;
+  status) do_status ;;
+  ack-deletes) do_ack ;;
   sync) do_sync ;;
   pull) do_pull ;;
   check) do_check ;;
@@ -297,5 +389,5 @@ case "$CMD" in
   setup-plan) do_plan ;;
   mkdirs) do_mkdirs ;;
   retire-legacy) do_retire ;;
-  *) echo "usage: $0 status | sync | pull | check | verify | setup-plan | mkdirs | retire-legacy" >&2; exit 1 ;;
+  *) echo "usage: $0 status | ack-deletes | sync | pull | check | verify | setup-plan | mkdirs | retire-legacy" >&2; exit 1 ;;
 esac

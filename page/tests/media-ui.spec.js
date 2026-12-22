@@ -42,6 +42,30 @@ const text = () => document.body.textContent.replace(/\s+/g, ' ');
 const click = async (el) => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flushPromises(); };
 const fn = (name) => posts.filter((p) => p.body && p.body.function === name).length;
 
+const watch = (over = {}) => ({ checked: hrs(0.1), pools: [{ name: 'NVME_raid1', ok: true }, { name: 'HDD_raid1', ok: true }], apps: [{ name: 'jellyfin', running: true, sees: true }, { name: 'holyarrs', running: true, sees: true }], deletes: { count: 0, bytes: 0, limit: 25, examples: [] }, ...over });
+const row = (id) => q(`[data-test=watch-${id}]`).textContent.replace(/\s+/g, ' ');
+
+describe('media watch', () => {
+  it('shows one row per thing media depends on, all OK when all is well', async () => {
+    status.media.watch = watch();
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    ['disks', 'pool', 'apps', 'cloud', 'copy', 'onlycloud', 'deletes'].forEach((id) => expect(row(id), id).toContain('OK'));
+    expect(row('disks')).toContain('2 mounted'); expect(row('apps')).toContain('2 running, seeing the pool'); expect(q('[data-test=delete-warning]')).toBeNull();
+  });
+  it('calls an unmounted disk or a blind app a problem', async () => {
+    status.media.watch = watch({ pools: [{ name: 'HDD_raid1', ok: false }], apps: [{ name: 'jellyfin', running: true, sees: false }, { name: 'holyarrs', running: false, sees: null }] });
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(row('disks')).toContain('Problem'); expect(row('disks')).toContain('HDD_raid1'); expect(row('apps')).toContain('Problem'); expect(row('apps')).toContain('jellyfin');
+  });
+  it('warns about a big delete and lets the user say it was them', async () => {
+    status.media.watch = watch({ deletes: { count: 40, bytes: 9e10, limit: 25, examples: ['movies/A/a.mkv'] } }); status.actions = { media_ack_deletes: { state: 'ok', message: 'the warning is cleared', finished: new Date(Date.now() + 60000).toISOString() } };
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=delete-warning]').textContent).toContain('40 media files'); expect(q('[data-test=delete-warning]').textContent).toContain('movies/A/a.mkv'); expect(row('deletes')).toContain('Needs attention');
+    await click(q('[data-test=delete-ack]'));
+    expect(posts.some((p) => p.body && p.body._action && p.body._action.type === 'media_ack_deletes')).toBe(true);
+  });
+});
+
 describe('media page', () => {
   it('draws how the library is built: apps, the combined library with its rules, the local copy, the cloud folder and the cloud', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();

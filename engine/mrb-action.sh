@@ -15,6 +15,7 @@
 #        recover_plan {container, source} | recover_app {container, source: local|cloud|auto, confirm: RECOVER}
 #        rehearse_app {container}   (a practice restore of one app, started by hand)
 #        media_mkdirs | media_retire_legacy   (set-up helpers for the media library)
+#        media_ack_deletes                    (clear the big delete warning)
 #        verify_kit {password}   (checks the copy of the password kept off the NAS; never stored)
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
@@ -51,6 +52,11 @@ find_usb() {
 }
 
 case "$TYPE" in
+media_ack_deletes)
+  [ -n "$DRY" ] && ok "dry run: would clear the big delete warning"
+  out=$(bash "$HERE/mrb-media.sh" ack-deletes 2>>"$MRB_LOG" | tail -1)
+  case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "the warning could not be cleared" ;; esac
+  ;;
 media_mkdirs|media_retire_legacy)
   [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = media_mkdirs ] && echo create the media folders || echo switch off the old media mover)"
   out=$(bash "$HERE/mrb-media.sh" "$([ "$TYPE" = media_mkdirs ] && echo mkdirs || echo retire-legacy)" 2>>"$MRB_LOG" | tail -1)

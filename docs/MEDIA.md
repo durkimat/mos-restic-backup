@@ -18,14 +18,15 @@ Many media servers share one layout: new files land in a **local staging folder*
 ```
 
 ## Settings (`media.*`)
-`enabled`, `mode`, `remote` (rclone remote with a colon), `staging`, `mount`, `pool`, `dirs`, `min_age`, `bandwidth_limit`, `max_duration`, `rc`, `rclone_binary`, `rclone_config`, `skip` (patterns never copied, such as `*.partial`). Nothing is hard-wired to one NAS.
+`enabled`, `mode`, `remote` (rclone remote with a colon), `staging`, `mount`, `pool`, `dirs`, `min_age`, `bandwidth_limit`, `max_duration`, `delete_warn_files`, `rc`, `rclone_binary`, `rclone_config`, `skip` (patterns never copied, such as `*.partial`). Nothing is hard-wired to one NAS.
 
 **Modes.** `keep_both` (default): new files are copied up and the local copy stays. `cloud_only`: new files are moved, and the local file is removed only after rclone has verified the upload. `local_only`: nothing is sent.
 
 ## Commands
 | Command | What it does |
 |---|---|
-| `status` | Read-only facts every 30 minutes: mount answering, rc answering, cloud reachable, how the pool is built (branches and policies, read from the mergerfs command line), free space. |
+| `status` | The watch. Read-only, every 10 minutes by default: the facts below plus the disk pools, the apps using the media pool and deleted files (see Watching). |
+| `ack-deletes` | Clears the big delete warning ("That was me"). |
 | `sync` | The mover. One run at a time (`/tmp/media-mover.lock`, the same lock the old script used). Skips files younger than `min_age`. Never overwrites a cloud file (`--ignore-existing`). Publishes what rclone is doing every 10 seconds (`.media.running`). In `keep_both` it keeps a saved list per folder (`state/media-manifest/<folder>.tsv`: path, size, time of every file known to be in the cloud) and only asks the cloud about files that are not on it, so a night with nothing new makes no cloud calls. Without a list it compares with the whole cloud folder once, then saves one. The list moves forward only after a clean run. |
 | `pull` | Brings cloud-only files down. Never deletes. Refused in `cloud_only`. |
 | `check` | Compares both sides by name and size, both ways, measures each side and lists the folders that are kept here only (such as `downloads`). One listing of each side per folder, compared locally (the cloud is several accounts joined, so each listing is slow, and one listing instead of four is a large saving). A folder with nothing only-local writes the saved list that `sync` uses; a folder with differences deletes it, so the next sync does the full comparison. Weekly. |
@@ -33,8 +34,21 @@ Many media servers share one layout: new files land in a **local staging folder*
 | `setup-plan` | Read-only checklist for a new system: rclone, remote, reachable, mount, staging folders, the combined pool, and any old mover job. |
 | `mkdirs`, `retire-legacy` | The two safe fixes the plugin does itself: create the folders, switch off an older `media-mover.sh` cron entry. |
 
+## Watching
+The watch changes nothing on your storage. The Media screen shows each item as OK, Note, Needs attention or Problem, with a "Check now" button.
+
+| Item | What is checked | Alerts when |
+|---|---|---|
+| Disk pools | Each pool MOS mounts at boot (`/boot/config/pools.json`) | one is not mounted |
+| Media pool | The combined pool is mounted | it is not |
+| Media apps | Containers that use the pool can see the same mount the NAS sees (catches an app left on an old mount) | one cannot |
+| Cloud | rclone and the cloud answer | they fail two checks in a row |
+| Deleted files | Local media files that have gone (a rename or move does not count), over 24 hours | the count reaches `media.delete_warn_files` (default 25, 0 = off) |
+
+Files moved to the cloud by a sync in `cloud_only` are not counted as deleted.
+
 ## What the plugin does not do
 It does not start the rclone mount or create the mergerfs pool. Those are MOS's own features (the rclone plugin and Storage, virtual pools), and a second copy would fight MOS at every restart. The checklist says exactly what to create there. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.
 
 ## Status (`status.json` `.media`)
-`health` (mount, rc, cloud, pool, staging), `sync`, `pull`, `check` (per folder: matching, only in the cloud, only here, sizes), `extras`, `running`, `deferred`, `setup`.
+`health` (mount, rc, cloud, pool, staging), `sync`, `pull`, `check` (per folder: matching, only in the cloud, only here, sizes), `extras`, `running`, `deferred`, `setup`, `watch` (pools, apps, deletes).

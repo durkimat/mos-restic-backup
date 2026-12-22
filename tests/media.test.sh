@@ -11,8 +11,9 @@ settings() { # settings <mode> [extra jq filter]
 {"enabled":true,"log_dir":"$T/log","alerts":{"notify":false},"rclone":{"config":"$T/rclone.conf"},
  "media":{"enabled":true,"mode":"$1","remote":"$T/cloud/","staging":"$T/staging","mount":"$T/mount","pool":"$T/pool","dirs":["movies","TV"],"min_age":"2h","bandwidth_limit":"off","max_duration":"1h","rc":"127.0.0.1:59999","rclone_binary":"$RB","rclone_config":"$T/rclone.conf"}}
 JSON
+  [ -z "${2:-}" ] || { jq "$2" "$T/settings.json" > "$T/s2.json" && mv "$T/s2.json" "$T/settings.json"; }
 }
-export MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_YIELD=$T/yield MRB_MEDIA_PORT=25581 MRB_MEDIA_LOCK=$T/lock MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
+export MRB_POOLS_JSON=/nonexistent MRB_DOCKER=/nonexistent MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_MEDIA_YIELD=$T/yield MRB_MEDIA_PORT=25581 MRB_MEDIA_LOCK=$T/lock MRB_MEDIA_NOMOUNTCHECK=1 MRB_CRON_JSON=$T/cron.json MRB_VPOOLS_JSON=$T/vpools.json
 fail=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; fail=1; }
 t() { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$3', want '$2')"; }
 st() { jq -r "$1" "$T/log/status.json"; }
@@ -112,6 +113,41 @@ settings keep_both; MRB_MEDIA_NOMOUNTCHECK= M sync
 t "a mount that is not mounted stops the sync" failed "$(st '.media.sync.result')"; t "with a clear reason" true "$(st '.media.sync.message | contains("mount")')"
 t "and an alert" true "$(st '.alerts.media_sync != null')"
 ( exec 8>$T/lock; flock 8; M sync ); t "a second job waits when one is running" "another media job is running" "$(st '.media.deferred.reason')"
+
+# ---- the watch: disk pools, media apps, big deletes (fake docker and mount tables)
+settings keep_both '.media.delete_warn_files=3'
+export MRB_POOLS_JSON=$T/pools.json MRB_PROC=$T/proc MRB_DOCKER=$T/docker
+echo '[{"name":"nosuchpool_mrbtest","automount":true},{"name":"off","automount":false}]' > "$T/pools.json"
+mkdir -p "$T/proc/self" "$T/proc/11" "$T/proc/12"
+mi() { echo "40 1 $1 / $2 rw - fuse.mergerfs a:b rw"; }
+mi 0:77 "$T/pool" > "$T/proc/self/mountinfo"; mi 0:77 /data/media > "$T/proc/11/mountinfo"; mi 0:55 /data/media > "$T/proc/12/mountinfo"
+ct() { jq -nc --arg n "$1" --argjson r "$2" --argjson p "$3" --arg s "$4" '{Name:("/"+$n),State:{Running:$r,Pid:$p},Mounts:[{Type:"bind",Source:$s,Destination:"/data/media"}]}'; }
+{ ct good true 11 "$T/pool"; ct stale true 12 "$T/pool"; ct stopped false 0 "$T/pool/movies"; ct unrelated true 13 /somewhere; } | jq -s . > "$T/inspect.json"
+printf '#!/bin/sh\n[ "$1" = ps ] && echo a b c d && exit 0\ncat "%s/inspect.json"\n' "$T" > "$T/docker"; chmod +x "$T/docker"
+rm -rf "$T/staging/movies" "$T/log/state"/media-seen* "$T/log/state"/media-gone*
+for i in 1 2 3 4 5 6; do mk movies/W/f$i.mkv w; done; mk movies/W/x.part tmp
+M status
+t "a disk pool that is not mounted is found, one not mounted at boot is left out" "nosuchpool_mrbtest false" "$(st '.media.watch.pools | map("\(.name) \(.ok)") | join(",")')"
+t "and alerted" true "$(st '.alerts.media_disks != null')"
+t "only apps given the library are listed" "good stale stopped" "$(st '.media.watch.apps | map(.name) | join(" ")')"
+t "with whether each still sees it" "true false null" "$(st '.media.watch.apps | map(.sees|tostring) | join(" ")')"
+t "nothing is counted on the first look" 0 "$(st '.media.watch.deletes.count')"
+mv "$T/staging/movies/W/f1.mkv" "$T/staging/movies/W/renamed.mkv"; rm "$T/staging/movies/W/f2.mkv" "$T/staging/movies/W/x.part"; M status
+t "a rename or a temporary file is not a delete" 1 "$(st '.media.watch.deletes.count')"
+t "below the limit there is no warning" null "$(st '.alerts.media_deletes')"
+rm "$T/staging/movies/W/f3.mkv" "$T/staging/movies/W/f4.mkv"; M status
+t "deletes add up over several looks" 3 "$(st '.media.watch.deletes.count')"
+t "and raise the warning" true "$(st '.alerts.media_deletes != null')"
+t "naming some of them" true "$(st '.media.watch.deletes.examples | index("movies/W/f2.mkv") != null')"
+mk movies/W/f2.mkv back; M status
+t "a file that comes back stops counting" 2 "$(st '.media.watch.deletes.count')"
+rm "$T/staging/movies/W/f5.mkv"; M status; M ack-deletes
+t "\"that was me\" clears the count and the warning" "0 null" "$(st '"\(.media.watch.deletes.count) \(.alerts.media_deletes)"')"
+rm "$T/staging/movies/W/f6.mkv"; M status; t "and counting starts again from there" 1 "$(st '.media.watch.deletes.count')"
+settings cloud_only '.media.delete_warn_files=3'; for i in 1 2 3 4; do mk movies/M/m$i.mkv $i; old "$T/staging/movies/M/m$i.mkv"; done; M status; M sync; M status
+t "files the plugin moved to the cloud itself are not counted as deleted" "1 null" "$(st '"\(.media.watch.deletes.count) \(.alerts.media_deletes)"')"
+settings keep_both; rm -rf "$T/cloud"; M status; t "one missed answer from the cloud is not alerted" null "$(st '.alerts.media_cloud')"; M status; t "two in a row are" true "$(st '.alerts.media_cloud != null')"; mkdir -p "$T/cloud"; M status; t "and it clears by itself" null "$(st '.alerts.media_cloud')"
+export MRB_POOLS_JSON=/nonexistent MRB_DOCKER=/nonexistent; unset MRB_PROC
 
 # ---- set-up
 cat > "$T/cron.json" <<JSON

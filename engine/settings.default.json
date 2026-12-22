@@ -61,7 +61,7 @@
     "boot_test_retry": "30 8,11,14,17 * * 6",
     "bundle_check": "0 7 3 * *",
     "rebuild_plan": "58 4 * * *",
-    "media_status": "*/30 * * * *",
+    "media_status": "*/10 * * * *",
     "media_sync": "0 2 * * *",
     "media_check": "30 0 * * 0"
   },
@@ -179,6 +179,7 @@
       "music"
     ],
     "min_age": "2h",
+    "delete_warn_files": 25,
     "bandwidth_limit": "8M",
     "max_duration": "5h",
     "rc": "127.0.0.1:5573",
