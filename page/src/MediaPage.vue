@@ -22,105 +22,118 @@
         <v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'ack'" data-test="delete-ack" @click="doSetup('media_ack_deletes', 'ack')">That was me</v-btn>
       </v-alert>
 
-      <v-card class="pa-4 mb-3" data-test="media-watch">
-        <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Status</h4><span v-if="checked" class="text-caption">Checked {{ ago(checked, status.now) }}</span>
-          <v-btn size="small" variant="text" :loading="busy === 'run_media_status'" data-test="watch-now" @click="run('run_media_status', 'Media status check')">Check now</v-btn></div>
-        <div class="mrb-tiles compact">
-          <div v-for="r in rows" :key="r.id" class="mrb-tile" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
-            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><v-icon size="small" :color="LEVEL[r.level].color">{{ LEVEL[r.level].icon }}</v-icon></div>
-            <div class="tile-main">{{ r.detail }}</div>
-            <v-chip size="small" variant="tonal" :color="LEVEL[r.level].color" class="tile-chip">{{ LEVEL[r.level].text }}</v-chip>
+      <v-card class="pa-3 mb-3" data-test="media-watch">
+        <div class="d-flex align-center mb-2" style="gap: 8px"><h4 class="flex-grow-1">Health</h4><span v-if="checked" class="text-caption">Checked {{ ago(checked, status.now) }}</span>
+          <v-btn icon="mdi-refresh" variant="text" size="small" aria-label="Check now" :loading="busy === 'run_media_status'" data-test="watch-now" @click="run('run_media_status', 'Media status check')" /></div>
+        <div class="health">
+          <div v-for="r in tiles" :key="r.id" class="mrb-tile" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
+            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><span :title="LEVEL[r.level].text"><v-icon size="small" :color="LEVEL[r.level].color" aria-hidden="true">{{ LEVEL[r.level].icon }}</v-icon><span class="mrb-sr">{{ LEVEL[r.level].text }}</span></span></div>
+            <div class="tile-main">{{ r.fact }}</div>
           </div>
         </div>
-        <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn me when this many files are deleted in a day" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
+        <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn when a day's deletions reach" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
       </v-card>
 
-      <v-card class="pa-4 mb-3" data-test="rescue-card">
-        <h4 class="mb-1">When the cloud stops answering</h4>
-        <v-alert v-if="held.length" type="warning" variant="tonal" density="compact" class="my-2" data-test="rescue-held">
-          Paused: {{ held.join(', ') }}. They run again by themselves when the cloud is back.
-          <div><v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'release'" data-test="rescue-release" @click="doSetup('media_release_apps', 'release')">Let them run now</v-btn></div>
-        </v-alert>
-        <v-radio-group :model-value="rescueMode" hide-details density="compact" @update:model-value="setRescue">
-          <div v-for="(o, k) in RESCUE" :key="k" class="mb-2"><v-radio :value="k" :label="o.title" :data-test="'rescue-' + k" /><div class="text-caption ml-8">{{ o.text }}</div></div>
-        </v-radio-group>
-        <div v-if="rescueMode === 'auto' && apps.length" data-test="rescue-apps">
-          <div class="text-body-2 mt-2">Pause these apps while cloud-only files are missing</div>
-          <v-checkbox v-for="a in apps" :key="a.name" :model-value="holds(a.name)" :label="a.name" density="compact" hide-details :data-test="'hold-' + a.name" @update:model-value="setHold(a.name, $event)" />
-          <div class="text-caption">Pause anything that manages the library, or it may treat cloud files as deleted. Players can usually carry on. Nothing is paused when the last check found no cloud-only files.</div>
-        </div>
-        <v-alert v-if="rescueMode === 'auto' && rescue && rescue.state === 'ok' && !rescue.can_restart" type="info" variant="tonal" density="compact" class="mt-2">The plugin could not record how rclone was started, so it can leave the cloud out of the pool but cannot restart it.</v-alert>
-      </v-card>
+      <div class="cards mb-3">
+        <v-card class="pa-3" data-test="media-folders">
+          <div class="d-flex align-center" style="gap: 4px"><h4>Library</h4>
+            <v-btn icon="mdi-information-outline" variant="text" size="small" aria-label="How the library is built" data-test="built-info" @click="built = true" />
+            <span v-if="dirs.length" class="text-caption ml-auto" data-test="library-size">{{ fmt(tot.lb) }} on this NAS</span></div>
+          <div v-if="!dirs.length" class="text-body-2">Not measured yet. Press "Compare".</div>
+          <v-table v-else density="compact" class="folders">
+            <thead><tr><th class="pl-0">Folder</th><th class="text-right">This NAS</th><th class="text-right">Cloud</th><th class="pr-0"><span class="mrb-sr">Match</span></th></tr></thead>
+            <tbody>
+              <tr v-for="d in dirs" :key="d.name" data-test="media-folder">
+                <td class="pl-0"><strong>{{ d.name }}</strong>
+                  <div v-if="d.only_cloud + d.only_local + (d.differ || 0)" class="text-caption diff" :data-test="'diff-' + d.name"><span v-if="d.only_local" class="text-warning">{{ d.only_local }} only here</span><span v-if="d.only_cloud" class="text-warning">{{ d.only_cloud }} only in the cloud</span><span v-if="d.differ" class="text-warning">{{ d.differ }} differ</span></div></td>
+                <td class="text-right">{{ num(d.local_files) }}</td>
+                <td class="text-right">{{ num(d.cloud_files) }}</td>
+                <td class="text-right pr-0"><v-icon v-if="!(d.only_cloud + d.only_local + (d.differ || 0))" size="small" color="success" aria-label="match">mdi-check-circle</v-icon><v-icon v-else size="small" color="warning" aria-label="differs">mdi-alert-circle-outline</v-icon></td>
+              </tr>
+            </tbody>
+          </v-table>
+          <div v-if="check" class="text-caption mt-1" data-test="fact-check">Compared {{ ago(check.finished, status.now) }}<template v-if="check.result === 'failed'">: failed</template></div>
+          <div v-if="extras.length" class="text-caption mt-1" data-test="media-extras">Only on this NAS, never uploaded: {{ extras.map((x) => `${x.name} (${fmt(x.bytes)})`).join(', ') }}</div>
+        </v-card>
 
-      <v-card class="pa-4 mb-3" data-test="boot-card">
-        <div class="d-flex align-center mb-1" style="gap: 8px"><h4>When the NAS starts</h4>
-          <v-chip size="small" variant="tonal" :color="managed ? 'success' : undefined" data-test="boot-who">{{ managed ? 'This plugin starts it' : 'Not set up yet' }}</v-chip></div>
-        <div class="mrb-tiles">
-          <div v-for="(x, i) in BOOT_STEPS" :key="i" class="mrb-tile"><v-icon size="small" class="tile-icon">{{ x.icon }}</v-icon><div class="tile-main">{{ x.text }}</div></div>
-        </div>
-        <div v-if="managed && lastBoot" class="d-flex align-center mt-2" style="gap: 6px" data-test="boot-last"><v-icon size="small" :color="lastBoot.state === 'ok' ? 'success' : 'warning'">{{ lastBoot.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
-          <span class="text-body-2">Last start {{ ago(lastBoot.at, status.now) }}: {{ lastBoot.state === 'ok' ? `ready in ${lastBoot.seconds} seconds` : 'the cloud did not answer, so it was left to retry' }}</span></div>
-        <v-btn v-if="!managed" size="small" color="primary" variant="tonal" class="mt-3" :loading="busy === 'boot'" data-test="boot-install" @click="bootAsk = 'install'">Set up startup…</v-btn>
-        <v-btn v-else size="small" variant="outlined" class="mt-3" :loading="busy === 'boot'" data-test="boot-remove" @click="bootAsk = 'remove'">Remove…</v-btn>
-      </v-card>
-
-      <v-card class="pa-4 mb-3" data-test="mover-card">
-        <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
-        <template v-else>
-          <div class="d-flex align-center" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong class="flex-grow-1" data-test="mover-title">{{ mover.title }}</strong></div>
-          <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mt-1" data-test="mover-detail">{{ mover.detail }}</div>
-        </template>
-        <div v-if="mover.state !== 'running'" class="mrb-tiles compact mt-3" data-test="media-facts">
-          <div v-for="r in factRows" :key="r.id" class="mrb-tile" :data-test="'fact-' + r.id">
-            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><v-icon v-if="r.icon" size="small" :color="r.color">{{ r.icon }}</v-icon></div>
-            <div class="tile-main">{{ r.when }}</div><div v-if="r.what" class="text-caption">{{ r.what }}</div>
+        <v-card class="pa-3" data-test="mover-card">
+          <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Cloud sync</h4>
+            <InfoButton label="About cloud sync">
+              <div v-for="(md, k) in MODES" :key="k" class="mb-2"><strong>{{ md.title }}.</strong> {{ md.text }}</div>
+              <div>Nothing here ever deletes a media file by itself, except "cloud only", which removes a local file only after its upload has been verified.</div>
+            </InfoButton></div>
+          <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
+          <template v-else>
+            <div v-if="mover.state !== 'idle'" class="d-flex align-center mb-2" style="gap: 8px"><v-icon :class="{ spin: mover.state === 'running' }" :color="MOVER_COLOR[mover.state]">{{ MOVER_ICON[mover.state] }}</v-icon><strong data-test="mover-title">{{ mover.title }}</strong></div>
+            <div v-if="mover.detail && mover.state !== 'idle'" class="text-body-2 mb-2" data-test="mover-detail">{{ mover.detail }}</div>
+            <div class="facts" data-test="media-facts">
+              <div v-for="r in factRows" :key="r.id" :data-test="'fact-' + r.id">
+                <div class="text-caption">{{ r.label }}</div>
+                <div class="value"><v-icon v-if="r.color === 'warning'" size="small" color="warning" aria-hidden="true">{{ r.icon }}</v-icon>{{ r.when }}</div>
+                <div v-if="r.what" class="text-caption">{{ r.what }}</div>
+              </div>
+            </div>
+          </template>
+          <v-select class="mt-3" density="compact" variant="outlined" hide-details label="What sync does" :items="modeItems" item-props :model-value="mode" data-test="mode-select" @update:model-value="setMode" />
+          <div class="d-flex flex-wrap mt-3" style="gap: 8px">
+            <v-btn color="primary" variant="flat" class="flex-grow-1" :loading="busy === 'run_media_sync'" :disabled="mover.state === 'running'" data-test="media-sync" @click="run('run_media_sync', 'Media sync')">{{ mode === 'cloud_only' ? 'Move to the cloud now' : 'Sync now' }}</v-btn>
+            <v-btn variant="outlined" class="flex-grow-1" :loading="busy === 'run_media_check'" :disabled="mover.state === 'running'" data-test="media-check" @click="run('run_media_check', 'Media check')">Compare</v-btn>
+            <v-menu>
+              <template #activator="{ props: menu }"><v-btn v-bind="menu" icon="mdi-dots-horizontal" variant="outlined" size="small" aria-label="More sync actions" :loading="busy === 'run_media_pull' || busy === 'run_media_verify' || busy === 'run_media_plan'" data-test="media-more" /></template>
+              <v-list density="compact">
+                <v-list-item v-if="mode !== 'cloud_only'" prepend-icon="mdi-cloud-download-outline" title="Bring missing files down…" :disabled="mover.state === 'running'" data-test="media-pull" @click="pullAsk = true" />
+                <v-list-item prepend-icon="mdi-shield-check-outline" title="Compare contents too (slow)" :disabled="mover.state === 'running'" data-test="media-verify" @click="run('run_media_verify', 'Content check')" />
+                <v-list-item prepend-icon="mdi-clipboard-check-outline" title="Check the set-up" data-test="plan-check" @click="run('run_media_plan', 'Media set-up check')" />
+              </v-list>
+            </v-menu>
           </div>
-        </div>
-        <div class="d-flex flex-wrap mt-3" style="gap: 6px">
-          <v-btn size="small" color="primary" variant="tonal" :loading="busy === 'run_media_sync'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-upload-outline" data-test="media-sync" @click="run('run_media_sync', 'Media sync')">{{ mode === 'cloud_only' ? 'Move to the cloud now' : 'Sync now' }}</v-btn>
-          <v-btn v-if="mode !== 'cloud_only'" size="small" variant="outlined" :loading="busy === 'run_media_pull'" :disabled="mover.state === 'running'" prepend-icon="mdi-cloud-download-outline" data-test="media-pull" @click="pullAsk = true">Bring missing files down…</v-btn>
-          <v-btn size="small" variant="outlined" :loading="busy === 'run_media_check'" :disabled="mover.state === 'running'" prepend-icon="mdi-compare" data-test="media-check" @click="run('run_media_check', 'Media check')">Check both sides now</v-btn>
-          <v-btn size="small" variant="text" :loading="busy === 'run_media_verify'" :disabled="mover.state === 'running'" prepend-icon="mdi-shield-check-outline" data-test="media-verify" @click="run('run_media_verify', 'Content check')">Compare contents too (slow)</v-btn>
-        </div>
-      </v-card>
+        </v-card>
 
-      <v-card class="pa-4 mb-3">
-        <h4 class="mb-2 d-flex align-center">How it is built
-          <v-tooltip location="bottom" max-width="320"><template #activator="{ props }"><v-icon v-bind="props" size="small" class="ml-2" tabindex="0" aria-label="About this picture" data-test="built-info">mdi-information-outline</v-icon></template>Your apps see one library. Behind it are two folders: the local copy on your disks, which is looked at first, and the cloud folder. The mover keeps them in step.</v-tooltip></h4>
-        <MediaStructure :status="status" />
-      </v-card>
+        <v-card class="pa-3" data-test="rescue-card">
+          <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Cloud outage</h4>
+            <InfoButton label="What happens when the cloud stops answering">
+              <div v-for="(o, k) in RESCUE" :key="k" class="mb-2"><strong>{{ o.title }}.</strong> {{ o.text }}</div>
+              <div>Pause anything that manages the library, or it may treat cloud files as deleted. Players can usually carry on. Nothing is paused when the last check found no cloud-only files.</div>
+            </InfoButton></div>
+          <v-alert v-if="held.length" type="warning" variant="tonal" density="compact" class="mb-2" data-test="rescue-held">
+            Paused: {{ held.join(', ') }}. They run again by themselves when the cloud is back.
+            <div><v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'release'" data-test="rescue-release" @click="doSetup('media_release_apps', 'release')">Let them run now</v-btn></div>
+          </v-alert>
+          <v-select density="compact" variant="outlined" hide-details label="If the cloud stops answering" :items="rescueItems" item-props :model-value="rescueMode" data-test="rescue-mode" @update:model-value="setRescue" />
+          <div v-if="rescueMode === 'auto' && apps.length" data-test="rescue-apps">
+            <div class="text-caption mt-2 mb-1">Pause while cloud files are missing</div>
+            <div class="d-flex flex-wrap" style="gap: 8px">
+              <v-btn v-for="a in apps" :key="a.name" rounded="pill" :variant="holds(a.name) ? 'tonal' : 'outlined'" :color="holds(a.name) ? 'primary' : undefined" :prepend-icon="holds(a.name) ? 'mdi-check' : undefined" :aria-pressed="holds(a.name) ? 'true' : 'false'" :data-test="'hold-' + a.name" @click="setHold(a.name, !holds(a.name))">{{ a.name }}</v-btn>
+            </div>
+          </div>
+          <v-alert v-if="rescueMode === 'auto' && rescue && rescue.state === 'ok' && !rescue.can_restart" type="info" variant="tonal" density="compact" class="mt-2">The plugin could not record how rclone was started, so it can leave the cloud out of the pool but cannot restart it.</v-alert>
+        </v-card>
 
-      <v-card class="pa-4 mb-3" data-test="media-folders">
-        <h4 class="mb-2">What lives where</h4>
-        <div v-if="!dirs.length" class="text-body-2">Not measured yet. Press "Check both sides now".</div>
-        <v-table v-else density="compact" class="folders">
-          <thead><tr><th>Folder</th><th class="text-right">Here</th><th class="text-right">Cloud</th><th class="text-center">Match</th></tr></thead>
-          <tbody>
-            <tr v-for="d in dirs" :key="d.name" data-test="media-folder">
-              <td><strong>{{ d.name }}</strong></td>
-              <td class="text-right">{{ d.local_files }} files<div class="text-caption">{{ fmt(d.local_bytes) }}</div></td>
-              <td class="text-right">{{ d.cloud_files }} files<div class="text-caption">{{ fmt(d.cloud_bytes) }}</div></td>
-              <td class="text-center"><v-icon v-if="!(d.only_cloud + d.only_local + (d.differ || 0))" size="small" color="success" aria-label="match">mdi-check-circle</v-icon>
-                <span v-else class="text-caption diff" :data-test="'diff-' + d.name"><span v-if="d.only_local" class="text-warning">{{ d.only_local }} only here</span><span v-if="d.only_cloud" class="text-warning">{{ d.only_cloud }} only in the cloud</span><span v-if="d.differ" class="text-warning">{{ d.differ }} differ</span></span></td>
-            </tr>
-          </tbody>
-          <tfoot><tr class="text-medium-emphasis"><td>Total</td><td class="text-right">{{ tot.lf }} files<div class="text-caption">{{ fmt(tot.lb) }}</div></td><td class="text-right">{{ tot.cf }} files<div class="text-caption">{{ fmt(tot.cb) }}</div></td><td></td></tr></tfoot>
-        </v-table>
-        <div v-if="check" class="text-caption mt-1">Compared {{ ago(check.finished, status.now) }}</div>
-        <div v-if="extras.length" class="mt-3" data-test="media-extras"><div class="text-caption mb-1">Kept here only, not copied to the cloud</div>
-          <v-table density="compact"><tbody><tr v-for="x in extras" :key="x.name"><td><v-icon size="x-small" class="mr-1">mdi-folder-outline</v-icon>{{ x.name }}</td><td class="text-right">{{ fmt(x.bytes) }}</td></tr></tbody></v-table></div>
-      </v-card>
-
-      <v-card class="pa-4 mb-3" data-test="media-mode">
-        <h4 class="mb-1">What should the mover do?</h4>
-        <v-radio-group :model-value="mode" hide-details density="compact" @update:model-value="setMode">
-          <div v-for="(md, k) in MODES" :key="k" class="mb-2"><v-radio :value="k" :label="md.title" :data-test="'mode-' + k" /><div class="text-caption ml-8">{{ md.text }}</div></div>
-        </v-radio-group>
-        <div class="text-caption">Nothing here ever deletes a media file by itself, except "cloud only", which removes a local file only after its upload has been verified.</div>
-      </v-card>
+        <v-card class="pa-3" data-test="boot-card">
+          <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Startup</h4>
+            <InfoButton label="What the plugin does at startup">
+              <div v-for="(x, i) in BOOT_STEPS" :key="i" class="d-flex py-1" style="gap: 10px"><v-icon size="small">{{ x.icon }}</v-icon>{{ x.text }}</div>
+            </InfoButton></div>
+          <div class="d-flex align-center flex-wrap" style="gap: 8px">
+            <template v-if="!managed"><span class="flex-grow-1 text-body-2" data-test="boot-who">Not set up yet</span>
+              <v-btn color="primary" variant="tonal" :loading="busy === 'boot'" data-test="boot-install" @click="bootAsk = 'install'">Set up startup…</v-btn></template>
+            <template v-else>
+              <div v-if="lastBoot" class="d-flex align-center flex-grow-1" style="gap: 6px" data-test="boot-last"><v-icon size="small" :color="lastBoot.state === 'ok' ? 'success' : 'warning'" aria-hidden="true">{{ lastBoot.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
+                <span class="text-body-2">{{ lastBoot.state === 'ok' ? `Ready in ${lastBoot.seconds} seconds` : 'Cloud did not answer, retrying' }}, {{ ago(lastBoot.at, status.now) }}</span></div>
+              <span v-else class="flex-grow-1 text-body-2" data-test="boot-who">This plugin starts the cloud and pool</span>
+              <v-btn variant="outlined" :loading="busy === 'boot'" data-test="boot-remove" @click="bootAsk = 'remove'">Remove…</v-btn></template>
+          </div>
+        </v-card>
+      </div>
     </template>
 
-    <v-card v-if="setup" class="pa-4 mb-3" data-test="media-setup">
+    <v-dialog v-model="built" max-width="520" scrollable><v-card class="pa-4" data-test="built-dialog">
+      <h3 class="text-subtitle-1 mb-1">How the library is built</h3>
+      <p class="text-body-2 mb-2">Your apps see one library. Behind it are two folders: the local copy on your disks, which is looked at first, and the cloud folder. The mover keeps them in step.</p>
+      <div style="overflow-y: auto"><MediaStructure :status="status" /></div>
+      <v-card-actions><v-spacer /><v-btn @click="built = false">Close</v-btn></v-card-actions></v-card></v-dialog>
+
+    <v-card v-if="setup && !setup.ready" class="pa-3 mb-3" data-test="media-setup">
       <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Set-up checklist</h4><v-chip size="x-small" variant="tonal" :color="setup.ready ? 'success' : 'warning'">{{ setup.ready ? 'All in place' : 'Something is missing' }}</v-chip></div>
       <div v-for="st in setup.steps" :key="st.id" class="srow" :class="{ done: st.state === 'ok' }" :data-test="'step-' + st.id">
         <v-icon size="small" :color="st.state === 'ok' ? 'success' : 'warning'">{{ st.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
@@ -150,6 +163,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import MediaStructure from './panels/MediaStructure.vue';
 import JobRow from './panels/JobRow.vue';
+import InfoButton from './panels/InfoButton.vue';
 import { listJobs } from './lib/jobs.js';
 import { useJobs } from './lib/useJobs.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } from './status.js';
@@ -168,6 +182,24 @@ const dirs = computed(() => Object.entries((check.value && check.value.dirs) || 
 const extras = computed(() => (status.value.media && status.value.media.extras) || []);
 const setup = computed(() => (status.value.media && status.value.media.setup) || null);
 const rows = computed(() => watchRows(status.value));
+const built = ref(false);
+const num = (n) => Number(n || 0).toLocaleString('en-GB');
+const rank = { bad: 4, warn: 3, note: 2, wait: 1, ok: 0 };
+// one tile per thing to watch: disks and pool together; the two copy rows only when there is something to say (sync and library show them otherwise)
+const tiles = computed(() => {
+  const by = Object.fromEntries(rows.value.map((r) => [r.id, r]));
+  const s = (status.value.media && status.value.media.health && status.value.media.health.staging) || {};
+  const list = (status.value.media && status.value.media.watch && status.value.media.watch.apps) || [];
+  const d = status.value.media && status.value.media.watch && status.value.media.watch.deletes;
+  const out = [];
+  const disks = by.disks && by.pool && rank[by.pool.level] > rank[by.disks.level] ? by.pool : by.disks;
+  if (disks) out.push({ id: 'disks', label: disks.id === 'pool' ? 'Media pool' : 'Disks', level: disks.level, fact: disks.level === 'ok' && s.free_percent != null ? `${s.free_percent}% free` : disks.detail });
+  if (by.apps) out.push({ id: 'apps', label: 'Media apps', level: by.apps.level, fact: by.apps.level === 'ok' ? `${list.filter((a) => a.running).length} running` : by.apps.detail });
+  if (by.cloud) out.push({ id: 'cloud', label: 'Cloud', level: by.cloud.level, fact: by.cloud.level === 'ok' ? 'Answering' : by.cloud.detail });
+  if (by.deletes) out.push({ id: 'deletes', label: 'Deleted today', level: by.deletes.level, fact: d ? `${d.count} file${d.count === 1 ? '' : 's'}` : by.deletes.detail });
+  ['copy', 'onlycloud'].forEach((id) => { if (by[id] && !['ok', 'wait'].includes(by[id].level)) out.push({ ...by[id], fact: by[id].detail }); });
+  return out;
+});
 const deletes = computed(() => bigDelete(status.value));
 const checked = computed(() => status.value.media && status.value.media.watch && status.value.media.watch.checked);
 const LEVEL = { ok: { text: 'OK', color: 'success', icon: 'mdi-check-circle' }, note: { text: 'Note', color: 'info', icon: 'mdi-information-outline' }, warn: { text: 'Needs attention', color: 'warning', icon: 'mdi-alert-circle-outline' }, bad: { text: 'Problem', color: 'error', icon: 'mdi-alert-octagon' }, wait: { text: 'Waiting', color: undefined, icon: 'mdi-clock-outline' } };
@@ -181,6 +213,8 @@ const RESCUE = {
   off: { title: 'Do nothing', text: 'No minute-by-minute check.' },
 };
 const rescue = computed(() => (status.value.media && status.value.media.rescue) || null);
+const rescueItems = Object.entries(RESCUE).map(([value, o]) => ({ value, title: o.title }));
+const modeItems = Object.entries(MODES).map(([value, o]) => ({ value, title: o.title }));
 const held = computed(() => (rescue.value && rescue.value.held) || []);
 const chosenMode = ref(null); const picks = ref({}); const oldList = ref(null);   // oldList: the fixed list earlier versions saved
 const rescueMode = computed(() => chosenMode.value || (rescue.value && rescue.value.mode) || 'alert');
@@ -212,14 +246,14 @@ const nextWhen = computed(() => {
   const r = nextRuns(c, 1, new Date(status.value.now || Date.now())); return r.length ? r[0].toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 });
 const tot = computed(() => dirs.value.reduce((t, d) => ({ lf: t.lf + (d.local_files || 0), lb: t.lb + (d.local_bytes || 0), cf: t.cf + (d.cloud_files || 0), cb: t.cb + (d.cloud_bytes || 0) }), { lf: 0, lb: 0, cf: 0, cb: 0 }));
-// the last sync, the last check and the next run, as table rows
+// the last sync, what it moved, and the next run
 const factRows = computed(() => {
-  const m = status.value.media || {}; const sy = m.sync; const ck = m.check; const now = status.value.now; const rows = [];
-  if (sy && sy.finished) rows.push({ id: 'sync', label: 'Last sync', icon: sy.result === 'failed' ? 'mdi-alert-circle' : sy.result === 'paused' ? 'mdi-pause-circle-outline' : 'mdi-check-circle', color: sy.result === 'failed' ? 'warning' : sy.result === 'paused' ? undefined : 'success', when: ago(sy.finished, now), what: sy.result === 'failed' ? 'failed' : sy.result === 'paused' ? 'paused for the backup' : sy.result === 'skipped' ? 'not used' : `${sy.files || 0} new file${sy.files === 1 ? '' : 's'}` });
-  else rows.push({ id: 'sync', label: 'Last sync', icon: 'mdi-minus-circle-outline', when: 'not yet', what: '' });
-  if (ck && ck.finished) { const wait = !(ck.only_cloud || 0) && !(ck.differ || 0) && (ck.only_local || 0) > 0; rows.push({ id: 'check', label: 'Last check', icon: ck.result === 'ok' || wait ? 'mdi-check-circle' : 'mdi-alert-circle-outline', color: ck.result === 'ok' || wait ? 'success' : 'warning', when: ago(ck.finished, now), what: ck.result === 'ok' ? 'match' : wait ? `${ck.only_local} waiting to upload` : ck.result === 'failed' ? 'failed' : `${(ck.only_cloud || 0) + (ck.only_local || 0) + (ck.differ || 0)} differ` }); }
-  else rows.push({ id: 'check', label: 'Last check', icon: 'mdi-minus-circle-outline', when: 'not yet', what: '' });
-  if (nextWhen.value) rows.push({ id: 'next', label: 'Next sync', icon: 'mdi-clock-outline', when: nextWhen.value, what: '' });
+  const m = status.value.media || {}; const sy = m.sync; const now = status.value.now; const rows = [];
+  if (sy && sy.finished) {
+    rows.push({ id: 'sync', label: 'Last sync', color: sy.result === 'failed' ? 'warning' : undefined, icon: 'mdi-alert-circle', when: ago(sy.finished, now), what: sy.result === 'failed' ? 'failed' : sy.result === 'paused' ? 'paused for the backup' : sy.result === 'skipped' ? 'not used' : '' });
+    rows.push({ id: 'files', label: 'New files', when: String(sy.files || 0) });
+  } else rows.push({ id: 'sync', label: 'Last sync', when: 'not yet' });
+  if (nextWhen.value) rows.push({ id: 'next', label: 'Next', when: nextWhen.value });
   return rows;
 });
 async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
@@ -232,8 +266,12 @@ let timer; onMounted(() => { load(); loadChoices(); timer = setInterval(load, 10
 </script>
 
 <style scoped>
-.facts th { font-weight: 500; text-align: left; width: 1%; white-space: nowrap; }
-.facts, .folders { background: transparent; }
+.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; }
+.health .mrb-tile { padding: 8px 10px; gap: 2px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 12px; align-items: start; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.facts .value { font-size: 15px; font-weight: 600; }
+.folders { background: transparent; font-variant-numeric: tabular-nums; }
 .diff span { display: block; }
 .srow.done { padding: 4px 0; align-items: center; }
 .srow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), 0.12); }

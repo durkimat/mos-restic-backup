@@ -65,7 +65,7 @@ describe('Apps tab', () => {
     expect(q('[data-test=chip-gluetun]').textContent).toContain('Update available');
     expect(q('[data-test=chip-holyarrs]').textContent).toContain('Up to date');
     expect(q('[data-test=chip-tool]').textContent).toContain('Built here');
-    expect(q('[data-test=checked]').textContent).toContain('3 updates waiting');
+    expect(q('[data-test=checked]').textContent).toContain('Checked'); expect(q('[data-test=filter-updates]').textContent).toContain('Updates 3');
   });
   it('only apps that can be updated get an Update button on their row', async () => {
     mountIt(Apps); await flushPromises();
@@ -214,7 +214,7 @@ describe('Apps tab', () => {
   it('says in plain words whether updates are checked, shows the last scheduled run, and points to Settings', async () => {
     statusExtra = { updates: { last_run: { time: hrs(3), updated: ['gluetun'], rolled_back: ['jellyfin'], failed: [], available: ['prowlarr'] } }, alerts: { update_jellyfin: { message: 'jellyfin was updated, did not start properly and was rolled back automatically.' }, backup_x: { message: 'unrelated' } } };
     mountIt(Apps); await flushPromises();
-    expect(q('[data-test=auto-note]').textContent).toContain('Apps are checked for updates every day.');
+    expect(q('[data-test=auto-note]').textContent).toContain('Daily update checks: on');
     expect(q('[data-test=auto-note]').textContent).toContain('updated gluetun; undone jellyfin; 1 waiting');
     expect(qa('[data-test=update-alert]').map((a) => a.textContent.trim())).toEqual(['jellyfin was updated, did not start properly and was rolled back automatically.']);
   });

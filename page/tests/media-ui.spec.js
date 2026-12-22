@@ -10,7 +10,7 @@ import Setup from '../src/Setup.vue';
 
 const sample = (n) => JSON.parse(readFileSync(`tests/fixtures-sample/${n}.json`, 'utf8'));
 const hrs = (h) => new Date(Date.now() - h * 3.6e6).toISOString();
-let posts; let status; let settingsOut;
+let posts; let status; let settingsOut; let wrapper;
 const makeStatus = () => ({
   now: new Date().toISOString(), enabled: true, stale_hours: 36, schedule: { backup: '30 3 * * *', media_sync: '0 2 * * *' },
   features: { local: true, media: true, media_mode: 'keep_both', rehearsal: false }, destinations: [], backup: {},
@@ -36,10 +36,11 @@ beforeEach(() => {
 });
 afterEach(() => { document.body.innerHTML = ''; window.location.hash = ''; });
 const vuetify = createVuetify({ components, directives });
-const mountIt = (C, props) => mount(C, { props, global: { plugins: [vuetify] }, attachTo: document.body });
+const mountIt = (C, props) => { wrapper = mount(C, { props, global: { plugins: [vuetify] }, attachTo: document.body }); return wrapper; };
 const q = (s) => document.querySelector(s); const qa = (s) => [...document.querySelectorAll(s)];
 const text = () => document.body.textContent.replace(/\s+/g, ' ');
 const click = async (el) => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flushPromises(); };
+const choose = async (sel, value) => { wrapper.findAllComponents({ name: 'VSelect' }).find((c) => c.attributes('data-test') === sel).vm.$emit('update:modelValue', value); await flushPromises(); await flushPromises(); };
 const fn = (name) => posts.filter((p) => p.body && p.body.function === name).length;
 
 const watch = (over = {}) => ({ checked: hrs(0.1), pools: [{ name: 'NVME_raid1', ok: true }, { name: 'HDD_raid1', ok: true }], apps: [{ name: 'jellyfin', running: true, sees: true }, { name: 'holyarrs', running: true, sees: true }], deletes: { count: 0, bytes: 0, limit: 25, examples: [] }, ...over });
@@ -49,8 +50,9 @@ describe('media watch', () => {
   it('shows one row per thing media depends on, all OK when all is well', async () => {
     status.media.watch = watch();
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    ['disks', 'pool', 'apps', 'cloud', 'copy', 'onlycloud', 'deletes'].forEach((id) => expect(row(id), id).toContain('OK'));
-    expect(row('disks')).toContain('2 mounted'); expect(row('apps')).toContain('2 running, seeing the pool'); expect(q('[data-test=delete-warning]')).toBeNull();
+    ['disks', 'apps', 'cloud', 'deletes'].forEach((id) => expect(row(id), id).toContain('OK'));
+    expect(row('disks')).toContain('64% free'); expect(row('apps')).toContain('2 running');
+    expect(q('[data-test=watch-copy]')).toBeNull(); expect(q('[data-test=watch-onlycloud]')).toBeNull();   // shown only when there is something to say expect(q('[data-test=delete-warning]')).toBeNull();
   });
   it('calls an unmounted disk or a blind app a problem', async () => {
     status.media.watch = watch({ pools: [{ name: 'HDD_raid1', ok: false }], apps: [{ name: 'jellyfin', running: true, sees: false }, { name: 'holyarrs', running: false, sees: null }] });
@@ -83,11 +85,11 @@ describe('media rescue', () => {
   });
   it('only tells by default; choosing to fix it offers the apps to pause, players unticked', async () => {
     status.media.watch = watch(); mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=rescue-alert] input').checked).toBe(true); expect(q('[data-test=rescue-apps]')).toBeNull();
-    await click(q('[data-test=rescue-auto] input')); await flushPromises(); await flushPromises();
+    expect(q('[data-test=rescue-mode]').textContent).toContain('Just tell me'); expect(q('[data-test=rescue-apps]')).toBeNull();
+    await choose('rescue-mode', 'auto');
     expect(saved().rescue_mode).toBe('auto');
-    expect(q('[data-test=hold-jellyfin] input').checked).toBe(false); expect(q('[data-test=hold-holyarrs] input').checked).toBe(true);
-    await click(q('[data-test=hold-jellyfin] input')); await flushPromises(); await flushPromises();
+    expect(q('[data-test=hold-jellyfin]').getAttribute('aria-pressed')).toBe('false'); expect(q('[data-test=hold-holyarrs]').getAttribute('aria-pressed')).toBe('true');
+    await click(q('[data-test=hold-jellyfin]')); await flushPromises(); await flushPromises();
     expect(saved().rescue_apps).toEqual({ jellyfin: true });   // only what was chosen: apps added later keep the default
     expect(saved().rescue_hold).toBeUndefined();
   });
@@ -113,7 +115,7 @@ describe('startup', () => {
   it('once it starts things, shows the last start and a way to remove it', async () => {
     status.media.boot = { managed: true, last: { at: hrs(2), seconds: 9, state: 'ok' } };
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=boot-last]').textContent).toContain('ready in 9 seconds');
+    expect(q('[data-test=boot-last]').textContent).toContain('Ready in 9 seconds');
     expect(q('[data-test=boot-install]')).toBeNull();
     await click(q('[data-test=boot-remove]')); await flushPromises(); await click(q('[data-test=boot-go]')); await flushPromises(); await flushPromises();
     expect(sent('media_boot_remove')).toBe(true);
@@ -123,6 +125,7 @@ describe('startup', () => {
 describe('media page', () => {
   it('draws how the library is built: apps, the combined library with its rules, the local copy, the cloud folder and the cloud', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=media-structure]')).toBeNull(); await click(q('[data-test=built-info]'));
     const g = q('[data-test=media-structure]').textContent.replace(/\s+/g, ' ');
     expect(g).toContain('One combined library'); expect(g).toContain('/mnt/media-virtual-pool'); expect(g).toContain('New files go to the local copy first'); expect(g).toContain('Files are read from the local copy first');
     expect(g).toContain('Local copy'); expect(g).toContain('HDD_raid1'); expect(g).toContain('64% free'); expect(g).toContain('2.4 TB'); expect(g).toContain('Cloud folder'); expect(g).toContain('Answering'); expect(g).toContain('onedrive'); expect(g).toContain('Reachable');
@@ -130,24 +133,24 @@ describe('media page', () => {
   });
   it('says what the mover is doing now, and what it did last', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=mover-title]').textContent).toContain('Idle · last run 7 h ago'); expect(q('[data-test=fact-sync]').textContent).toContain('3 new files'); expect(q('[data-test=fact-sync]').textContent).toContain('7 h ago');
+    expect(q('[data-test=mover-title]')).toBeNull(); expect(q('[data-test=fact-files]').textContent).toContain('3'); expect(q('[data-test=fact-sync]').textContent).toContain('7 h ago');
     document.body.innerHTML = '';
     status.media.running = { kind: 'sync', dir: 'movies', step: 'Copying 2 new file(s) in movies to the cloud', step_n: 1, step_of: 3, files: 2, bytes: 5e9, speed: 12e6, total_bytes: 10e9, transferring: [{ name: 'Big Film (2020).mkv', percentage: 40 }] };
-    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    mountIt(MediaPage); await flushPromises(); await flushPromises(); await click(q('[data-test=built-info]'));
     expect(q('[data-test=job-step]').textContent).toContain('movies'); expect(q('[data-test=job-counters]').textContent).toContain('12.0 MB/s'); expect(q('[data-test=job-bar]')).toBeTruthy(); expect(q('[data-test=job-file]').textContent).toContain('Big Film (2020).mkv');
     expect(q('[data-test=struct-mover]').getAttribute('class')).toContain('running'); expect(q('[data-test=media-sync]').disabled).toBe(true);
   });
   it('a failed run shows in red on the picture', async () => {
-    status.media.sync = { result: 'failed', finished: hrs(1), message: 'the cloud is not reachable' }; mountIt(MediaPage); await flushPromises(); await flushPromises();
+    status.media.sync = { result: 'failed', finished: hrs(1), message: 'the cloud is not reachable' }; mountIt(MediaPage); await flushPromises(); await flushPromises(); await click(q('[data-test=built-info]'));
     expect(q('[data-test=mover-title]').textContent).toContain('last run failed'); expect(q('[data-test=struct-mover]').getAttribute('class')).toContain('failed');
   });
   it('a cloud mount that is not answering is shown on the picture', async () => {
-    status.media.health.mount.ok = false; mountIt(MediaPage); await flushPromises(); await flushPromises();
+    status.media.health.mount.ok = false; mountIt(MediaPage); await flushPromises(); await flushPromises(); await click(q('[data-test=built-info]'));
     expect(q('[data-test=struct-mount]').textContent).toContain('Not answering');
   });
   it('lists what lives where, by folder, and what is kept here only', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    const rows = qa('[data-test=media-folder]').map((r) => r.textContent.replace(/\s+/g, ' ')); expect(rows[0]).toContain('movies'); expect(rows[0]).toContain('1549 files'); expect(rows[0]).toContain('1.1 TB'); expect(q('[data-test=media-folder] [aria-label=match]')).toBeTruthy();
+    const rows = qa('[data-test=media-folder]').map((r) => r.textContent.replace(/\s+/g, ' ')); expect(rows[0]).toContain('movies'); expect(rows[0]).toContain('1,549'); expect(q('[data-test=library-size]').textContent).toContain('2.4 TB'); expect(q('[data-test=media-folder] [aria-label=match]')).toBeTruthy();
     expect(q('[data-test=media-extras]').textContent).toContain('downloads'); expect(q('[data-test=media-extras]').textContent).toContain('65.0 GB');
     status.media.check.dirs.movies.only_cloud = 4; document.body.innerHTML = ''; mountIt(MediaPage); await flushPromises(); await flushPromises();
     expect(q('[data-test=diff-movies]').textContent).toContain('4 only in the cloud');
@@ -156,17 +159,17 @@ describe('media page', () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
     await click(q('[data-test=media-sync]')); expect(fn('run_media_sync')).toBe(1);
     await click(q('[data-test=media-check]')); expect(fn('run_media_check')).toBe(1);
-    await click(q('[data-test=media-verify]')); expect(fn('run_media_verify')).toBe(1);
-    await click(q('[data-test=media-pull]')); expect(text()).toContain('Bring missing files down?'); expect(fn('run_media_pull')).toBe(0);
+    await click(q('[data-test=media-more]')); await click(q('[data-test=media-verify]')); expect(fn('run_media_verify')).toBe(1);
+    await click(q('[data-test=media-more]')); await click(q('[data-test=media-pull]')); expect(text()).toContain('Bring missing files down?'); expect(fn('run_media_pull')).toBe(0);
     await click(q('[data-test=pull-go]')); expect(fn('run_media_pull')).toBe(1);
   });
   it('in cloud-only mode there is no bring-down button and the sync button says it moves', async () => {
     status.media.mode = 'cloud_only'; status.features.media_mode = 'cloud_only'; mountIt(MediaPage); await flushPromises(); await flushPromises();
-    expect(q('[data-test=media-pull]')).toBeNull(); expect(q('[data-test=media-sync]').textContent).toContain('Move to the cloud now');
+    await click(q('[data-test=media-more]')); expect(q('[data-test=media-verify]')).toBeTruthy(); expect(q('[data-test=media-pull]')).toBeNull(); expect(q('[data-test=media-sync]').textContent).toContain('Move to the cloud now');
   });
   it('choosing what the mover does saves it with the other settings untouched', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
-    await click(q('[data-test=mode-cloud_only] input')); await flushPromises(); await flushPromises();
+    await choose('mode-select', 'cloud_only');
     const saved = posts.find((p) => p.url.includes('settings/mos-restic-backup') && p.body && p.body.media);
     expect(saved.body.media.mode).toBe('cloud_only'); expect(saved.body.media.enabled).toBe(true); expect(saved.body.media.dirs).toEqual(['movies', 'TV']); expect(saved.body.sources).toBeTruthy();
   });

@@ -132,6 +132,7 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 .mrb-shell .v-chip.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }
 .mrb-shell .v-chip.text-info.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-info)) 60%, #000) !important; }
 
+.mrb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mrb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .mrb-tile { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(var(--v-border-color), 0.2); background: rgba(var(--v-theme-on-surface), 0.04); min-width: 0; }
 .mrb-tile .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
