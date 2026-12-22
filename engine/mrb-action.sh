@@ -16,6 +16,7 @@
 #        rehearse_app {container}   (a practice restore of one app, started by hand)
 #        media_mkdirs | media_retire_legacy   (set-up helpers for the media library)
 #        media_ack_deletes                    (clear the big delete warning)
+#        media_release_apps                   (let apps paused during a cloud rescue run again)
 #        verify_kit {password}   (checks the copy of the password kept off the NAS; never stored)
 #        measure_tree {path}
 #        subvol_convert {path, policy} | subvol_unconvert {path} | subvol_cleanup {path}
@@ -56,6 +57,11 @@ media_ack_deletes)
   [ -n "$DRY" ] && ok "dry run: would clear the big delete warning"
   out=$(bash "$HERE/mrb-media.sh" ack-deletes 2>>"$MRB_LOG" | tail -1)
   case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "the warning could not be cleared" ;; esac
+  ;;
+media_release_apps)
+  [ -n "$DRY" ] && ok "dry run: would let the paused apps run again"
+  out=$(bash "$HERE/mrb-rescue.sh" release 2>>"$MRB_LOG" | tail -1)
+  case "$out" in OK:*) ok "${out#OK: }" ;; *) fail "${out#FAILED: }" ;; esac
   ;;
 media_mkdirs|media_retire_legacy)
   [ -n "$DRY" ] && ok "dry run: would $([ "$TYPE" = media_mkdirs ] && echo create the media folders || echo switch off the old media mover)"

@@ -33,6 +33,23 @@
         <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn me when this many files are deleted in a day" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
       </v-card>
 
+      <v-card class="pa-4 mb-3" data-test="rescue-card">
+        <h4 class="mb-1">When the cloud stops answering</h4>
+        <v-alert v-if="held.length" type="warning" variant="tonal" density="compact" class="my-2" data-test="rescue-held">
+          Paused: {{ held.join(', ') }}. They run again by themselves when the cloud is back.
+          <div><v-btn size="small" variant="outlined" class="mt-2" :loading="busy === 'release'" data-test="rescue-release" @click="doSetup('media_release_apps', 'release')">Let them run now</v-btn></div>
+        </v-alert>
+        <v-radio-group :model-value="rescueMode" hide-details density="compact" @update:model-value="setRescue">
+          <div v-for="(o, k) in RESCUE" :key="k" class="mb-2"><v-radio :value="k" :label="o.title" :data-test="'rescue-' + k" /><div class="text-caption ml-8">{{ o.text }}</div></div>
+        </v-radio-group>
+        <div v-if="rescueMode === 'auto' && apps.length" data-test="rescue-apps">
+          <div class="text-body-2 mt-2">Pause these apps while cloud-only files are missing</div>
+          <v-checkbox v-for="a in apps" :key="a.name" :model-value="holds(a.name)" :label="a.name" density="compact" hide-details :data-test="'hold-' + a.name" @update:model-value="setHold(a.name, $event)" />
+          <div class="text-caption">Pause anything that manages the library, or it may treat cloud files as deleted. Players can usually carry on. Nothing is paused when the last check found no cloud-only files.</div>
+        </div>
+        <v-alert v-if="rescueMode === 'auto' && rescue && rescue.state === 'ok' && !rescue.can_restart" type="info" variant="tonal" density="compact" class="mt-2">The plugin could not record how rclone was started, so it can leave the cloud out of the pool but cannot restart it.</v-alert>
+      </v-card>
+
       <v-card class="pa-4 mb-3" data-test="mover-card">
         <JobRow v-if="mover.state === 'running' && mediaJob" :job="mediaJob" :quiet="jobs.quietSec.value.media || 0" :now="status.now || ''" data-test="mover-job" />
         <template v-else>
@@ -112,7 +129,7 @@ import JobRow from './panels/JobRow.vue';
 import { listJobs } from './lib/jobs.js';
 import { useJobs } from './lib/useJobs.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } from './status.js';
-import { MODES, moverState, fmtMediaBytes, watchRows, bigDelete } from './lib/media.js';
+import { MODES, moverState, fmtMediaBytes, watchRows, bigDelete, isPlayer } from './lib/media.js';
 import { nextRuns } from './lib/schedule.js';
 
 const status = ref({}); const error = ref(''); const note = ref(null); const busy = ref(''); const pullAsk = ref(false);
@@ -134,6 +151,23 @@ const limit = computed(() => { const d = status.value.media && status.value.medi
 const picked = ref(null);
 const limitItems = computed(() => [...new Set([0, 10, 25, 100, limit.value])].sort((a, b) => a - b).map((v) => ({ value: v, title: v ? `${v} files` : 'Never warn me' })));
 async function setLimit(v) { try { await changeSettings((m) => { m.delete_warn_files = v; }); picked.value = v; note.value = { ok: true, text: 'Saved.' }; await runAction('run_media_status', 'Media status check'); } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(load, 3000); }
+const RESCUE = {
+  auto: { title: 'Fix it for me', text: 'Leaves the cloud out of the pool so local files keep working, restarts rclone, then adds it back. Expect a stall of a minute or two first.' },
+  alert: { title: 'Just tell me', text: 'Sends an alert and changes nothing.' },
+  off: { title: 'Do nothing', text: 'No minute-by-minute check.' },
+};
+const rescue = computed(() => (status.value.media && status.value.media.rescue) || null);
+const held = computed(() => (rescue.value && rescue.value.held) || []);
+const chosenMode = ref(null); const chosenHold = ref(null); const savedHold = ref(null);
+const rescueMode = computed(() => chosenMode.value || (rescue.value && rescue.value.mode) || 'alert');
+const apps = computed(() => (status.value.media && status.value.media.watch && status.value.media.watch.apps) || []);
+const holds = (name) => { const list = chosenHold.value || savedHold.value; return list ? list.includes(name) : !isPlayer(name); };
+async function setRescue(v) { try { await changeSettings((m) => { m.rescue_mode = v; }); chosenMode.value = v; note.value = { ok: true, text: `Saved: ${RESCUE[v].title}.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } }
+async function setHold(name, on) {
+  const list = apps.value.map((a) => a.name).filter((n) => (n === name ? on : holds(n)));
+  try { await changeSettings((m) => { m.rescue_hold = list; }); chosenHold.value = list; note.value = { ok: true, text: 'Saved.' }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; }
+}
+async function loadChoices() { try { const m = (await fetchSettings()).media || {}; savedHold.value = m.rescue_hold || null; chosenMode.value = m.rescue_mode || null; } catch { /* the defaults are shown */ } }
 const MOVER_ICON = { running: 'mdi-sync', idle: 'mdi-check-circle', failed: 'mdi-alert-octagon', waiting: 'mdi-pause-circle-outline', off: 'mdi-minus-circle-outline' };
 const MOVER_COLOR = { running: 'primary', idle: 'success', failed: 'error', waiting: undefined, off: undefined };
 const nextWhen = computed(() => {
@@ -157,7 +191,7 @@ async function changeSettings(fn) { const s = await fetchSettings(); s.media = s
 async function enable() { busy.value = 'enable'; try { await changeSettings((m) => { m.enabled = true; }); note.value = { ok: true, text: 'Switched on. The status fills in within a few minutes.' }; await runAction('run_media_plan', 'Media set-up check'); } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } busy.value = ''; setTimeout(load, 3000); }
 async function setMode(v) { try { await changeSettings((m) => { m.mode = v; }); note.value = { ok: true, text: `Saved: ${MODES[v].title}.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(load, 2500); }
 async function doSetup(type, key) { busy.value = key; try { const r = await doAction(await fetchSettings(), { type }, 'Media set-up', 300000); note.value = { ok: r.state === 'ok', text: r.message }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } busy.value = ''; load(); }
-let timer; onMounted(() => { load(); timer = setInterval(load, 10000); }); onUnmounted(() => { clearInterval(timer); jobs.stop(); });
+let timer; onMounted(() => { load(); loadChoices(); timer = setInterval(load, 10000); }); onUnmounted(() => { clearInterval(timer); jobs.stop(); });
 </script>
 
 <style scoped>

@@ -40,6 +40,11 @@ const names = (list) => list.map((x) => x.name).join(', ');
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export function bigDelete(s) { const d = s && s.media && s.media.watch && s.media.watch.deletes; return d && d.limit > 0 && d.count >= d.limit ? d : null; }
 
+// what the rescue job (mrb-rescue.sh) did about a cloud that stopped answering
+const rescueDown = (s) => { const r = s && s.media && s.media.rescue; return r && r.state === 'down' ? r : null; };
+export const isPlayer = (name) => /jellyfin|plex|emby/i.test(name);
+const lasted = (sec) => sec < 90 ? `${sec} seconds` : `${Math.round(sec / 60)} minutes`;
+
 // the status table on the Media page: one row per thing media depends on. level: ok | note | warn | bad | wait (not looked at yet)
 export function watchRows(s) {
   const m = (s && s.media) || {}; const h = m.health || {}; const w = m.watch || {}; const issues = mediaIssues(s); const rows = [];
@@ -50,7 +55,7 @@ export function watchRows(s) {
   row('pool', 'Media pool', ['pool'], !!h.pool, h.pool && h.pool.ok ? 'mounted' : 'not mounted');
   const apps = w.apps; const up = (apps || []).filter((a) => a.running); const blind = up.filter((a) => a.sees === false);
   row('apps', 'Media apps', ['apps', 'stopped'], !!apps, !apps ? 'Docker did not answer' : !apps.length ? 'none use the media pool' : blind.length ? `not seeing the pool: ${names(blind)}` : [`${up.length} running, seeing the pool`, apps.length > up.length ? `stopped: ${names(apps.filter((a) => !a.running))}` : ''].filter(Boolean).join(' · '));
-  row('cloud', 'Cloud', ['mount', 'cloud'], !!h.cloud, h.mount && h.mount.ok === false ? 'folder not answering' : h.cloud && h.cloud.ok === false ? 'could not be reached' : 'answering');
+  row('cloud', 'Cloud', ['rescue', 'recovered', 'mount', 'cloud'], !!h.cloud, rescueDown(s) ? (rescueDown(s).dropped ? 'left out of the pool · local files still work' : 'folder not answering') : h.mount && h.mount.ok === false ? 'folder not answering' : h.cloud && h.cloud.ok === false ? 'could not be reached' : issues.some((i) => i.id === 'recovered') ? `answering again after ${lasted(m.rescue.last.seconds)}` : 'answering');
   const sy = m.sync; const mode = m.mode || 'keep_both';
   row('copy', 'Cloud copy', ['sync'], mode === 'local_only' || !!(sy && sy.finished), mode === 'local_only' ? 'not used' : sy && sy.result === 'failed' ? 'last sync failed' : sy && sy.result === 'paused' ? 'paused for the backup' : 'last sync fine');
   const ck = m.check; const only = ck && ck.dirs ? Object.values(ck.dirs).reduce((n, d) => n + (d.only_cloud || 0), 0) : null;
@@ -71,9 +76,17 @@ export function mediaIssues(s) {
   if (h) {
     if (h.staging && h.staging.ok === false) out.push({ level: 'bad', id: 'staging', why: `The media staging folder ${h.staging.path} is missing.` });
     else if (h.staging && h.staging.free_percent != null && h.staging.free_percent < 10) out.push({ level: 'warn', id: 'space', why: `Only ${h.staging.free_percent}% is free where new media is stored.` });
-    if (h.mount && h.mount.ok === false) out.push({ level: 'warn', id: 'mount', why: 'The cloud folder for your media is not answering, so cloud-only files cannot be played.' });
-    else if (h.cloud && h.cloud.ok === false) out.push({ level: 'note', id: 'cloud', why: `The cloud could not be reached${h.cloud.message ? ` (${h.cloud.message})` : ''}.` });
+    if (h.mount && h.mount.ok === false && !rescueDown(s)) out.push({ level: 'warn', id: 'mount', why: 'The cloud folder for your media is not answering, so cloud-only files cannot be played.' });
+    else if (h.cloud && h.cloud.ok === false && !rescueDown(s)) out.push({ level: 'note', id: 'cloud', why: `The cloud could not be reached${h.cloud.message ? ` (${h.cloud.message})` : ''}.` });
     if (h.pool && h.pool.ok === false) out.push({ level: 'bad', id: 'pool', why: 'The combined media library is not mounted, so your media apps cannot see it.' });
+  }
+  const r = rescueDown(s);
+  if (r) {
+    const held = (r.held || []).length ? ` Paused: ${r.held.join(', ')}.` : '';
+    out.push({ level: 'warn', id: 'rescue', why: r.dropped ? `The media cloud is not answering, so it is left out of the pool. Local files still work.${held}` : `The media cloud folder is not answering.${held}` });
+  } else {
+    const last = m.rescue && m.rescue.last;
+    if (last && new Date(s.now || Date.now()) - new Date(last.at) < 86400000) out.push({ level: 'note', id: 'recovered', why: `The media cloud stopped answering ${when(last.at, s.now)} and was back after ${lasted(last.seconds)}.` });
   }
   const w = m.watch || {};
   const down = (w.pools || []).filter((p) => !p.ok);

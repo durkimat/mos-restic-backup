@@ -47,8 +47,30 @@ The watch changes nothing on your storage. The Media screen shows each item as O
 
 Files moved to the cloud by a sync in `cloud_only` are not counted as deleted.
 
+## When the cloud stops answering
+
+A job looks at the cloud folder every minute. You choose what it does, on the Media page:
+
+| Choice | What happens |
+| --- | --- |
+| Just tell me (default) | An alert. Nothing is changed. |
+| Fix it for me | The steps below. |
+| Do nothing | No check. |
+
+"Fix it for me":
+
+1. The folder gets no answer twice in a row (20 seconds each).
+2. If some files may exist only in the cloud, the apps that use the library are paused, so none of them treats those files as deleted. Players (Jellyfin, Plex, Emby) keep running unless you tick them. If the last check found nothing cloud-only, nothing is paused.
+3. rclone is stopped, which releases every program stuck waiting on it, and the cloud folder is taken out of the running mergerfs pool. Local files work again.
+4. rclone is started again with the command it was running with, which the job records while everything is healthy.
+5. The cloud folder is added back, paused apps run again and you are told how long it took.
+
+If the restart does not help, the cloud stays out, it tries again every ten minutes, and **Let them run now** releases the paused apps. MOS's saved pool settings are never changed. A folder that was unmounted cleanly is left alone.
+
+Limits: expect a stall of a minute or two before the cloud is dropped. This reacts to a folder that hangs or has died, not to an internet outage that rclone still answers through (the status check reports that).
+
 ## What the plugin does not do
-It does not start the rclone mount or create the mergerfs pool. Those are MOS's own features (the rclone plugin and Storage, virtual pools), and a second copy would fight MOS at every restart. The checklist says exactly what to create there. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.
+It does not start the rclone mount at boot or create the mergerfs pool. Those stay with your boot script and MOS (the rclone plugin and Storage, virtual pools); the checklist says exactly what to create there. It only restarts a mount that has hung or died, and only with "Fix it for me" switched on. It never deletes a media file by itself, except `sync` in `cloud_only` after a verified upload.
 
 ## Status (`status.json` `.media`)
 `health` (mount, rc, cloud, pool, staging), `sync`, `pull`, `check` (per folder: matching, only in the cloud, only here, sizes), `extras`, `running`, `deferred`, `setup`, `watch` (pools, apps, deletes).

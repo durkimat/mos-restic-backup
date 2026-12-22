@@ -29,6 +29,7 @@ JOBS=(
   "bundle_check|mrb-bundle-check.sh|$([ "$MASTER" = true ] && cfg_true .flash_bundle.enabled && echo true || echo false)"
   "rebuild_plan|mrb-rebuild.sh plan|$MASTER"
   "media_status|mrb-media.sh status|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
+  "media_rescue|mrb-rescue.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && [ "$(cfg .media.rescue_mode)" != off ] && echo true || echo false)"
   "media_sync|mrb-media.sh sync|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "media_check|mrb-media.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "readiness|mrb-readiness.sh|$MASTER"
@@ -52,6 +53,8 @@ for j in "${JOBS[@]}"; do
 done
 jq . "$TMP" >/dev/null || { echo "generated cron.json invalid, not applied" >&2; exit 1; }
 cat "$TMP" > "$CRON"
+# rescue being switched off must not leave apps paused or the cloud out of the pool
+if [ -z "${MRB_CRON_JSON:-}" ] && [ -s /run/mrb-rescue/state.json ] && { [ "$MASTER" != true ] || ! cfg_true .media.enabled || [ "$(cfg .media.rescue_mode)" = off ]; }; then bash "$HERE/mrb-rescue.sh" off >/dev/null 2>&1; fi
 [ -z "${MRB_CRON_JSON:-}" ] && /usr/local/bin/mos-cron_update
 [ -z "${MRB_CRON_JSON:-}" ] && cfg_true .cpu.enabled && bash "$HERE/mrb-cpu.sh" apply >/dev/null 2>&1
 echo "cron updated: $(jq -r '[.[]|select(.name|startswith("MOS Restic Backup:"))|.name]|length' "$CRON") managed entries"

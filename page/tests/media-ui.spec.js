@@ -66,6 +66,32 @@ describe('media watch', () => {
   });
 });
 
+describe('media rescue', () => {
+  const down = (over = {}) => ({ checked: hrs(0.01), mode: 'auto', state: 'down', dropped: true, held: ['holyarrs'], can_restart: true, last: null, ...over });
+  const saved = () => posts.filter((p) => p.url.includes('settings/mos-restic-backup') && p.body && p.body.media).at(-1).body.media;
+  it('shows a dropped cloud as needing attention, names the paused apps and can let them run', async () => {
+    status.media.watch = watch(); status.media.rescue = down(); status.media.health.mount.ok = false; status.actions = { media_release_apps: { state: 'ok', message: 'the apps are running', finished: new Date(Date.now() + 60000).toISOString() } };
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(row('cloud')).toContain('Needs attention'); expect(row('cloud')).toContain('left out of the pool'); expect(q('[data-test=rescue-held]').textContent).toContain('holyarrs');
+    await click(q('[data-test=rescue-release]')); await flushPromises();
+    expect(posts.some((p) => p.body && p.body._action && p.body._action.type === 'media_release_apps')).toBe(true);
+  });
+  it('notes a recovery for a day', async () => {
+    status.media.watch = watch(); status.media.rescue = down({ state: 'ok', dropped: false, held: [], last: { at: hrs(3), seconds: 150 } });
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(row('cloud')).toContain('Note'); expect(row('cloud')).toContain('after 3 minutes'); expect(q('[data-test=rescue-held]')).toBeNull();
+  });
+  it('only tells by default; choosing to fix it offers the apps to pause, players unticked', async () => {
+    status.media.watch = watch(); mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=rescue-alert] input').checked).toBe(true); expect(q('[data-test=rescue-apps]')).toBeNull();
+    await click(q('[data-test=rescue-auto] input')); await flushPromises(); await flushPromises();
+    expect(saved().rescue_mode).toBe('auto');
+    expect(q('[data-test=hold-jellyfin] input').checked).toBe(false); expect(q('[data-test=hold-holyarrs] input').checked).toBe(true);
+    await click(q('[data-test=hold-jellyfin] input')); await flushPromises(); await flushPromises();
+    expect(saved().rescue_hold).toEqual(['jellyfin', 'holyarrs']);
+  });
+});
+
 describe('media page', () => {
   it('draws how the library is built: apps, the combined library with its rules, the local copy, the cloud folder and the cloud', async () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();

@@ -62,6 +62,7 @@
     "bundle_check": "0 7 3 * *",
     "rebuild_plan": "58 4 * * *",
     "media_status": "*/10 * * * *",
+    "media_rescue": "* * * * *",
     "media_sync": "0 2 * * *",
     "media_check": "30 0 * * 0"
   },
@@ -180,6 +181,8 @@
     ],
     "min_age": "2h",
     "delete_warn_files": 25,
+    "rescue_mode": "alert",
+    "rescue_timeout": 20,
     "bandwidth_limit": "8M",
     "max_duration": "5h",
     "rc": "127.0.0.1:5573",
