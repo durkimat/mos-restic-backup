@@ -17,49 +17,49 @@
       <v-switch v-model="s.enabled" color="primary" density="comfortable" hide-details label="Run backups automatically on the schedule below" class="mb-2" />
 
       <div class="d-flex flex-wrap mb-3" style="gap: 8px" data-test="steps">
-        <v-chip v-for="st in steps" :key="st.i" :color="st.done ? 'success' : st.optional ? undefined : 'warning'" :variant="st.done ? 'tonal' : 'outlined'" size="small" :prepend-icon="st.done ? 'mdi-check-circle-outline' : st.optional ? 'mdi-circle-outline' : 'mdi-alert-circle-outline'" @click="openStep(st.i)">
+        <v-chip v-for="st in steps" :key="st.i" :color="st.done ? 'success' : st.optional || st.unknown ? undefined : 'warning'" :variant="st.done ? 'tonal' : 'outlined'" size="small" :prepend-icon="st.done ? 'mdi-check-circle-outline' : st.optional || st.unknown ? 'mdi-circle-outline' : 'mdi-alert-circle-outline'" @click="openStep(st.panel)">
           {{ st.i + 1 }}. {{ st.t }}<span v-if="st.optional && !st.done">&nbsp;(optional)</span>
         </v-chip>
       </div>
 
       <v-expansion-panels v-model="open" multiple class="mb-4">
-        <v-expansion-panel data-test="grp-apps">
+        <v-expansion-panel value="apps" data-test="grp-apps">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-apps</v-icon>Apps and updates</v-expansion-panel-title>
           <v-expansion-panel-text><UpdatesPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-places">
+        <v-expansion-panel value="places" data-test="grp-places">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-database-outline</v-icon>1. Where backups are kept</v-expansion-panel-title>
           <v-expansion-panel-text><DestinationsPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-password">
+        <v-expansion-panel value="password" data-test="grp-password">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-key-outline</v-icon>2. Encryption password</v-expansion-panel-title>
           <v-expansion-panel-text><PasswordPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-sources">
+        <v-expansion-panel value="sources" data-test="grp-sources">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-folder-multiple-outline</v-icon>3. What to back up</v-expansion-panel-title>
           <v-expansion-panel-text><SourcesPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-media">
+        <v-expansion-panel value="media" data-test="grp-media">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-movie-open-outline</v-icon>Media library</v-expansion-panel-title>
           <v-expansion-panel-text><MediaPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-schedule">
+        <v-expansion-panel value="schedule" data-test="grp-schedule">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-calendar-clock</v-icon>4. Schedules</v-expansion-panel-title>
           <v-expansion-panel-text><SchedulePanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-flash">
+        <v-expansion-panel value="flash" data-test="grp-flash">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-usb-flash-drive-outline</v-icon>5. Boot flash protection</v-expansion-panel-title>
           <v-expansion-panel-text><FlashPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-tests">
+        <v-expansion-panel value="tests" data-test="grp-tests">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-check-decagram-outline</v-icon>Practice restores and the recovery guide</v-expansion-panel-title>
           <v-expansion-panel-text><TestsPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-nas">
+        <v-expansion-panel value="nas" data-test="grp-nas">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-thermometer</v-icon>This NAS: heat and power</v-expansion-panel-title>
           <v-expansion-panel-text><CpuPanel :settings="s" /></v-expansion-panel-text>
         </v-expansion-panel>
-        <v-expansion-panel data-test="grp-advanced">
+        <v-expansion-panel value="advanced" data-test="grp-advanced">
           <v-expansion-panel-title><v-icon class="mr-3">mdi-cog-outline</v-icon>Advanced: notifications, save and load</v-expansion-panel-title>
           <v-expansion-panel-text><AdvancedPanel :settings="s" @import-settings="applyImport" /></v-expansion-panel-text>
         </v-expansion-panel>
@@ -97,25 +97,25 @@ import { normaliseExcludes } from './lib/model.js';
 const s = ref(null); const original = ref(''); const loadError = ref(''); const saving = ref(false); const snack = ref(false); const snackText = ref('');
 const ctx = reactive({
   pools: [], remotes: [], containers: [], disks: [], bootUsed: 0, appdata: '', appdataDirs: [], sizes: { measured: null, items: [], groups: [] },
-  password: null, restic: null, status: null,
+  password: null, passwordError: '', loadPassword: () => loadPassword(), restic: null, status: null,
   notify: (m) => { snackText.value = m; snack.value = true; },
 });
 provide('ctx', ctx);
 
-const open = ref([1, 2]);
+const open = ref(['places', 'password']);
 const steps = computed(() => {
   const v = s.value; if (!v) return [];
   const dests = (v.destinations || []).filter((d) => d.enabled !== false);
   const placed = dests.length > 0 && dests.every((d) => (d.type === 'folder' ? d.path : d.remote));
   return [
-    { i: 0, t: 'Where', done: placed },
-    { i: 1, t: 'Password', done: !!(ctx.password && ctx.password.exists) },
-    { i: 2, t: 'What', done: !!(v.sources && (v.sources.include_boot || v.sources.appdata_dir || ctx.appdata || (v.sources.extra_paths || []).length)) },
-    { i: 3, t: 'When', done: !!v.enabled && !!(v.schedule && v.schedule.backup) },
-    { i: 4, t: 'Boot flash', done: !!((v.second_flash && v.second_flash.enabled) || (v.flash_bundle && v.flash_bundle.enabled)), optional: true },
+    { i: 0, t: 'Where', panel: 'places', done: placed },
+    { i: 1, t: 'Password', panel: 'password', done: !!(ctx.password && ctx.password.exists), unknown: !ctx.password },
+    { i: 2, t: 'What', panel: 'sources', done: !!(v.sources && (v.sources.include_boot || v.sources.appdata_dir || ctx.appdata || (v.sources.extra_paths || []).length)) },
+    { i: 3, t: 'When', panel: 'schedule', done: !!v.enabled && !!(v.schedule && v.schedule.backup) },
+    { i: 4, t: 'Boot flash', panel: 'flash', done: !!((v.second_flash && v.second_flash.enabled) || (v.flash_bundle && v.flash_bundle.enabled)), optional: true },
   ];
 });
-function openStep(i) { if (!open.value.includes(i)) open.value = [...open.value, i]; }
+function openStep(panel) { if (!open.value.includes(panel)) open.value = [...open.value, panel]; }
 function applyImport(obj) {   // fill the form in place so every panel keeps its reference
   const v = shape(obj); Object.keys(s.value).forEach((k) => delete s.value[k]); Object.assign(s.value, v);
   if (!s.value.version) s.value.version = 2;
@@ -150,12 +150,24 @@ async function load() {
       get(fetchContainers, (r) => { ctx.containers = r.containers || []; }),
       get(fetchDisks, (r) => { ctx.disks = r.disks || []; ctx.bootUsed = r.boot_used_bytes || 0; }),
       get(fetchSizes, (r) => { ctx.sizes = r; }),
-      get(passwordStatus, (r) => { ctx.password = r; }),
+      loadPassword(),
       get(resticInfo, (r) => { ctx.restic = r; }),
       get(fetchStatus, (r) => { ctx.status = r; }),
       get(fetchAppdata, async (r) => { ctx.appdata = r.appdata; const l = await listFolder(r.appdata); ctx.appdataDirs = l.dirs || []; }),
     ]);
   } catch (e) { loadError.value = `Could not load the settings: ${e.message || e}`; }
+}
+
+// only a real yes or no counts: a missing answer must never read as "no password"
+async function loadPassword() {
+  ctx.passwordError = '';
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const r = await passwordStatus();
+      if (r && typeof r.exists === 'boolean') { ctx.password = r; return; }
+      ctx.passwordError = 'the NAS gave an unexpected answer';
+    } catch (e) { ctx.passwordError = String(e.message || e); }
+  }
 }
 
 async function save() {

@@ -5,8 +5,8 @@
 #             add it back. rclone goes first: programs stuck on a frozen mount leave mergerfs no thread to take the drop
 #   release   let paused apps run again now (the cloud stays dropped)
 #   off       put everything back (cloud in the pool, apps running) before the job is switched off
-# media.rescue_mode: alert (default: only tell) | auto (act) | off. media.rescue_hold: apps to pause; unset = every app
-# using the library except the players. The pool is changed only while it runs: MOS's saved settings are never touched.
+# media.rescue_mode: alert (default: only tell) | auto (act) | off. media.rescue_apps: {name: true|false}, the user's choice per app;
+# an app with no choice is paused unless it is a player. The pool is changed only while it runs: MOS's saved settings are never touched.
 # rclone is restarted with the command it was running with, recorded while it was healthy.
 # Nothing here may touch the cloud mount or the pool in a way that can block this script.
 # Overrides for tests: MRB_RESCUE_DIR, MRB_PROC, MRB_DOCKER, MRB_RESCUE_WAIT, MRB_RESCUE_RETRY.

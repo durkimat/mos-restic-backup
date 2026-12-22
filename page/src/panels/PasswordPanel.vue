@@ -15,10 +15,15 @@
       <v-btn v-else size="small" class="mr-2" :loading="busy === 'show'" @click="show">Show password</v-btn>
       <v-btn size="small" variant="outlined" @click="changing = !changing">Change password</v-btn>
     </template>
-    <template v-else>
+    <template v-else-if="ctx.password">
       <v-alert type="warning" variant="tonal" density="compact" class="mb-3">No password is set yet. Set one before the first backup.</v-alert>
       <v-btn size="small" @click="changing = true">Set a password</v-btn>
     </template>
+    <template v-else-if="ctx.passwordError">
+      <v-alert type="info" variant="tonal" density="compact" class="mb-3" data-test="password-unknown">Could not check the password ({{ ctx.passwordError }}).</v-alert>
+      <v-btn size="small" variant="outlined" data-test="password-retry" @click="ctx.loadPassword()">Try again</v-btn>
+    </template>
+    <div v-else class="text-body-2" data-test="password-checking"><v-progress-circular indeterminate size="16" width="2" class="mr-2" />Checking the password…</div>
 
     <v-card v-if="changing" variant="outlined" class="pa-4 mt-4">
       <h4 class="mb-2">{{ ctx.password && ctx.password.exists ? 'Change the password' : 'Set the password' }}</h4>

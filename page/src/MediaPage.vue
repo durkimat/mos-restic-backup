@@ -182,16 +182,18 @@ const RESCUE = {
 };
 const rescue = computed(() => (status.value.media && status.value.media.rescue) || null);
 const held = computed(() => (rescue.value && rescue.value.held) || []);
-const chosenMode = ref(null); const chosenHold = ref(null); const savedHold = ref(null);
+const chosenMode = ref(null); const picks = ref({}); const oldList = ref(null);   // oldList: the fixed list earlier versions saved
 const rescueMode = computed(() => chosenMode.value || (rescue.value && rescue.value.mode) || 'alert');
 const apps = computed(() => (status.value.media && status.value.media.watch && status.value.media.watch.apps) || []);
-const holds = (name) => { const list = chosenHold.value || savedHold.value; return list ? list.includes(name) : !isPlayer(name); };
+const holds = (name) => (name in picks.value ? picks.value[name] : oldList.value ? oldList.value.includes(name) : !isPlayer(name));
 async function setRescue(v) { try { await changeSettings((m) => { m.rescue_mode = v; }); chosenMode.value = v; note.value = { ok: true, text: `Saved: ${RESCUE[v].title}.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } }
 async function setHold(name, on) {
-  const list = apps.value.map((a) => a.name).filter((n) => (n === name ? on : holds(n)));
-  try { await changeSettings((m) => { m.rescue_hold = list; }); chosenHold.value = list; note.value = { ok: true, text: 'Saved.' }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; }
+  // an old fixed list is turned into per-app choices for the apps on screen
+  const next = oldList.value ? Object.fromEntries(apps.value.map((a) => [a.name, holds(a.name)])) : { ...picks.value };
+  next[name] = on;
+  try { await changeSettings((m) => { m.rescue_apps = { ...m.rescue_apps, ...next }; delete m.rescue_hold; }); picks.value = next; oldList.value = null; note.value = { ok: true, text: 'Saved.' }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; }
 }
-async function loadChoices() { try { const m = (await fetchSettings()).media || {}; savedHold.value = m.rescue_hold || null; chosenMode.value = m.rescue_mode || null; } catch { /* the defaults are shown */ } }
+async function loadChoices() { try { const m = (await fetchSettings()).media || {}; oldList.value = m.rescue_hold || null; picks.value = m.rescue_apps || {}; chosenMode.value = m.rescue_mode || null; } catch { /* the defaults are shown */ } }
 const boot = computed(() => (status.value.media && status.value.media.boot) || {});
 const managed = computed(() => !!boot.value.managed);
 const lastBoot = computed(() => boot.value.last || null);

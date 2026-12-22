@@ -69,12 +69,16 @@ cloud_only_files() {
   [ "$(jq -r '.media.check.only_cloud' "$STATUS_FILE" 2>/dev/null)" != 0 ]
 }
 hold_apps() {
-  local name image chosen
-  chosen=$(jq -c '.media.rescue_hold // null' "$MRB_CFG")
+  local name image pick old
+  old=$(jq -c '.media.rescue_hold // null' "$MRB_CFG")   # the fixed list earlier versions saved
   while IFS=$'\t' read -r name image; do
     [ -n "$name" ] || continue
-    if [ "$chosen" = null ]; then [[ "${name,,} ${image,,}" =~ jellyfin|plex|emby ]] && continue
-    else jq -e --arg n "$name" 'index($n) != null' <<< "$chosen" >/dev/null || continue; fi
+    pick=$(jq -r --arg n "$name" '.media.rescue_apps[$n] | if . == null then "" else tostring end' "$MRB_CFG")
+    if [ "$pick" = false ]; then continue
+    elif [ "$pick" != true ]; then   # no choice made for this app
+      if [ "$old" = null ]; then [[ "${name,,} ${image,,}" =~ jellyfin|plex|emby ]] && continue
+      else jq -e --arg n "$name" 'index($n) != null' <<< "$old" >/dev/null || continue; fi
+    fi
     st_set '.held=((.held // []) + [$n] | unique)' --arg n "$name"   # recorded first, so a slow pause is still undone later
     if timeout -k 5 30 "$DK" pause "$name" >/dev/null 2>&1; then log "paused $name"; else log "could not pause $name"; fi
   done < <(pool_apps)

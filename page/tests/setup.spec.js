@@ -47,6 +47,32 @@ describe('Setup page', () => {
     const problems = done(); expect(problems, problems.join('\n')).toEqual([]);
     w.unmount();
   });
+  it('each numbered button opens the section with that number', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises();
+    const chips = [...document.querySelectorAll('[data-test=steps] .v-chip')];
+    const groups = ['grp-places', 'grp-password', 'grp-sources', 'grp-schedule', 'grp-flash'];
+    for (let i = 0; i < chips.length; i += 1) {
+      w.vm.$.setupState.open = []; await flushPromises();
+      chips[i].click(); await flushPromises();
+      const opened = [...document.querySelectorAll('.v-expansion-panel--active')].map((p) => p.getAttribute('data-test'));
+      expect(opened).toEqual([groups[i]]);
+    }
+    w.unmount();
+  });
+  it('a password check that fails is not reported as "no password", and can be retried', async () => {
+    const real = global.fetch; let broken = true;
+    global.fetch = vi.fn(async (url, opts = {}) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      if (broken && body && body.args && body.args[0] === '--password-status') throw new Error('timed out');
+      return real(url, opts);
+    });
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await openAll();
+    expect(document.body.textContent).not.toContain('No password is set');
+    expect(document.querySelector('[data-test=password-unknown]').textContent).toContain('timed out');
+    broken = false; document.querySelector('[data-test=password-retry]').click(); await flushPromises(); await flushPromises();
+    expect(document.body.textContent).toContain('A password is set');
+    w.unmount();
+  });
   it('saving sends a version 2 payload with destinations and no old keys, then asks to apply', async () => {
     const w = mountIt(Setup); await flushPromises(); await flushPromises();
     w.vm.$.setupState.s.alerts.stale_hours = 40;            // make a change

@@ -88,7 +88,8 @@ describe('media rescue', () => {
     expect(saved().rescue_mode).toBe('auto');
     expect(q('[data-test=hold-jellyfin] input').checked).toBe(false); expect(q('[data-test=hold-holyarrs] input').checked).toBe(true);
     await click(q('[data-test=hold-jellyfin] input')); await flushPromises(); await flushPromises();
-    expect(saved().rescue_hold).toEqual(['jellyfin', 'holyarrs']);
+    expect(saved().rescue_apps).toEqual({ jellyfin: true });   // only what was chosen: apps added later keep the default
+    expect(saved().rescue_hold).toBeUndefined();
   });
 });
 
