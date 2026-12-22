@@ -57,7 +57,7 @@ describe('Setup page', () => {
       expect([...document.querySelectorAll('[data-test^=grp-]')].map((e) => e.getAttribute('data-test'))).toEqual(['grp-' + id]);
       expect(w.emitted('section').pop()).toEqual([id]);
     }
-    await go(w, 'schedule'); expect(document.querySelectorAll('[data-test=grp-schedule] .v-card').length).toBe(1);
+    await go(w, 'schedule'); expect(document.querySelectorAll('[data-test=grp-schedule] .v-expansion-panel').length).toBeGreaterThan(0);
     w.unmount();
   });
   it('"Finish setting up" leads to what is missing and goes away when nothing is', async () => {
@@ -75,6 +75,15 @@ describe('Setup page', () => {
     const w = mountIt(Setup); await flushPromises(); await flushPromises();
     await visit(w);
     expect(document.querySelector('[data-test=save-bar]')).toBeNull();
+    w.unmount();
+  });
+  it('the undo point switches wait for Save, like the rest of Settings', async () => {
+    const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'undo');
+    const before = posts.length;
+    document.querySelector('[data-test=opt-backup] input').click(); await flushPromises();
+    expect(posts.length).toBe(before);
+    expect(document.querySelector('[data-test=save-bar]')).toBeTruthy();
+    expect(w.vm.$.setupState.s.snapshots.backup_source.enabled).toBe(true);
     w.unmount();
   });
   it('a password check that fails is not reported as "no password", and can be retried', async () => {

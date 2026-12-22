@@ -2,7 +2,7 @@
   <div data-test="apps">
     <v-alert v-if="u.error.value" type="error" variant="tonal" class="mb-4">{{ u.error.value }}</v-alert>
     <v-alert v-if="u.data.value && u.data.value.mos_auto_update" type="warning" variant="tonal" class="mb-4" data-test="mos-auto">
-      MOS's own automatic container update is switched on (Docker settings). It updates whole stacks without taking a snapshot first, so it bypasses the safety net here. Turn it off there and update from here instead.
+      MOS's own automatic container update is switched on (Docker settings). It updates whole stacks without taking an undo point first, so it bypasses the safety net here. Turn it off there and update from here instead.
     </v-alert>
     <v-alert v-for="(a, k) in updateAlerts" :key="k" type="warning" variant="tonal" class="mb-3" data-test="update-alert">{{ a.message }}</v-alert>
 
@@ -47,16 +47,14 @@
         </div>
         <div v-if="u.data.value && !shown.length" class="text-body-2" data-test="none">{{ filter === 'all' ? 'No apps found.' : 'Nothing to show here.' }}</div>
 
-        <div v-if="model.other.length && filter === 'all'" class="mt-4" data-test="other">
-          <h3 class="text-subtitle-1 mb-1">Other protected folders</h3>
-          <div class="text-caption mb-1">Folders with undo points that do not belong to one app.</div>
-          <div v-for="o in model.other" :key="o.id" class="text-body-2"><v-icon size="x-small" class="mr-1">mdi-folder-outline</v-icon>{{ o.name }} · {{ o.count }} undo point{{ o.count === 1 ? '' : 's' }}</div>
-        </div>
+        <button v-if="model.other.length && filter === 'all'" type="button" class="auto-row mt-3" data-test="other" @click="$emit('go', { tab: 'restore', path: 'restore/undo' })">
+          <span class="flex-grow-1">{{ model.other.length }} other folder{{ model.other.length === 1 ? ' has' : 's have' }} undo points</span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon>
+        </button>
 
         <button type="button" class="auto-row mt-3" data-test="auto-settings" @click="$emit('go', { tab: 'settings', path: 'settings/apps' })">
           <span class="flex-grow-1" data-test="auto-note">{{ autoText }}</span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </button>
-        <div v-if="u.data.value && u.data.value.history && u.data.value.history.length" class="text-caption mt-2" data-test="last-run">Recent: {{ u.data.value.history.slice(-3).map((h) => `${h.container} ${h.version_from || '?'} → ${h.version_to || '?'}`).join(', ') }}</div>
+        <div v-if="u.data.value && u.data.value.history && u.data.value.history.length" class="text-caption mt-2" data-test="last-run">Recent: {{ u.data.value.history.slice(0, 3).map(change).join(', ') }}</div>
       </v-col>
 
       <v-col v-if="selectedApp" cols="12" :md="wide ? 7 : 12">
@@ -91,10 +89,12 @@ const shown = computed(() => model.value.apps.filter((a) => filter.value === 'al
 const updatable = computed(() => model.value.apps.filter((a) => a.update.available && a.update.can).length);
 const waiting = computed(() => (model.value.ready ? `${model.value.ready} update${model.value.ready === 1 ? '' : 's'} waiting` : 'No updates waiting'));
 const updateAlerts = computed(() => Object.fromEntries(Object.entries((u.stat.value && u.stat.value.alerts) || {}).filter(([k]) => k.startsWith('update_'))));
+// the history is newest first; an image rebuilt under the same tag has nothing to show but its name
+const change = (h) => (h.version_from && h.version_to && h.version_from !== h.version_to ? `${h.container} ${h.version_from} → ${h.version_to}` : h.container);
 const autoText = computed(() => {
   const c = u.cfg.value; const r = u.stat.value && u.stat.value.updates && u.stat.value.updates.last_run;
   const on = c && c.updates && c.updates.enabled; const p = [];
-  if (r) { if (r.updated.length) p.push(`updated ${r.updated.join(', ')}`); if (r.rolled_back.length) p.push(`undone ${r.rolled_back.join(', ')}`); if (r.failed.length) p.push(`needs attention: ${r.failed.join(', ')}`); if (r.available.length) p.push(`${r.available.length} waiting`); }
+  if (r) { if (r.updated.length) p.push(`updated ${r.updated.join(', ')}`); if (r.rolled_back.length) p.push(`undone ${r.rolled_back.join(', ')}`); if (r.failed.length) p.push(`needs attention: ${r.failed.join(', ')}`); if (model.value.ready) p.push(`${model.value.ready} waiting`); }
   return `Daily update checks: ${on ? 'on' : 'off'}${r && p.length ? `. Last run ${ago(r.time)}: ${p.join('; ')}` : ''}`;
 });
 const undoColor = { ok: 'success', late: 'warning', off: 'grey', none: 'grey', wait: 'grey' };

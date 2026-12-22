@@ -93,7 +93,7 @@ function confirmAsk() { if (!ask.reason.trim()) return; commit(ask.path, ask.edi
 const stateText = (c) => ({ included: 'In the backup', partly: 'Partly in the backup', 'left-out': 'Left out', none: 'Not covered', managed: 'In the backup (managed elsewhere)', 'managed-off': 'Not in the backup (managed elsewhere)', contains: 'Contains folders that are backed up' }[c.state]);
 const stateIcon = (c) => ({ included: 'mdi-checkbox-marked', partly: 'mdi-minus-box', 'left-out': 'mdi-close-box-outline', none: 'mdi-checkbox-blank-outline', managed: c.partly ? 'mdi-minus-box' : 'mdi-checkbox-marked', 'managed-off': 'mdi-checkbox-blank-outline', contains: 'mdi-minus-box-outline' }[c.state]);
 const stateColor = (c) => ({ included: 'primary', partly: 'primary', 'left-out': 'warning', managed: 'grey', 'managed-off': 'grey', contains: 'primary' }[c.state]);
-const linkText = (l) => ({ boot: 'Change in This NAS', docker: 'Change in This NAS', apps: 'Change in App data' }[l]);
+const linkText = (l) => ({ boot: 'Change below', docker: 'Change below', apps: 'Change in App data' }[l]);
 // how much of a pool is in the backup: the sizes already measured for the app folders and extra folders that sit on it
 function coveredOn(mount) {
   let t = 0;

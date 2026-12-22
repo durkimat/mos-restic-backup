@@ -12,13 +12,13 @@
       <div class="text-body-2"><span v-if="app.version">Version <b>{{ app.version }}</b>. </span><span v-if="app.created">Image from {{ day(app.created) }}.</span>
         <a v-if="app.source && app.update.available" :href="app.source + '/releases'" target="_blank" rel="noopener" class="ml-1">What changed</a></div>
       <div v-if="app.reason" class="text-caption mt-1">{{ app.reason }}</div>
-      <div v-if="app.update.available && app.update.can" class="text-caption mt-1">A snapshot of its data is taken first and the old version is kept, so a bad update undoes itself.<span v-if="app.dependants.length"> Also stopped for a moment: {{ app.dependants.join(', ') }}.</span></div>
+      <div v-if="app.update.available && app.update.can" class="text-caption mt-1">An undo point of its data is taken first and the old version is kept, so a bad update undoes itself.<span v-if="app.dependants.length"> Also stopped for a moment: {{ app.dependants.join(', ') }}.</span></div>
       <div v-if="app.update.available && !app.update.can" class="text-caption text-warning mt-1" data-test="blocked">Cannot be updated here: {{ app.update.blocked }}.</div>
       <div class="d-flex flex-wrap mt-3" style="gap: 6px">
         <v-btn v-if="app.update.available && app.update.can" size="small" color="primary" variant="flat" :disabled="!!u.running.value" prepend-icon="mdi-arrow-up-bold-circle-outline" data-test="update" @click="$emit('update', app)">Update now</v-btn>
         <v-btn v-if="app.lastDone" size="small" variant="outlined" :disabled="!!u.running.value" prepend-icon="mdi-undo-variant" data-test="rollback" @click="openRollback">Undo the last update</v-btn>
       </div>
-      <div v-if="app.lastDone" class="text-caption mt-2" data-test="last-update">Last update {{ ago(app.lastDone.finished) }}: {{ app.lastDone.version_from || 'previous' }} → {{ app.lastDone.version_to || 'new' }}<b v-if="app.lastDone.state === 'failed'" class="text-error"> (it did not start properly)</b></div>
+      <div v-if="app.lastDone" class="text-caption mt-2" data-test="last-update">Last update {{ ago(app.lastDone.finished) }}: {{ app.lastDone.version_from && app.lastDone.version_from === app.lastDone.version_to ? `newer build of ${app.lastDone.version_to}` : `${app.lastDone.version_from || 'previous'} → ${app.lastDone.version_to || 'new'}` }}<b v-if="app.lastDone.state === 'failed'" class="text-error"> (it did not start properly)</b></div>
       <v-select :model-value="app.mode" :items="modeItems" density="compact" hide-details class="mt-3" label="When an update is available" :data-test="'mode-' + app.name" @update:model-value="u.setMode(app.name, $event)" />
       <div v-if="app.mode === 'auto' && app.mosNoAutoupdate" class="text-caption text-warning mt-1">MOS holds this one back (no_autoupdate), so it is only announced.</div>
     </v-card>
@@ -46,7 +46,7 @@
       <h3 class="text-subtitle-1 mb-1"><v-icon size="small" class="mr-1">mdi-history</v-icon>History</h3>
       <div v-if="!app.history.length" class="text-body-2">Nothing has been updated from here yet.</div>
       <div v-for="h in app.history" :key="h.id" class="row-item" data-test="history-row">
-        <div>{{ h.version_from || '?' }} → {{ h.version_to || '?' }}<span class="text-caption"> · {{ ago(h.finished) }}</span></div>
+        <div>{{ h.version_from && h.version_from === h.version_to ? `Newer build of ${h.version_to}` : `${h.version_from || 'previous'} → ${h.version_to || 'new'}` }}<span class="text-caption"> · {{ ago(h.finished) }}</span></div>
         <div class="d-flex align-center ga-2">
           <v-btn v-if="u.logOf(h).length" size="x-small" variant="text" data-test="history-log-toggle" @click="openLog = openLog === h.id ? '' : h.id">{{ openLog === h.id ? 'Hide log' : 'Show log' }}</v-btn>
           <v-chip size="x-small" variant="tonal" :color="{ ok: 'success', failed: 'error', rolled_back: 'info' }[h.state]">{{ { ok: 'updated', failed: 'did not start', rolled_back: 'rolled back', expired: 'old' }[h.state] || h.state }}</v-chip>

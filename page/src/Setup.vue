@@ -40,7 +40,7 @@
         <div v-if="current" :key="current" :data-test="'grp-' + current" style="min-width: 0">
           <div v-if="mdAndUp" class="d-flex align-center mb-3" style="gap: 4px"><h4>{{ labelOf(current) }}</h4><InfoButton v-if="ABOUT[current]" :key="current" :label="`About ${labelOf(current)}`">{{ ABOUT[current] }}</InfoButton></div>
           <UpdatesPanel v-if="current === 'apps'" :settings="s" />
-          <template v-else-if="current === 'undo'"><Snapshots part="rules" @saved="undoSaved" />
+          <template v-else-if="current === 'undo'"><UndoPanel :settings="s" />
             <v-btn variant="outlined" prepend-icon="mdi-folder-clock-outline" data-test="undo-browse" @click="$emit('go', 'restore/undo')">See the folders and get files back</v-btn></template>
           <DestinationsPanel v-else-if="current === 'places'" :settings="s" />
           <PasswordPanel v-else-if="current === 'password'" :settings="s" />
@@ -71,7 +71,7 @@
 import InfoButton from './panels/InfoButton.vue';
 import { ref, reactive, computed, provide, onMounted, watch } from 'vue';
 import { useDisplay } from 'vuetify';
-import Snapshots from './Snapshots.vue';
+import UndoPanel from './panels/UndoPanel.vue';
 import { fromCron, describe } from './lib/schedule.js';
 import DestinationsPanel from './panels/DestinationsPanel.vue';
 import PasswordPanel from './panels/PasswordPanel.vue';
@@ -161,11 +161,6 @@ function open(id) {
   picked.value = id; emit('section', id);
   if (!mdAndUp.value) root.value?.scrollIntoView?.({ block: 'start' });   // a phone swaps the list for the section: start at its top
 }
-// the undo point switches save by themselves; take them into the form so a later "Save and apply" does not undo them
-function undoSaved(sn) {
-  if (!s.value) return;
-  const before = JSON.parse(original.value); before.snapshots = sn; s.value.snapshots = JSON.parse(JSON.stringify(sn)); original.value = JSON.stringify(before);
-}
 function applyImport(obj) {   // fill the form in place so every panel keeps its reference
   const v = shape(obj); Object.keys(s.value).forEach((k) => delete s.value[k]); Object.assign(s.value, v);
   if (!s.value.version) s.value.version = 2;
@@ -191,6 +186,8 @@ function shape(v) {
   v.media = { enabled: false, ...(v.media || {}) };
   v.media.mode = v.media.mode || 'keep_both';
   v.media.dirs = v.media.dirs || ['movies', 'TV', 'music'];
+  v.snapshots = { enabled: false, auto_convert_new_apps: false, ...(v.snapshots || {}) };
+  v.snapshots.backup_source = { enabled: false, container_mode: 'pause', ...(v.snapshots.backup_source || {}) };
   v.boot_test = v.boot_test || { enabled: false };
   v.ui = { hidden_safeguards: [], snoozed: {}, ...(v.ui || {}) };
   return v;

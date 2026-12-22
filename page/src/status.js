@@ -170,9 +170,9 @@ export function scrubInfo(p, now = Date.now()) {
 const epochIso = (e) => (e ? new Date(e * 1000).toISOString() : null);
 export function snapshotHealth(s) {
   const f = (s && s.features) || {};
-  if (!s || !f.snapshots) return { level: 'none', title: 'Snapshots are off', text: 'Instant restore points for your app folders. Set them up in Settings, Undo points.', rows: [], reasons: [] };
+  if (!s || !f.snapshots) return { level: 'none', title: 'Undo points are off', text: 'Instant copies of your app folders. Set them up in Settings, Undo points.', rows: [], reasons: [] };
   const sm = s.snapshots && s.snapshots.summary;
-  if (!sm) return { level: 'none', title: 'Waiting for the first snapshots', text: 'The snapshot job runs every hour.', rows: [], reasons: [] };
+  if (!sm) return { level: 'none', title: 'Waiting for the first undo points', text: 'The job runs every hour.', rows: [], reasons: [] };
   const reasons = []; let level = 'ok';
   const bump = (l, why) => { reasons.push(why); if (l === 'bad' || (l === 'warn' && level === 'ok')) level = l; };
   const rows = (sm.policies || []).filter((p) => p.enabled !== false).map((p) => {
@@ -180,21 +180,21 @@ export function snapshotHealth(s) {
     const iso = epochIso(p.newest_epoch); const age = ageHours(iso, s.now); const every = p.every_hours || 6;
     const r = { id: p.id, name, path: p.path, count: p.count || 0, newest: iso };
     if (!p.is_subvolume) { r.level = 'warn'; r.text = 'Not a subvolume yet: convert it to protect it'; }
-    else if (!iso) { r.level = 'none'; r.text = 'No snapshot yet'; }
-    else if (age > Math.max(3, every * 2.5)) { r.level = 'warn'; r.text = `No new snapshot for ${Math.round(age)} hours`; }
+    else if (!iso) { r.level = 'none'; r.text = 'No undo point yet'; }
+    else if (age > Math.max(3, every * 2.5)) { r.level = 'warn'; r.text = `No new undo point for ${Math.round(age)} hours`; }
     else { r.level = 'ok'; r.text = `Latest ${ago(iso, s.now)}, ${r.count} kept`; }
     if (r.level === 'warn') bump('warn', `${name}: ${r.text}`);
     return r;
   });
-  if (!rows.length) bump('warn', 'No folder has scheduled snapshots yet');
+  if (!rows.length) bump('warn', 'No folder has scheduled undo points yet');
   (sm.pools || []).forEach((p) => {
     if (p.device_errors > 0) bump('bad', `${p.mount}: the disks report errors (${p.device_errors} counters are not zero)`);
     const sc = scrubInfo(p, s.now ? new Date(s.now).getTime() : Date.now());
     if (sc.level === 'bad') bump('bad', `${p.mount}: ${sc.text}`); else if (sc.level === 'warn') bump('warn', `${p.mount}: ${sc.text}`);
-    if (p.free_percent != null && p.free_percent < 10) bump('warn', `${p.mount} has only ${p.free_percent}% free: snapshots are paused`);
+    if (p.free_percent != null && p.free_percent < 10) bump('warn', `${p.mount} has only ${p.free_percent}% free: undo points are paused`);
   });
   const newest = rows.map((r) => r.newest).filter(Boolean).sort().pop();
-  return { level, title: level === 'ok' ? 'Snapshots are healthy' : 'Snapshots need attention', text: newest ? `${rows.length} folder${rows.length === 1 ? '' : 's'} protected, newest snapshot ${ago(newest, s.now)}` : '', rows, reasons, newest };
+  return { level, title: level === 'ok' ? 'Undo points are healthy' : 'Undo points need attention', text: newest ? `${rows.length} folder${rows.length === 1 ? '' : 's'} protected, newest undo point ${ago(newest, s.now)}` : '', rows, reasons, newest };
 }
 
 export const levelColor = { ok: 'success', warn: 'warning', bad: 'error', none: 'grey', run: 'info' };

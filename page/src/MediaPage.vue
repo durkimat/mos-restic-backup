@@ -31,7 +31,6 @@
             <div class="tile-main">{{ r.fact }}</div>
           </div>
         </div>
-        <v-select class="mt-3 limit" density="compact" variant="outlined" hide-details label="Warn when a day's deletions reach" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
       </v-card>
 
       <div class="cards mb-3">
@@ -87,6 +86,7 @@
               </v-list>
             </v-menu>
           </div>
+          <v-select class="mt-3" density="compact" variant="outlined" hide-details label="Warn when a day's deletions reach" :items="limitItems" :model-value="limit" data-test="delete-limit" @update:model-value="setLimit" />
         </v-card>
 
         <v-card class="pa-3" data-test="rescue-card">

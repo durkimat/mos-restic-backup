@@ -1,95 +1,48 @@
 <template>
   <div>
-    <div v-if="part !== 'folders'" class="d-flex align-center mb-2" style="gap: 4px">
-      <span class="text-body-2">Instant copies of a folder, for quick undo. Changes here save at once.</span>
-      <InfoButton label="About undo points">An undo point (its technical name is a snapshot) is an instant, frozen copy of a folder. It costs almost no space until files change, so you can keep many. Use them to get back a deleted file or undo a bad app update in seconds. They live on the same disks as the folder, so they do not replace your backups: if a disk dies, only the backups help.</InfoButton>
-    </div>
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">{{ error }}</v-alert>
     <v-alert v-if="list && !list.pools.length" type="info" variant="tonal" class="mb-4" data-test="no-btrfs">
       None of your storage pools can take snapshots (they need the btrfs filesystem). Nothing here is needed on those pools.
     </v-alert>
 
-    <!-- options -->
-    <v-card v-if="part !== 'folders'" class="pa-4 mb-4" data-test="options">
-      <div class="d-flex align-center mb-1" style="gap: 4px">
-        <div class="flex-grow-1"><v-switch v-model="opt.enabled" color="primary" density="compact" hide-details label="Keep undo points of my app folders, on a schedule" data-test="opt-enabled" @update:model-value="saveOpts" /></div>
-        <InfoButton label="About scheduled undo points">Every hour the NAS takes an undo point of each folder below when one is due, and removes old ones by the schedule you set for that folder.</InfoButton>
-      </div>
-      <div class="d-flex align-center mb-1" style="gap: 4px">
-        <div class="flex-grow-1"><v-switch v-model="opt.backup" color="primary" density="compact" hide-details label="Back up from an undo point, so my apps never need stopping" data-test="opt-backup" @update:model-value="saveOpts" /></div>
-        <InfoButton label="About backing up from an undo point">The nightly backup copies from a frozen undo point, so apps keep running. Folders that cannot be snapshotted are backed up the old way.</InfoButton>
-      </div>
-      <div v-if="opt.backup" class="d-flex align-center mb-1" style="gap: 4px">
-        <div class="flex-grow-1"><v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" /></div>
-        <InfoButton label="About stopping apps">Paused: frozen for the second the undo point takes, then they carry on. Left running: the copy is as if the power had failed, which databases cope with. Stopped: stopped for the whole backup.</InfoButton>
-      </div>
-      <div class="d-flex align-center mb-1" style="gap: 4px">
-        <div class="flex-grow-1"><v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" /></div>
-        <InfoButton label="About protecting new app folders">The hourly job looks for new app folders, so a new app is picked up within the hour, not straight away. Its folder is converted (that app restarts once) and gets the standard undo-point schedule. If a backup is running at that moment it waits for the next hour.</InfoButton>
-      </div>
-      <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
-    </v-card>
+    <v-alert v-for="p in fullPools" :key="p.mount" type="warning" variant="tonal" density="compact" class="mb-3">{{ p.mount }} has only {{ p.free_percent }}% free, so new undo points are paused.</v-alert>
 
-    <div v-if="part !== 'rules'">
-    <!-- pools -->
-    <v-row v-if="list && list.pools.length" class="mb-1">
-      <v-col v-for="p in list.pools" :key="p.mount" cols="12" md="6">
-        <v-card class="pa-4 h-100" data-test="pool">
-          <div class="d-flex align-center mb-1">
-            <v-icon :color="poolLevel(p)" size="small" class="mr-2">mdi-circle</v-icon><strong>{{ p.mount }}</strong>
-            <v-spacer /><span class="text-caption">{{ p.free_percent }}% free</span>
-          </div>
-          <v-progress-linear :model-value="100 - p.free_percent" :color="p.free_percent < 10 ? 'warning' : 'primary'" height="6" rounded class="mb-2" />
-          <div class="text-body-2">Disk error counters: <b>{{ p.device_errors ? `${p.device_errors} not zero` : 'all zero' }}</b></div>
-          <div class="d-flex align-center flex-wrap" style="gap: 6px">
-            <span class="text-body-2">Disk check (scrub):</span>
-            <v-chip v-if="scrub(p).running" size="x-small" color="info" variant="tonal">Running</v-chip>
-            <v-chip v-else-if="scrub(p).overdue" size="x-small" color="warning" variant="tonal" data-test="scrub-due">Due</v-chip>
-            <v-chip v-else-if="scrub(p).errors" size="x-small" color="error" variant="tonal">Problems found</v-chip>
-          </div>
-          <div class="text-body-2" data-test="scrub-last">{{ scrub(p).last ? `Last run ${when(scrub(p).last / 1000)}${scrub(p).duration ? ' (took ' + scrub(p).duration + ')' : ''}: ${p.scrub.summary || p.scrub.status}` : 'Never run' }}</div>
-          <div class="text-body-2" data-test="scrub-next">{{ scrub(p).scheduled ? `${scrub(p).scheduleText}${scrub(p).next ? ', next ' + when(scrub(p).next.getTime() / 1000) : ''}` : 'No scrub is scheduled.' }} <span class="text-caption">(set in the MOS pool settings)</span></div>
-          <div v-if="scrub(p).level === 'warn' || scrub(p).level === 'bad'" class="text-caption mt-1" :class="scrub(p).level === 'bad' ? 'text-error' : 'text-warning'">{{ scrub(p).text }}</div>
-        </v-card>
-      </v-col>
-    </v-row>
-
-    <!-- folders with snapshots -->
+    <!-- folders with undo points -->
     <h3 class="text-subtitle-1 mb-2">Folders with undo points</h3>
-    <v-row>
-      <v-col v-for="p in policies" :key="p.id" cols="12" md="6">
-        <v-card class="pa-4 h-100" data-test="policy">
-          <div class="d-flex align-center mb-1">
-            <v-icon :color="levelColor[p.level]" size="small" class="mr-2">mdi-circle</v-icon>
-            <strong>{{ p.name }}</strong><v-spacer />
-            <v-chip v-if="p.enabled === false" size="x-small" variant="tonal">paused</v-chip>
-          </div>
-          <div class="text-caption mb-1" style="word-break: break-all">{{ p.path }}</div>
-          <div class="text-body-2">{{ p.text }}</div>
+    <v-expansion-panels v-if="policies.length" variant="accordion" multiple>
+      <v-expansion-panel v-for="p in policies" :key="p.id" eager data-test="policy">
+        <v-expansion-panel-title>
+          <v-icon :color="levelColor[p.level]" size="small" class="mr-3" :aria-label="p.level">mdi-circle</v-icon>
+          <span class="flex-grow-1" style="min-width: 0"><strong class="path">{{ p.name }}</strong><span class="d-block text-caption">{{ p.text }}{{ p.enabled === false ? ' (paused)' : '' }}</span></span>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <div class="text-caption path mb-1">{{ p.path }}</div>
           <div class="text-caption mb-2">Every {{ p.every_hours }} h · keeps {{ keepText(p.keep) }}</div>
-          <template v-if="p.is_subvolume">
-            <v-btn size="small" variant="outlined" class="mr-1" :loading="busy === 'now' + p.id" @click="snapNow(p)">Snapshot now</v-btn>
-            <v-btn size="small" color="primary" variant="tonal" class="mr-1" prepend-icon="mdi-backup-restore" data-test="open-restore" @click="rd = { policy: p }">Get files back</v-btn>
-            <v-btn size="small" variant="text" icon="mdi-cog-outline" title="Schedule and settings" data-test="open-policy" @click="openPolicy(p)" />
-          </template>
-          <v-btn v-else size="small" color="warning" variant="tonal" @click="openConvert(p.path, false)">Convert it first</v-btn>
+          <div class="d-flex flex-wrap" style="gap: 8px">
+            <template v-if="p.is_subvolume">
+              <v-btn color="primary" variant="tonal" prepend-icon="mdi-backup-restore" data-test="open-restore" @click="rd = { policy: p }">Get files back</v-btn>
+              <v-btn variant="outlined" :loading="busy === 'now' + p.id" @click="snapNow(p)">Take one now</v-btn>
+              <v-btn variant="text" prepend-icon="mdi-cog-outline" data-test="open-policy" @click="openPolicy(p)">Schedule</v-btn>
+            </template>
+            <v-btn v-else color="warning" variant="tonal" @click="openConvert(p.path, false)">Convert it first</v-btn>
+          </div>
           <div v-if="notes[p.id]" class="text-caption mt-2" :class="notes[p.id].ok ? 'text-success' : 'text-error'">{{ notes[p.id].text }}</div>
-        </v-card>
-      </v-col>
-      <v-col v-if="list && !policies.length" cols="12"><v-alert type="info" variant="tonal">No folder has scheduled snapshots yet. Convert an app folder below, or add a folder.</v-alert></v-col>
-    </v-row>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
+    <v-alert v-else-if="list" type="info" variant="tonal">No folder has scheduled undo points yet. Convert an app folder below, or add a folder.</v-alert>
 
     <!-- not yet protected -->
     <h3 class="text-subtitle-1 mt-4 mb-2">App folders without undo points</h3>
     <v-card class="pa-2 mb-2">
-      <div v-if="list && list.unconverted.length && opt.auto" class="pa-3 pb-0 text-body-2" data-test="auto-note">Automatic protection is on: these are converted by the hourly job within the hour (waiting for the next run).</div>
+      <div v-if="list && list.unconverted.length && auto" class="pa-3 pb-0 text-body-2" data-test="auto-note">Automatic protection is on: these are converted by the hourly job within the hour (waiting for the next run).</div>
       <div v-if="list && list.unconverted.length">
         <div v-for="u in list.unconverted" :key="u" class="row-item" data-test="unconverted">
           <div class="row-text"><strong>{{ u.split('/').pop() }}</strong><div class="text-caption path">{{ u }}</div></div>
           <v-btn size="small" variant="outlined" data-test="convert" @click="openConvert(u, true)">Protect it...</v-btn>
         </div>
       </div>
-      <div v-else class="pa-3 text-body-2">Every folder in your app data folder already has snapshots.</div>
+      <div v-else class="pa-3 text-body-2">Every folder in your app data folder already has undo points.</div>
     </v-card>
     <v-btn size="small" variant="outlined" prepend-icon="mdi-folder-plus-outline" @click="addPicker = true">Add another folder...</v-btn>
 
@@ -106,20 +59,20 @@
     </template>
     <template v-if="list && list.unmanaged.length">
       <h3 class="text-subtitle-1 mt-6 mb-2">Undo points no schedule looks after</h3>
-      <v-card class="pa-3 text-body-2"><div v-for="u in list.unmanaged" :key="u.id">{{ u.id }}: {{ u.count }} snapshot(s) in {{ u.mount }}/.snapshots/rollback/{{ u.id }}</div></v-card>
+      <v-card class="pa-3 text-body-2"><div v-for="u in list.unmanaged" :key="u.id">{{ u.id }}: {{ u.count }} undo point(s) in {{ u.mount }}/.snapshots/rollback/{{ u.id }}</div></v-card>
     </template>
 
-    </div>
+    <v-btn variant="text" size="small" class="mt-3" prepend-icon="mdi-harddisk" data-test="to-disks" @click="$emit('go', 'home/disks')">Disk checks are on the Disks page</v-btn>
 
-    <FolderPicker v-model="addPicker" start="/mnt" title="Choose a folder to protect with snapshots" @select="addFolder" />
+    <FolderPicker v-model="addPicker" start="/mnt" title="Choose a folder to protect with undo points" @select="addFolder" />
 
     <!-- convert dialog -->
     <v-dialog v-model="conv.open" max-width="640" persistent :fullscreen="xs">
       <v-card class="pa-4" data-test="convert-dialog">
-        <h3 class="mb-2">Protect {{ conv.path.split('/').pop() }} with snapshots</h3>
+        <h3 class="mb-2">Protect {{ conv.path.split('/').pop() }} with undo points</h3>
         <v-progress-linear v-if="conv.loading" indeterminate class="mb-2" />
         <template v-if="conv.plan">
-          <p class="text-body-2 mb-2">To take snapshots, this folder has to become a <b>subvolume</b>. It looks and works exactly the same. It takes a few seconds: the data is not copied, only shared.</p>
+          <p class="text-body-2 mb-2">To take undo points, this folder has to become a <b>subvolume</b>. It looks and works exactly the same. It takes a few seconds: the data is not copied, only shared.</p>
           <ul class="text-body-2 mb-2 pl-4">
             <li>Size: <b>{{ bytes(conv.plan.size_bytes) }}</b>, {{ conv.plan.items.toLocaleString() }} items</li>
             <li v-if="conv.plan.apps.length">These apps are stopped for the swap and started again: <b>{{ conv.plan.apps.join(', ') }}</b></li>
@@ -128,7 +81,7 @@
           </ul>
           <v-alert v-for="b in conv.plan.blockers" :key="b" type="error" variant="tonal" density="compact" class="mb-1">{{ b }}</v-alert>
           <v-alert v-for="w in conv.plan.warnings" :key="w" type="warning" variant="tonal" density="compact" class="mb-1">{{ w }}</v-alert>
-          <v-checkbox v-if="conv.plan.ok" v-model="conv.policy" density="compact" hide-details label="Also take snapshots automatically (every 6 hours, keeping a week or two)" />
+          <v-checkbox v-if="conv.plan.ok" v-model="conv.policy" density="compact" hide-details label="Also take undo points automatically (every 6 hours, keeping a week or two)" />
         </template>
         <v-alert v-if="conv.result" :type="conv.result.state === 'ok' ? 'success' : 'error'" variant="tonal" class="mt-2" data-test="convert-result">{{ conv.result.message }}</v-alert>
         <div class="d-flex mt-3"><v-spacer />
@@ -155,19 +108,19 @@
     <!-- policy dialog -->
     <v-dialog :model-value="!!pd" max-width="560" persistent :fullscreen="xs">
       <v-card v-if="pd" class="pa-4" data-test="policy-dialog">
-        <h3 class="mb-2">Snapshots of {{ pd.name }}</h3>
-        <v-switch v-model="pd.enabled" color="primary" density="compact" hide-details label="Take snapshots on a schedule" />
+        <h3 class="mb-2">Undo points of {{ pd.name }}</h3>
+        <v-switch v-model="pd.enabled" color="primary" density="compact" hide-details label="Take undo points on a schedule" />
         <v-select v-model="pd.every_hours" :items="everyItems" density="compact" hide-details label="Take one every" class="mt-2" />
-        <div class="text-caption mt-3 mb-1">Keep (the newest snapshot of each period is kept):</div>
+        <div class="text-caption mt-3 mb-1">Keep (the newest one of each period is kept):</div>
         <div class="d-flex flex-wrap" style="gap: 12px">
           <v-text-field v-for="k in keepKeys" :key="k.key" v-model.number="pd.keep[k.key]" type="number" min="0" density="compact" hide-details :label="k.label" style="max-width: 130px" />
         </div>
-        <div class="text-caption mt-2">Snapshots you take by hand are never removed automatically.</div>
-        <v-expansion-panels variant="accordion" class="mt-3"><v-expansion-panel title="Stop snapshots and delete them">
+        <div class="text-caption mt-2">Undo points you take by hand are never removed automatically.</div>
+        <v-expansion-panels variant="accordion" class="mt-3"><v-expansion-panel title="Stop undo points and delete them">
           <v-expansion-panel-text>
-            <p class="text-body-2 mb-2">Removes all {{ pd.count }} snapshots of this folder and stops the schedule. The folder itself is not touched.</p>
+            <p class="text-body-2 mb-2">Removes all {{ pd.count }} undo points of this folder and stops the schedule. The folder itself is not touched.</p>
             <v-text-field v-model="pd.confirm" density="compact" hide-details label="Type DELETE to confirm" style="max-width: 240px" />
-            <v-btn class="mt-2" size="small" color="error" variant="tonal" :disabled="pd.confirm !== 'DELETE'" :loading="pd.busy" @click="dropPolicy">Delete snapshots</v-btn>
+            <v-btn class="mt-2" size="small" color="error" variant="tonal" :disabled="pd.confirm !== 'DELETE'" :loading="pd.busy" @click="dropPolicy">Delete undo points</v-btn>
           </v-expansion-panel-text>
         </v-expansion-panel></v-expansion-panels>
         <v-alert v-if="pd.note" type="error" variant="tonal" density="compact" class="mt-2">{{ pd.note }}</v-alert>
@@ -186,68 +139,50 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useDisplay } from 'vuetify';
 import FolderPicker from './panels/FolderPicker.vue';
-import InfoButton from './panels/InfoButton.vue';
 import UndoRestore from './panels/UndoRestore.vue';
-import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor, scrubInfo } from './status.js';
+import { fetchSnapList, snapLs, subvolPlan, fetchSettings, saveSettings, doAction, ago, fmtBytes, levelColor } from './status.js';
 
-const list = ref(null); const settings = ref(null); const error = ref(''); const busy = ref(''); const notes = ref({}); const optNote = ref(null);
-const opt = reactive({ enabled: false, backup: false, mode: 'pause', auto: false });
+const list = ref(null); const settings = ref(null); const error = ref(''); const busy = ref(''); const notes = ref({}); 
+const auto = computed(() => !!(settings.value && settings.value.snapshots && settings.value.snapshots.auto_convert_new_apps));
 const addPicker = ref(false); const oldDlg = ref(null); const pd = ref(null); const rd = ref(null);
 const conv = reactive({ open: false, path: '', loading: false, plan: null, policy: true, running: false, result: null });
 const { xs } = useDisplay();
 const bytes = fmtBytes;
-const modeItems = [
-  { value: 'pause', title: 'Pause for about a second (recommended)' },
-  { value: 'live', title: 'Leave running' },
-  { value: 'stop', title: 'Stop for the whole backup (old way)' },
-];
 const everyItems = [1, 2, 3, 6, 12, 24].map((h) => ({ value: h, title: h === 1 ? 'hour' : h === 24 ? 'day' : `${h} hours` }));
 const keepKeys = [{ key: 'hourly', label: 'Latest hours' }, { key: 'daily', label: 'Days' }, { key: 'weekly', label: 'Weeks' }, { key: 'monthly', label: 'Months' }];
 const when = (e) => new Date(e * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const agoE = (e) => ago(new Date(e * 1000).toISOString());
 const keepText = (k) => [['hourly', 'hourly'], ['daily', 'daily'], ['weekly', 'weekly'], ['monthly', 'monthly']].filter(([key]) => k && k[key] > 0).map(([key, w]) => `${k[key]} ${w}`).join(', ') || 'nothing automatically';
-const scrub = (p) => scrubInfo(p);
-const poolLevel = (p) => { const l = scrub(p).level; return p.device_errors > 0 || l === 'bad' ? 'error' : p.free_percent < 10 || l === 'warn' ? 'warning' : 'success'; };
+const fullPools = computed(() => ((list.value && list.value.pools) || []).filter((p) => p.free_percent != null && p.free_percent < 10));
 
 const policies = computed(() => ((list.value && list.value.policies) || []).map((p) => {
   const age = p.newest_epoch ? (Date.now() / 1000 - p.newest_epoch) / 3600 : null; let level = 'ok'; let text;
   if (!p.is_subvolume) { level = 'warn'; text = 'This folder is not a subvolume yet, so it cannot be snapshotted.'; }
-  else if (age == null) { level = 'none'; text = 'No snapshot yet. The first one is taken within the hour.'; }
-  else if (p.enabled !== false && age > Math.max(3, (p.every_hours || 6) * 2.5)) { level = 'warn'; text = `No new snapshot for ${Math.round(age)} hours. Latest: ${agoE(p.newest_epoch)}.`; }
-  else text = `Latest snapshot ${agoE(p.newest_epoch)}. ${p.count} kept.`;
+  else if (age == null) { level = 'none'; text = 'No undo point yet. The first one is taken within the hour.'; }
+  else if (p.enabled !== false && age > Math.max(3, (p.every_hours || 6) * 2.5)) { level = 'warn'; text = `No new undo point for ${Math.round(age)} hours. Latest: ${agoE(p.newest_epoch)}.`; }
+  else text = `Newest ${agoE(p.newest_epoch)}. ${p.count} kept.`;
   return { ...p, name: p.path.split('/').filter(Boolean).pop(), level, text };
 }));
 
-const props = defineProps({ focus: { type: String, default: '' }, part: { type: String, default: '' } });   // '' = both, 'rules' = the switches, 'folders' = the rest
-const emit = defineEmits(['saved']);
+const props = defineProps({ focus: { type: String, default: '' } });
+defineEmits(['go']);
 let timer; let focused = false;
 async function load() {
   try {
     const [l, s] = await Promise.all([fetchSnapList(), fetchSettings()]);
     list.value = l; settings.value = s; error.value = '';
-    const sn = s.snapshots || {};
     // arriving from an app's page: open that folder's schedule straight away
     if (props.focus && !focused && !pd.value) { const p = policies.value.find((x) => x.id === props.focus); if (p) { focused = true; openPolicy(p); } }
-    Object.assign(opt, { enabled: !!sn.enabled, backup: !!(sn.backup_source && sn.backup_source.enabled), mode: (sn.backup_source && sn.backup_source.container_mode) || 'pause', auto: !!sn.auto_convert_new_apps });
-  } catch (e) { error.value = `Could not read the snapshots: ${e.message || e}`; }
+  } catch (e) { error.value = `Could not read the undo points: ${e.message || e}`; }
 }
 async function mutate(fn) {
   const cur = await fetchSettings(); cur.snapshots = cur.snapshots || {}; fn(cur.snapshots);
-  await saveSettings(cur); settings.value = cur; emit('saved', cur.snapshots);
-}
-async function saveOpts() {
-  try {
-    await mutate((sn) => {
-      sn.enabled = opt.enabled; sn.auto_convert_new_apps = opt.auto;
-      sn.backup_source = { ...(sn.backup_source || {}), enabled: opt.backup, container_mode: opt.mode };
-    });
-    optNote.value = { ok: true, text: 'Saved.' };
-  } catch (e) { optNote.value = { ok: false, text: `Could not save: ${e.message || e}` }; }
+  await saveSettings(cur); settings.value = cur;
 }
 async function act(action, label, timeout) { return doAction(await fetchSettings(), action, label, timeout || 600000); }
 async function snapNow(p) {
   busy.value = `now${p.id}`;
-  try { const r = await act({ type: 'snapshot_create', policy: p.id }, 'Snapshot'); notes.value = { ...notes.value, [p.id]: { ok: r.state === 'ok', text: r.message } }; } catch (e) { notes.value = { ...notes.value, [p.id]: { ok: false, text: String(e.message || e) } }; }
+  try { const r = await act({ type: 'snapshot_create', policy: p.id }, 'Undo point'); notes.value = { ...notes.value, [p.id]: { ok: r.state === 'ok', text: r.message } }; } catch (e) { notes.value = { ...notes.value, [p.id]: { ok: false, text: String(e.message || e) } }; }
   busy.value = ''; load();
 }
 // ---- convert ----
@@ -292,7 +227,7 @@ async function dropPolicy() {
   const d = pd.value; d.busy = true; d.note = '';
   try {
     const p = list.value.policies.find((x) => x.id === d.id);
-    for (const sn of p.snapshots) { const r = await act({ type: 'snapshot_delete', policy: d.id, snapshot: sn.name }, 'Delete snapshot'); if (r.state !== 'ok') throw new Error(r.message); }
+    for (const sn of p.snapshots) { const r = await act({ type: 'snapshot_delete', policy: d.id, snapshot: sn.name }, 'Delete undo point'); if (r.state !== 'ok') throw new Error(r.message); }
     await mutate((sn) => { sn.policies = (sn.policies || []).filter((x) => x.id !== d.id); });
     pd.value = null; load();
   } catch (e) { d.note = String(e.message || e); d.busy = false; }

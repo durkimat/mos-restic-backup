@@ -41,7 +41,7 @@ describe('backup tree', () => {
   it('shows the boot flash and docker state as managed rows and the pools as roots', async () => {
     mountTree(); await flushPromises(); await flushPromises();
     expect(row('Boot flash').dataset.state).toBe('managed');
-    expect(row('Boot flash').textContent).toContain('Change in This NAS');
+    expect(row('Boot flash').textContent).toContain('Change below');
     expect(row('MOS Docker state').dataset.state).toBe('managed');
     expect(row('media-virtual-pool').dataset.state).toBe('none');
     expect(row('media-virtual-pool').querySelector('button.tree-chev')).toBeNull();     // cloud-backed storage is never opened

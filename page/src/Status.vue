@@ -4,16 +4,15 @@
 
     <!-- overall health -->
     <v-card :color="heroColor" variant="tonal" class="pa-5 mb-4" data-test="hero">
-      <div class="d-flex align-center flex-wrap" style="gap: 16px">
-        <v-icon size="56">{{ heroIcon }}</v-icon>
+      <div class="d-flex align-center flex-wrap hero-body" style="gap: 16px">
+        <v-icon size="56" :color="heroColor">{{ heroIcon }}</v-icon>
         <div class="flex-grow-1">
           <div class="text-h5" data-test="hero-title">{{ heroTitle }}</div>
           <ReasonActions v-if="sum.items[0] && sum.items[0].level !== 'note'" :reason="sum.items[0]" @changed="load" @confirm-test="bootConfirm = true" />
-          <div v-if="sum.testsNote && sum.level === 'ok'" class="text-body-2 mt-1" data-test="hero-tests"><v-icon size="x-small" class="mr-1">mdi-decagram-outline</v-icon>{{ sum.testsNote }}</div>
           <div v-for="t in sum.strips" :key="t" class="text-body-1 mt-1" data-test="hero-strip"><v-icon size="small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
           <JobRow v-for="j in homeJobs" :key="j.id" :job="j" :quiet="jobsState.quietSec.value[j.id] || 0" :now="(status && status.now) || ''" class="hero-job" />
           <div v-for="r in sum.items.filter((x, i) => i > 0 && x.level !== 'note')" :key="r.why" class="text-body-1 mt-1" data-test="hero-reason"><v-icon size="small" class="mr-1">mdi-circle-small</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
-          <div v-for="r in sum.items.filter((x) => x.level === 'note')" :key="r.why" class="text-body-2 mt-1 text-info" data-test="hero-note"><v-icon size="x-small" class="mr-1">mdi-information-slab-box</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
+          <div v-for="r in sum.items.filter((x) => x.level === 'note')" :key="r.why" class="text-body-2 mt-1" data-test="hero-note"><v-icon size="x-small" color="info" class="mr-1">mdi-information-slab-box</v-icon>{{ r.why }}<ReasonActions :reason="r" @changed="load" @confirm-test="bootConfirm = true" /></div>
           <div v-if="!sum.reasons.length && !sum.notes.length && !sum.strips.length && sum.level === 'ok'" class="text-body-1">Everything the plugin checks looks healthy.</div>
           <div class="d-flex flex-wrap mt-2" style="gap: 8px" data-test="hero-facts">
             <v-chip v-if="newest" size="small" variant="tonal" prepend-icon="mdi-history">Last backup {{ ago(newest, status && status.now) }}</v-chip>
@@ -30,10 +29,10 @@
 
     <UpdatesReady :u="u" @go="$emit('go', $event)" />
     <v-card v-if="bootOff" class="px-3 mb-4">
-      <button type="button" class="set-row" data-test="need-boot" @click="$emit('go', { tab: 'settings', path: 'settings/flash' })"><v-icon size="small" color="warning">mdi-restart</v-icon><span class="flex-grow-1">Weekly boot test is off<span class="text-caption d-block">Opens Settings, Boot flash</span></span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon></button>
+      <button type="button" class="set-row" data-test="need-boot" @click="$emit('go', { tab: 'settings', path: 'settings/flash' })"><v-icon size="small" color="warning">mdi-restart</v-icon><span class="flex-grow-1">Weekly boot test is not scheduled<span class="text-caption d-block">Opens Settings, Boot flash</span></span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon></button>
     </v-card>
 
-    <h4 class="mb-2">What is protected</h4>
+    <h3 class="text-subtitle-1 mb-2">What is protected</h3>
     <v-card v-if="view !== 'map'" class="px-3 mb-2" data-test="protected">
       <button v-for="p in protectedRows" :key="p.id" type="button" class="set-row" :data-test="'row-' + p.id" @click="openRow(p)">
         <v-icon size="small">{{ p.icon }}</v-icon><span class="flex-grow-1">{{ p.label }}</span><span class="text-caption text-right">{{ p.value }}</span><v-icon size="small" :color="p.color" :aria-label="p.state">{{ p.mark }}</v-icon>
@@ -74,7 +73,8 @@ import { useDisplay } from 'vuetify';
 import UpdatesReady from './panels/UpdatesReady.vue';
 import { useUpdates } from './lib/useUpdates.js';
 import { buildStrip, stripSummary } from './lib/strip.js';
-import { confidence, watchBootTest } from './lib/health.js';
+import { watchBootTest } from './lib/health.js';
+import { readiness } from './lib/readiness.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, summarize, destinationRows, nextBackup, ago, fmtTime } from './status.js';
 
 const emit = defineEmits(['go']);
@@ -99,10 +99,17 @@ const protectedRows = computed(() => Object.keys(ROWS).map((id) => tiles.value.f
 }));
 const openRow = (p) => emit('go', !p.use && p.id !== 'disks' ? { tab: 'settings', path: 'settings/' + (p.id === 'spare' ? 'flash' : p.id === 'media' ? 'media' : 'places') } : p.link || { tab: 'home', path: p.id === 'disks' ? 'home/disks' : 'home/places' });
 const bootOff = computed(() => { const t = tiles.value.find((x) => x.id === 'boot'); return !!(status.value && status.value.features && status.value.features.second_flash && t && !t.use); });
-const stripLine = computed(() => stripSummary(tiles.value, status.value ? confidence(status.value) : null, status.value));
+const stripLine = computed(() => {
+  const items = status.value ? readiness(status.value) : null;
+  return stripSummary(tiles.value, items && { passed: items.filter((i) => i.state === 'ok').length, total: items.length }, status.value);
+});
 const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref('');
 const sum = computed(() => summarize(status.value));
-const proof = computed(() => (status.value ? confidence(status.value).line : ''));
+const proof = computed(() => {
+  if (!status.value) return '';
+  const items = readiness(status.value);
+  return `${items.filter((i) => i.state === 'ok').length} of ${items.length} ways back proven`;
+});
 const jobsState = useJobs();
 const homeJobs = computed(() => listJobs(status.value).filter((j) => j.page === 'home'));
 const rows = computed(() => destinationRows(status.value));
@@ -129,6 +136,7 @@ onUnmounted(() => { clearInterval(timer); jobsState.stop(); });
 </script>
 
 <style scoped>
+.hero-body { color: rgb(var(--v-theme-on-surface)); }
 .set-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 0; text-align: left; background: none; border: 0; border-top: 1px solid rgba(var(--v-border-color), 0.2); color: inherit; font: inherit; cursor: pointer; }
 .set-row:first-child { border-top: 0; }
 .set-row:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); }

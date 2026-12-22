@@ -107,5 +107,5 @@ export function buildStrip(s, extra = {}) {
 // the one-line count under the strip
 export function stripSummary(tiles, conf, s) {
   const used = tiles.filter((t) => t.use); const nb = (s && s.backup && s.backup.last_run) ? ago(s.backup.last_run, s.now) : '';
-  return `${used.length} of ${tiles.length} in use${conf ? ` · tested ${conf.passed} of ${conf.total}` : ''}${nb ? ` · last backup ${nb}` : ''}`;
+  return `${used.length} of ${tiles.length} in use${conf ? ` · proven ${conf.passed} of ${conf.total}` : ''}${nb ? ` · last backup ${nb}` : ''}`;
 }

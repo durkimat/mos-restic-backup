@@ -1,13 +1,13 @@
 <template>
       <v-card class="pa-4" data-test="restore-dialog">
         <h3 class="mb-2">Get files back: {{ rd.policy.name }}</h3>
-        <div class="text-caption mb-1">1. Choose a snapshot</div>
+        <div class="text-caption mb-1">1. Choose an undo point</div>
         <v-list density="compact" border max-height="200" style="overflow-y: auto" class="mb-3">
           <v-list-item v-for="sn in rd.policy.snapshots" :key="sn.name" :active="rd.snap && rd.snap.name === sn.name" color="primary" data-test="snapshot" @click="pickSnap(sn)">
             <v-list-item-title>{{ when(sn.epoch) }} <span class="text-caption">({{ agoE(sn.epoch) }})</span> <v-chip v-if="sn.tag === 'manual'" size="x-small" class="ml-1">by hand</v-chip></v-list-item-title>
-            <template #append><v-btn size="x-small" variant="text" color="error" title="Delete this snapshot" icon="mdi-delete-outline" @click.stop="delSnap(sn)" /></template>
+            <template #append><v-btn size="x-small" variant="text" color="error" title="Delete this undo point" icon="mdi-delete-outline" @click.stop="delSnap(sn)" /></template>
           </v-list-item>
-          <v-list-item v-if="!rd.policy.snapshots.length" title="No snapshots yet" />
+          <v-list-item v-if="!rd.policy.snapshots.length" title="No undo points yet" />
         </v-list>
         <template v-if="rd.snap">
           <v-tabs v-model="rd.tab" density="compact" class="mb-2"><v-tab value="files">Some files</v-tab><v-tab value="whole">Whole folder</v-tab></v-tabs>
@@ -81,7 +81,7 @@ async function pickSnap(sn) { rd.snap = sn; rd.selected = []; rd.result = null; 
 async function browse(path) {
   rd.loading = true;
   try { const r = await snapLs(rd.policy.id, rd.snap.name, path); if (r.error) rd.result = { state: 'failed', message: r.error }; else { rd.path = r.path; rd.items = r.items || []; } }
-  catch (e) { rd.result = { state: 'failed', message: `Could not open the snapshot: ${e.message || e}` }; }
+  catch (e) { rd.result = { state: 'failed', message: `Could not open the undo point: ${e.message || e}` }; }
   rd.loading = false;
 }
 async function runRestore(dry) {
@@ -99,7 +99,7 @@ async function runRollback() {
 async function delSnap(sn) {
   const d = rd;
   try {
-    const r = await act({ type: 'snapshot_delete', policy: d.policy.id, snapshot: sn.name }, 'Delete snapshot');
+    const r = await act({ type: 'snapshot_delete', policy: d.policy.id, snapshot: sn.name }, 'Delete undo point');
     if (r.state === 'ok') { d.policy.snapshots = d.policy.snapshots.filter((x) => x.name !== sn.name); if (d.snap && d.snap.name === sn.name) { d.snap = null; d.items = []; } } else d.result = r;
   } catch (e) { d.result = { state: 'failed', message: String(e.message || e) }; }
 }

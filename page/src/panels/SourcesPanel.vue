@@ -26,13 +26,21 @@
       <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
     </template>
 
-    <div class="d-flex align-center mt-5 mb-1" style="gap: 4px"><h4 id="mrb-this-nas">This NAS</h4><InfoButton label="About the NAS settings"><div class="mb-2"><b>Boot flash and MOS settings:</b> Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div><div><b>Docker state:</b> Which containers belong to which stack.</div></InfoButton></div>
+    <v-expansion-panels v-model="openParts" multiple variant="accordion" class="mt-4">
+      <v-expansion-panel id="mrb-this-nas" value="nas" eager>
+        <v-expansion-panel-title><b>Boot flash and Docker settings</b></v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <InfoButton label="About the NAS settings"><div class="mb-2"><b>Boot flash and MOS settings:</b> Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div><div><b>Docker state:</b> Which containers belong to which stack.</div></InfoButton>
     <v-row dense>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /></v-col>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /></v-col>
     </v-row>
-
-    <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4 id="mrb-appdata">App data</h4><InfoButton label="About stopping apps">Tick &quot;Stop it while copying&quot; for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. With &quot;Back up from an undo point&quot; on (Settings, Undo points) they are only paused for about a second.</InfoButton></div>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+      <v-expansion-panel id="mrb-appdata" value="appdata" eager>
+        <v-expansion-panel-title><b>App data, and which apps to stop</b></v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <InfoButton label="About stopping apps">Tick &quot;Stop it while copying&quot; for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. With &quot;Back up from an undo point&quot; on (Settings, Undo points) they are only paused for about a second.</InfoButton>
     <div class="text-caption mb-1 path">Folder: {{ appdata || 'not found' }}</div>
     <!-- one row per folder: a grid on wide screens, stacked lines on narrow ones (container query, so it follows the width of this page, not the screen) -->
     <div class="app-list" data-test="app-list">
@@ -46,8 +54,12 @@
       </div>
       <div v-if="!appRows.length" class="text-caption pa-2">No app folders found yet.</div>
     </div>
-
-    <div class="d-flex align-center mt-5 mb-1" style="gap: 4px"><h4>Left out on purpose <span v-if="excludedTotal" class="text-caption">(about {{ fmt(excludedTotal) }})</span></h4><InfoButton label="About leaving things out">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</InfoButton></div>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+      <v-expansion-panel value="left" eager>
+        <v-expansion-panel-title><b>Left out on purpose<span v-if="excludedTotal" class="ml-1 text-caption">about {{ fmt(excludedTotal) }}</span></b></v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <InfoButton label="About leaving things out">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</InfoButton>
     <div v-for="g in groups" :key="g.id" class="mb-1">
       <v-checkbox :model-value="groupState(g)" :indeterminate="groupState(g) === null" density="compact" hide-details
                   :label="`${g.title}: ${g.count ? fmt(g.bytes) + ' in ' + g.count + ' folder(s)' : 'none found'}`" @update:model-value="toggleGroup(g, $event)" />
@@ -69,12 +81,13 @@
       <v-btn size="small" variant="outlined" @click="openPicker('exclude')">Pick a folder…</v-btn>
     </div>
     <div class="text-caption mt-1">Anything left out is not protected.</div>
-
-    <h4 class="mt-5 mb-1">Folders your apps use that are not backed up</h4>
-    <div v-if="!uncovered.length" class="text-body-2">Nothing: every folder your apps use is backed up or left out on purpose.</div>
-    <v-expansion-panels v-else variant="accordion">
-      <v-expansion-panel :title="`${uncovered.length} folder(s) need a decision`">
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+      <v-expansion-panel value="unc" eager>
+        <v-expansion-panel-title><b>Folders your apps use that are not backed up<span class="ml-1 text-caption">{{ uncovered.length || 'none' }}</span></b></v-expansion-panel-title>
         <v-expansion-panel-text>
+          <div v-if="!uncovered.length" class="text-body-2">Nothing: every folder your apps use is backed up or left out on purpose.</div>
+
           <div v-for="u in uncovered" :key="u.path" class="mb-3">
             <div class="text-body-2"><code class="path">{{ u.path }}</code></div>
             <div class="text-caption mb-1">Used by {{ u.apps.join(', ') }}. Size: <b data-test="unc-size">{{ sizeText(u.path) }}</b></div>
@@ -108,7 +121,8 @@ const fmt = fmtBytes;
 const readView = () => { try { return localStorage.getItem('mrb-sources-view') === 'list' ? 'list' : 'tree'; } catch (e) { return 'tree'; } };
 const view = ref(readView());
 const saveView = (v) => { try { localStorage.setItem('mrb-sources-view', v); } catch (e) { /* private window: fine */ } };
-const jump = (to) => { const el = document.getElementById(to === 'apps' ? 'mrb-appdata' : 'mrb-this-nas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+const openParts = ref([]);
+const jump = (to) => { const part = to === 'apps' ? 'appdata' : 'nas'; if (!openParts.value.includes(part)) openParts.value.push(part); const el = document.getElementById(to === 'apps' ? 'mrb-appdata' : 'mrb-this-nas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 const measuring = ref(false); const pickerOpen = ref(false); const pickerMode = ref('extra'); const newPattern = ref('');
 const appdata = computed(() => ctx.appdata);
 const measuredAt = computed(() => ctx.sizes && ctx.sizes.measured);

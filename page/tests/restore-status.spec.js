@@ -65,7 +65,7 @@ describe('Status page', () => {
     expect(document.querySelector('[data-test=row-local]').textContent).toContain('Backed up');
     expect(document.querySelector('[data-test=row-offsite]').textContent).toContain('Backed up');
     expect(t).toMatch(/Next backup (today|tomorrow|\w+day) at/);
-    expect(document.querySelector('[data-test=could-recover]').textContent).toMatch(/Tested \d+ of \d+ ways back/);
+    expect(document.querySelector('[data-test=could-recover]').textContent).toMatch(/\d+ of \d+ ways back proven/);
   });
   it('one missed off-site copy is a note, a failed local backup is amber, and nothing fresh anywhere is a problem', async () => {
     status.backup.destinations['cloud-1'] = { result: 'failed', finished: hrs(1), last_ok: hrs(20) };
@@ -95,14 +95,15 @@ describe('Status page', () => {
   it('lists how each kind of failure has been proven under Could you recover', async () => {
     status.rehearsal = { local: { result: 'ok', finished: hrs(5), identical: 800, left_out: 0 } };
     mountIt(RecoveryProof); await flushPromises(); await flushPromises();
-    expect(text()).toContain('What has been proven');
     expect(document.querySelector('[data-test=ready-config]').textContent).toContain('800 files');
-    expect(document.querySelector('[data-test=ready-pool]').textContent).toContain('not proven yet');
+    expect(document.querySelector('[data-test=ready-pool]').textContent).toContain('Not fully proven yet');
   });
-  it('has buttons to run the rehearsals by hand', async () => {
+  it('runs each test from the way of failing it proves', async () => {
     mountIt(RecoveryProof); await flushPromises(); await flushPromises();
-    const btns = [...document.querySelectorAll('[data-test=rehearse-buttons] button')].map((b) => b.textContent.trim());
-    expect(btns).toEqual(['Check settings restore now', 'Rehearse the next app now', 'Rebuild a test pool now', 'Check the spare flash now', 'Boot-test the spare flash now']);
+    const btns = (id) => [...document.querySelectorAll(`[data-test=ready-${id}] [data-test=rehearse-buttons] button`)].map((b) => b.textContent.trim());
+    expect(btns('config')).toEqual(['Check settings restore now', 'Run restore test', 'What happens']);
+    expect(btns('pool')).toEqual(['Rehearse the next app now', 'Rebuild a test pool now', 'What happens']);
+    expect(btns('flash')).toEqual(['Check the spare flash now', 'Boot-test the spare flash now', 'What happens']);
   });
   it('shows what a rebuild would need and checks the password kept outside the NAS', async () => {
     status.rebuild = { plan: { at: new Date().toISOString(), blank_disks: [{ dev: '/dev/sdz' }], steps: ['Create the pool "NVME_raid1" in the MOS web page.', 'Then do nothing.'] } };
@@ -147,11 +148,10 @@ describe('Status page', () => {
     const saved = posts.filter((p) => p.body && p.body.ui && p.body.ui.hidden_safeguards && p.body.ui.hidden_safeguards.includes('boot'));
     expect(saved.length).toBe(1);
   });
-  it('the Protect, Test and If it breaks path is under Could you recover, with the calm count of tests', async () => {
+  it('says what happens for each way of failing, without a second copy of the list', async () => {
     mountIt(RecoveryProof); await flushPromises(); await flushPromises();
-    const path = document.querySelector('[data-test=path]'); expect(path).toBeTruthy();
-    expect(path.querySelector('[data-test=path-protect]').textContent).toContain('Local backup'); expect(path.querySelector('[data-test=confidence]').textContent).toMatch(/Tested \d+ of \d+ ways back/);
-    expect(path.querySelector('[data-test=path-recover]').textContent).toContain('An app breaks');
+    expect(document.querySelector('[data-test=path]')).toBeNull();
+    for (const id of ['app', 'disk', 'pool', 'boot', 'config', 'all']) expect(document.querySelector(`[data-test=risk-${id}]`)).toBeTruthy();
   });
   it('asks before booting the spare flash, then runs the test', async () => {
     mountIt(RecoveryProof); await flushPromises(); await flushPromises();

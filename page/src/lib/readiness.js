@@ -23,9 +23,9 @@ export function readiness(s) {
   // 1. an app or its data goes wrong
   {
     const h = snapshotHealth(s); let st = 'untested'; let detail = h.text; let proven = null;
-    if (h.level === 'ok') { st = 'ok'; proven = h.newest || null; detail = `${h.text} An app or folder can be put back from a snapshot in seconds.`; }
+    if (h.level === 'ok') { st = 'ok'; proven = h.newest || null; detail = `${h.text} An app or folder can be put back from an undo point in seconds.`; }
     else if (h.level === 'warn') st = 'stale'; else if (h.level === 'bad') st = 'problem';
-    items.push({ id: 'apps', title: 'An app or its data goes wrong', state: st, detail, proven, how: 'Snapshots and update rollback' });
+    items.push({ id: 'apps', title: 'An app or its data goes wrong', state: st, detail, proven, how: 'Undo points and update rollback' });
   }
   // 2. one disk fails
   {

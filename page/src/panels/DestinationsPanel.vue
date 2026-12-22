@@ -55,12 +55,13 @@
       </div>
 
       <div class="d-flex align-center mt-3 mb-1" style="gap: 4px"><h5>How long to keep old backups</h5><InfoButton label="About keeping old backups">Example: 14 daily, 8 weekly, 6 monthly keeps the last 14 days, then one per week for 8 weeks, then one per month for 6 months. Older copies are removed to save space.</InfoButton></div>
-      <v-select :model-value="presetOf(d.retention)" density="compact" label="Keep" :items="presetItems" item-title="t" item-value="id" @update:model-value="applyPreset(d, $event)" />
-      <v-row dense>
+      <v-select :model-value="isCustom(d) ? 'custom' : presetOf(d.retention)" density="compact" label="Keep" :items="presetItems" item-title="t" item-value="id" @update:model-value="applyPreset(d, $event)" />
+      <v-row v-if="isCustom(d)" dense>
         <v-col cols="4"><v-text-field v-model.number="d.retention.daily" type="number" min="0" density="compact" label="Daily copies" /></v-col>
         <v-col cols="4"><v-text-field v-model.number="d.retention.weekly" type="number" min="0" density="compact" label="Weekly copies" /></v-col>
         <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly copies" /></v-col>
       </v-row>
+      <div v-else class="text-caption">{{ d.retention.daily }} daily, {{ d.retention.weekly }} weekly and {{ d.retention.monthly }} monthly copies.</div>
     </v-card>
 
     <v-btn size="small" class="mr-2" @click="add('local')">Add a local copy</v-btn>
@@ -91,6 +92,8 @@ const ctx = inject('ctx');
 const roles = [{ v: 'local', t: 'A local copy: on a disk I own (fast to restore)' }, { v: 'offsite', t: 'An off-site copy: stored somewhere else' }];
 const types = [{ v: 'folder', t: 'A folder (a disk, a USB drive, a network share, another NAS)' }, { v: 'rclone', t: 'A cloud or remote service (through the MOS rclone plugin)' }];
 const rates = RATE_LIMITS; const presetItems = [...RETENTION_PRESETS, { id: 'custom', t: 'Custom' }];
+const ownNumbers = ref({});   // "Custom" was picked, though the numbers may still match a preset
+const isCustom = (d) => !!ownNumbers.value[d.id] || presetOf(d.retention) === 'custom';
 const tests = ref({}); const pickerOpen = ref(false); const pickerStart = ref('/mnt'); let pickerFor = null;
 
 const poolItems = computed(() => (ctx.pools || []).map((p) => ({ v: p.mount, t: `${p.name} (${fmtBytes(p.free)} free${p.fstype.startsWith('fuse') ? ', virtual pool' : ''})` })));
@@ -105,7 +108,8 @@ const setWork = (mount, sub) => {
 const sameAsApps = (path) => ctx.appdata && poolOf(path) && poolOf(path) === poolOf(ctx.appdata);
 function browse(d) { pickerFor = d; pickerStart.value = poolOf(d.path) || '/mnt'; pickerOpen.value = true; }
 function picked(p) { if (pickerFor) pickerFor.path = p; }
-function applyPreset(d, id) { const p = RETENTION_PRESETS.find((x) => x.id === id); if (p) d.retention = { ...p.v }; }
+function applyPreset(d, id) {
+  ownNumbers.value[d.id] = id === 'custom'; const p = RETENTION_PRESETS.find((x) => x.id === id); if (p) d.retention = { ...p.v }; }
 function add(role) { s.destinations.push(newDestination(role, s.destinations)); }
 function remove(i) { if (window.confirm('Remove this backup location from the settings? Backups already stored there are not deleted.')) s.destinations.splice(i, 1); }
 async function test(d) {

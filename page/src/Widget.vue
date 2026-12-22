@@ -16,7 +16,7 @@
       </div>
       <div v-if="snap.level !== 'none'" class="text-caption d-flex align-center mt-1">
         <v-icon :color="levelColor[snap.level]" size="x-small" class="mr-1">mdi-circle</v-icon>
-        <span class="flex-grow-1">Snapshots</span><span>{{ snap.newest ? ago(snap.newest, status.now) : 'none yet' }}</span>
+        <span class="flex-grow-1">Undo points</span><span>{{ snap.newest ? ago(snap.newest, status.now) : 'none yet' }}</span>
       </div>
       <div v-if="next" class="text-caption mt-1">Next backup: {{ next.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</div>
     </template>

@@ -60,7 +60,7 @@ describe('status strip', () => {
   it('hidden safeguards are left out of the strip', () => { const s = base(); s.ui = { hidden_safeguards: ['boot', 'heat'] }; expect(buildStrip(s).map((t) => t.id)).not.toContain('boot'); });
   it('the one-line summary counts what is in use and what has been tested', () => {
     const s = base(); const line = stripSummary(buildStrip(s), confidence(s), s);
-    expect(line).toMatch(/10 of 12 in use · tested \d+ of \d+/);
+    expect(line).toMatch(/10 of 12 in use · proven \d+ of \d+/);
   });
   it('turning update checking off greys that tile out', () => { expect(by(base(), { updatesOn: false }).updates.use).toBe(false); });
 });

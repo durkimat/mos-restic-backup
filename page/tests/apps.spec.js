@@ -86,7 +86,7 @@ describe('Apps tab', () => {
     expect(page().textContent).toContain('7 undo points kept');
     expect(q('[data-test=app-backup]').textContent).toContain('/mnt/fast/appdata/holyarrs');
     expect(q('[data-test=test-text]').textContent).toContain('Restored into a sandbox');
-    expect(q('[data-test=other]').textContent).toContain('media-staging');
+    expect(q('[data-test=other]').textContent).toContain('1 other folder has undo points');
   });
   it('says plainly when an app cannot be practised or has not been yet', async () => {
     let w = mountIt(Apps, { selected: 'gluetun' }); await flushPromises();
@@ -208,14 +208,14 @@ describe('Apps tab', () => {
     upd.mos_auto_update = true;
     mountIt(Apps, { selected: 'jellyfin' }); await flushPromises();
     expect(q('[data-test=method]').textContent).toContain('MOS template');
-    expect(q('[data-test=mos-auto]').textContent).toContain('without taking a snapshot');
+    expect(q('[data-test=mos-auto]').textContent).toContain('without taking an undo point');
   });
   it('shows no MOS warning when MOS auto-update is off', async () => { mountIt(Apps); await flushPromises(); expect(q('[data-test=mos-auto]')).toBeNull(); });
   it('says in plain words whether updates are checked, shows the last scheduled run, and points to Settings', async () => {
     statusExtra = { updates: { last_run: { time: hrs(3), updated: ['gluetun'], rolled_back: ['jellyfin'], failed: [], available: ['prowlarr'] } }, alerts: { update_jellyfin: { message: 'jellyfin was updated, did not start properly and was rolled back automatically.' }, backup_x: { message: 'unrelated' } } };
     mountIt(Apps); await flushPromises();
     expect(q('[data-test=auto-note]').textContent).toContain('Daily update checks: on');
-    expect(q('[data-test=auto-note]').textContent).toContain('updated gluetun; undone jellyfin; 1 waiting');
+    expect(q('[data-test=auto-note]').textContent).toContain('updated gluetun; undone jellyfin; 3 waiting'); // the count now, as the Updates filter shows it, not the morning's
     expect(qa('[data-test=update-alert]').map((a) => a.textContent.trim())).toEqual(['jellyfin was updated, did not start properly and was rolled back automatically.']);
   });
   it('each app has a mode that follows the saved choice (default: tell me only)', async () => {

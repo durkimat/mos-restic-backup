@@ -37,7 +37,7 @@
       <UndoPick v-else />
     </template>
     <PutAppBack v-else-if="section === 'app'" />
-    <Snapshots v-else-if="section === 'undo'" part="folders" :focus="focus" />
+    <Snapshots v-else-if="section === 'undo'" :focus="focus" @go="$emit('go', { path: $event })" />
     <RecoveryProof v-else-if="section === 'recovery'" @go="$emit('go', $event)" />
     <WorstGuide v-else-if="section === 'worst'" :status="status" @section="$emit('section', $event)" />
     <div v-else-if="section === 'last'" data-test="last-restore">
@@ -48,7 +48,7 @@
       </v-card>
       <v-card class="pa-4">
         <h3 class="text-subtitle-1 mb-1">Last app put back</h3>
-        <div v-if="status && status.recover && status.recover.last" class="text-body-2">{{ status.recover.last.app }} was put back from snapshot {{ status.recover.last.snapshot }} ({{ status.recover.last.repo }}) {{ ago(status.recover.last.finished, status.now) }}{{ status.recover.last.healthy === false ? ', but it did not become healthy' : '' }}.</div>
+        <div v-if="status && status.recover && status.recover.last" class="text-body-2">{{ status.recover.last.app }} was put back from undo point {{ status.recover.last.snapshot }} ({{ status.recover.last.repo }}) {{ ago(status.recover.last.finished, status.now) }}{{ status.recover.last.healthy === false ? ', but it did not become healthy' : '' }}.</div>
         <div v-else class="text-body-2">No app has been put back from here yet.</div>
       </v-card>
     </div>
@@ -64,21 +64,20 @@ import PutAppBack from './panels/PutAppBack.vue';
 import UndoPick from './panels/UndoPick.vue';
 import WorstGuide from './panels/WorstGuide.vue';
 import { emergency, emergencyText } from './lib/emergency.js';
-import { confidence } from './lib/health.js';
-import { RISKS } from './lib/risks.js';
+import { readiness } from './lib/readiness.js';
 import { fetchStatus, fetchSettings, ago } from './status.js';
 
 defineProps({ section: { type: String, default: '' }, initialDest: { type: String, default: '' }, focus: { type: String, default: '' } });
 defineEmits(['section', 'go']);
-const PROOF = [['app', 'An app'], ['pool', 'A pool'], ['boot', 'The boot flash'], ['all', 'The whole NAS']];
+// the same readiness list "Could you recover?" shows, so the two can never disagree
+const PROOF = [['app', 'An app', 'apps'], ['pool', 'A pool', 'pool'], ['boot', 'The boot flash', 'flash'], ['all', 'The whole NAS', 'offsite']];
+const PROVEN = { ok: 'mdi-check-circle', stale: 'mdi-clock-alert-outline', untested: 'mdi-help-circle-outline', problem: 'mdi-alert' };
 const proofRows = computed(() => {
-  const list = status.value ? confidence(status.value).list : [];
-  return PROOF.map(([id, label]) => {
-    const t = list.filter((x) => RISKS.find((r) => r.id === id).tests.includes(x.id));
-    const done = t.filter((x) => x.state === 'passed' || x.state === 'old'); const newest = done.map((x) => x.finished).filter(Boolean).sort().pop();
-    const failed = t.some((x) => x.state === 'failed');
-    const text = failed ? 'A test failed' : !done.length ? 'Not tested yet' : `${done.length < t.length ? 'Partly tested' : 'Tested'}${newest ? ' ' + ago(newest, status.value.now) : ''}`;
-    return { id: 'recovery', proof: id, label, text, icon: failed ? 'mdi-alert' : !done.length ? 'mdi-help-circle-outline' : done.length < t.length ? 'mdi-circle-half-full' : 'mdi-check-circle' };
+  const items = status.value ? readiness(status.value) : [];
+  return PROOF.map(([id, label, from]) => {
+    const i = items.find((x) => x.id === from) || { state: 'untested' };
+    const text = i.state === 'ok' ? `Proven${i.proven ? ' ' + ago(i.proven, status.value.now) : ''}` : { stale: 'Check due', problem: 'There is a problem', untested: 'Not fully proven yet' }[i.state];
+    return { id: 'recovery', proof: id, label, text, icon: PROVEN[i.state] };
   });
 });
 const undoText = computed(() => {

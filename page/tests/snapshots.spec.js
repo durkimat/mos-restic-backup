@@ -113,38 +113,26 @@ describe('status page and widget', () => {
   });
   it('the widget gets a snapshots line', async () => {
     mountIt(Widget); await flushPromises(); await flushPromises();
-    expect(text()).toContain('Snapshots');
+    expect(text()).toContain('Undo points');
   });
 });
 
 describe('Snapshots tab', () => {
-  it('lists pools, folders with their latest snapshot, unconverted folders and leftovers', async () => {
+  it('lists folders with their latest snapshot, unconverted folders and leftovers', async () => {
     await open();
-    expect(document.querySelectorAll('[data-test="pool"]').length).toBe(1); expect(text()).toContain('60% free'); expect(text()).toContain('all zero');
-    expect(document.querySelectorAll('[data-test="policy"]').length).toBe(1);
+        expect(document.querySelectorAll('[data-test="policy"]').length).toBe(1);
     expect(text()).toContain('jelly'); expect(text()).toContain('2 kept'); expect(text()).toContain('Every 6 h');
     expect(document.querySelectorAll('[data-test="unconverted"]').length).toBe(1); expect(text()).toContain('newapp');
     expect(document.querySelectorAll('[data-test="old-folder"]').length).toBe(1); expect(text()).toContain('Left over');
   });
-  it('shows each pool\'s last scrub and MOS schedule, and marks a due scrub; there are no scrub controls of our own', async () => {
-    snapList.pools[0].scrub.started_epoch = ep(24 * 14);
-    await open();
-    expect(document.querySelector('[data-test="scrub-last"]').textContent).toContain('took 0:03:21');
-    expect(document.querySelector('[data-test="scrub-next"]').textContent).toContain('Every Wednesday at 04:00');
-    expect(document.querySelector('[data-test="scrub-due"]')).not.toBeNull();
-    expect(byText('button', 'scrub')).toBeUndefined(); expect(text()).not.toContain('once a month (scrub)');
+  it('leaves disk checks to the Disks page, but says when a pool is too full for new undo points', async () => {
+    snapList.pools[0].free_percent = 4; const w = mountIt(Snapshots); await flushPromises(); await flushPromises();
+    expect(text()).toContain('has only 4% free'); expect(document.querySelector('[data-test="pool"]')).toBeNull();
+    await click(document.querySelector('[data-test="to-disks"]')); expect(w.emitted('go')[0]).toEqual(['home/disks']);
   });
   it('explains that pools without btrfs have nothing to offer', async () => {
     snapList.pools = []; await open();
     expect(document.querySelector('[data-test="no-btrfs"]')).not.toBeNull();
-  });
-  it('turning on backup-from-snapshot saves the setting', async () => {
-    await open();
-    await click(document.querySelector('[data-test="opt-backup"] input')); await flushPromises(); await flushPromises();
-    const s = settingsPosts().pop();
-    expect(s.snapshots.backup_source.enabled).toBe(true); expect(s.snapshots.backup_source.container_mode).toBe('pause');
-    expect(s.snapshots.policies[0].id).toBe('appdata__jelly');
-    expect(posts.some((p) => p.body && p.body.function === 'apply_settings')).toBe(true);
   });
   it('convert: shows what will happen, then sends the action with the policy option', async () => {
     await open();
@@ -162,7 +150,7 @@ describe('Snapshots tab', () => {
     expect(document.querySelector('[data-test="convert-go"]').disabled).toBe(true);
   });
   it('snapshot now sends a create action for that folder', async () => {
-    await open(); await click(byText('button', 'Snapshot now')); await waitAction();
+    await open(); await click(byText('button', 'Take one now')); await waitAction();
     expect(actionPosts().find((a) => a.type === 'snapshot_create')).toMatchObject({ policy: 'appdata__jelly' });
   });
   it('get files back: pick a snapshot, tick a file, preview is a dry run into a staging folder', async () => {

@@ -1,7 +1,10 @@
 <template>
   <div>
-    <v-card v-for="j in jobs" :key="j.key" variant="outlined" class="pa-4 mb-3">
-      <div class="d-flex align-center mb-2" style="gap: 4px"><h4>{{ j.title }}</h4><InfoButton :label="`About ${j.title}`">{{ j.help }}<div class="text-caption mt-2">Cron: <code>{{ s.schedule[j.key] }}</code></div></InfoButton></div>
+    <v-expansion-panels v-if="jobs.length" multiple variant="accordion">
+      <v-expansion-panel v-for="j in jobs" :key="j.key" eager>
+        <v-expansion-panel-title><span><b>{{ j.title }}</b><span class="d-block text-caption">{{ describe(spec(j.key)) }}</span></span></v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <div class="d-flex justify-end"><InfoButton :label="`About ${j.title}`">{{ j.help }}<div class="text-caption mt-2">Cron: <code>{{ s.schedule[j.key] }}</code></div></InfoButton></div>
       <v-row dense>
         <v-col cols="12" md="4"><v-select :model-value="spec(j.key).freq" density="compact" label="How often" :items="FREQUENCIES" item-title="t" item-value="v" @update:model-value="setFreq(j.key, $event)" /></v-col>
         <v-col v-if="needsTime(j.key)" cols="12" md="3"><v-text-field :model-value="time(j.key)" type="time" density="compact" label="At what time" @update:model-value="setTime(j.key, $event)" /></v-col>
@@ -12,9 +15,10 @@
         <v-checkbox v-for="w in WEEKDAYS" :key="w.v" :model-value="(spec(j.key).days || []).includes(w.v)" density="compact" hide-details :label="w.t" class="mr-2" @update:model-value="toggleDay(j.key, w.v, $event)" />
       </div>
       <v-text-field v-if="spec(j.key).freq === 'custom'" :model-value="spec(j.key).cron" density="compact" label="Cron text (minute hour day month weekday)" :error-messages="validCron(spec(j.key).cron) ? [] : ['Not a valid schedule']" @update:model-value="patch(j.key, { cron: $event })" />
-      <div class="text-body-2"><b>{{ describe(spec(j.key)) }}</b></div>
       <div v-if="next(j.key).length" class="text-caption">Next: {{ next(j.key)[0].toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}</div>
-    </v-card>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
     <div v-if="!jobs.length" class="text-body-2">Nothing to time until this is switched on above.</div>
   </div>
 </template>

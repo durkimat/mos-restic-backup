@@ -114,7 +114,7 @@ describe('Restore hub', () => {
   it('shows what was last restored', async () => {
     statusExtra = { top: { last_restore: { files: 12, target: '/mnt/x/restore', finished: hrs(3) }, recover: { last: { app: 'holyarrs', snapshot: 'abc12345', repo: 'Local copy', finished: hrs(1), healthy: true } } } };
     mountIt(RestoreHub, { section: 'last' }); await flushPromises(); await flushPromises();
-    expect(text()).toContain('12 items restored into /mnt/x/restore'); expect(text()).toContain('holyarrs was put back from snapshot abc12345');
+    expect(text()).toContain('12 items restored into /mnt/x/restore'); expect(text()).toContain('holyarrs was put back from undo point abc12345');
   });
   it('the Restore tab of the plugin opens a section and goes back to the list', async () => {
     window.location.hash = '#/restore/app';

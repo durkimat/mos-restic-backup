@@ -36,6 +36,7 @@
         <div class="text-body-2">{{ p.present }} of {{ p.devices }} disks present, data kept as <b>{{ p.data_profile || 'unknown' }}</b>.<span v-if="p.free_percent != null"> {{ p.free_percent }}% free.</span></div>
         <div class="text-caption mt-1">{{ p.errorsText }}</div>
         <div class="text-caption">{{ p.scrubText }}</div>
+        <div v-if="p.scrubSchedule" class="text-caption" data-test="scrub-schedule">{{ p.scrubSchedule }}</div>
       </v-card>
       <v-card v-if="smart.length" class="pa-4 mb-3" data-test="smart">
         <strong class="mb-1 d-block">Disk health</strong>
@@ -98,7 +99,7 @@ const pools = computed(() => {
   const dp = (status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.pools) || [];
   const sp = (status.value.snapshots && status.value.snapshots.summary && status.value.snapshots.summary.pools) || [];
   return dp.map((p) => { const x = sp.find((q) => q.mount === p.mount) || {}; const sc = x.scrub ? scrubInfo(x, status.value.now ? new Date(status.value.now).getTime() : Date.now()) : null;
-    return { ...p, free_percent: x.free_percent, bad: p.missing > 0 || p.present < p.devices || (x.device_errors || 0) > 0, errorsText: x.device_errors > 0 ? `The disks report errors (${x.device_errors} counters are not zero).` : 'No disk errors reported.', scrubText: sc ? sc.text : 'No disk check (scrub) information yet.' }; });
+    return { ...p, free_percent: x.free_percent, bad: p.missing > 0 || p.present < p.devices || (x.device_errors || 0) > 0, errorsText: x.device_errors > 0 ? `The disks report errors (${x.device_errors} counters are not zero).` : 'No disk errors reported.', scrubSchedule: sc && sc.scheduleText ? `MOS checks it: ${sc.scheduleText}` : '', scrubText: sc ? sc.text : 'No disk check (scrub) information yet.' }; });
 });
 const smart = computed(() => (status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.smart) || []);
 async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
