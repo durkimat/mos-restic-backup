@@ -17,6 +17,28 @@ const ageMs = (iso, now) => (iso ? now - new Date(iso).getTime() : Infinity);
 
 // How a test stands. cadenceDays = how often it is meant to run; null = "when you choose".
 //   passed | old (passed, between 1x and 2x its rhythm) | due (check due) | failed | waiting | notyet | partly | you
+// What the spare flash boot test is doing, in words, from the moment it is asked for until the NAS restarts.
+// A test asked for by hand that cannot start says why, so the button never seems to do nothing.
+const BOOT_STEPS = {
+  checking: 'Boot test starting: checking the spare flash matches the main one.',
+  syncing: 'Boot test starting: bringing the spare flash up to date.',
+  armed: 'Boot test: the NAS is restarting into the spare flash now. It checks itself, then returns to the main flash, in about 10 minutes.',
+};
+export function bootTestNote(s) {
+  if (!s) return null;
+  const run = s.boot_test_run;
+  if (run) return { type: 'info', busy: true, text: BOOT_STEPS[run.phase] || 'Boot test in progress: the NAS will restart twice (about 10 minutes).' };
+  const bt = s.boot_test || {}; const d = bt.deferred;
+  if (!d || (d.mode && d.mode !== 'manual')) return null;
+  const at = new Date(d.at).getTime(); const now = new Date(s.now || Date.now()).getTime();
+  if (bt.finished && new Date(bt.finished).getTime() > at) return null;
+  if (!d.mode && now - at > 36e5) return null;   // an older note from before the page could tell who asked
+  return { type: 'warning', busy: false, text: `The boot test did not start: ${d.reason}. Nothing was restarted. Try again when that has finished.` };
+}
+
+// after "Start the test", look again soon and often for a minute, so each step shows as it happens
+export function watchBootTest(load) { [2, 5, 9, 14, 20, 28, 40, 55].forEach((sec) => setTimeout(load, sec * 1000)); }
+
 export function testState(rec, cadenceDays, now) {
   const deferred = rec && rec.deferred && (!rec.finished || new Date(rec.deferred.at) > new Date(rec.finished));
   if (!rec || !rec.finished) return { state: deferred ? 'waiting' : (cadenceDays == null ? 'you' : 'notyet'), reason: deferred ? rec.deferred.reason : '' };
@@ -111,7 +133,7 @@ export function headline(s) {
   const running = !!(s.backup && s.backup.running);
   const strips = [];
   if (running) strips.push(`Backing up now (started ${ago(s.backup.running.started, s.now)})${s.backup.running.step ? `: ${s.backup.running.step}` : ''}`);
-  if (s.boot_test_run) strips.push('Boot test in progress: the NAS will restart twice (about 10 minutes)');
+  const bn = bootTestNote(s); if (bn) strips.push(bn.text);
 
   const rows = destinationRows(s); const stale = (s.stale_hours || 36) * HOUR;
   const hasPlaces = rows.length > 0;

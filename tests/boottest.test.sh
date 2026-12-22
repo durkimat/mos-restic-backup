@@ -92,9 +92,15 @@ t "and nothing was restarted" 0 "$(cat "$T/reboots" 2>/dev/null | wc -l)"
 echo '{"transferring":[{"name":"film.mkv"}]}' > "$T/transfers"; jq '.boot_test.rclone_rc="http://rc"' "$MRB_SETTINGS" > "$T/s.json" && cp "$T/s.json" "$MRB_SETTINGS"
 BT boot; t "a running file copy defers it" true "$(st '.boot_test.deferred.reason | contains("copy is running")')"
 rm "$T/transfers"; jq '.boot_test.rclone_rc=""' "$MRB_SETTINGS" > "$T/s.json" && cp "$T/s.json" "$MRB_SETTINGS"
+t "the deferral says it was asked for by hand" manual "$(st '.boot_test.deferred.mode')"
 MRB_BOOT_LABEL=MOS_BACKUP BT boot; t "it will not start from the spare itself" 0 "$(cat "$T/reboots" 2>/dev/null | wc -l)"
 BT compare; echo '{"x":3}' > "$T/spare/config/app.json"; BT boot
 t "a spare that differs does not boot" 0 "$(ls "$MK" 2>/dev/null | wc -l)"
+# a pattern with spaces in it is one pattern, not several words (it once matched every kernel thread, so a test never started)
+jq '.boot_test.defer_processes=["^nosuchjob (copy|sync|move) "]' "$MRB_SETTINGS" > "$T/s.json" && cp "$T/s.json" "$MRB_SETTINGS"
+BT boot; t "a job pattern with spaces matches only what it says, so the test went on to the checks" null "$(st '.boot_test.deferred')"
+t "and the page's progress note is cleared when the checks stop it" null "$(st '.boot_test_run')"
+jq '.boot_test.defer_processes=[]' "$MRB_SETTINGS" > "$T/s.json" && cp "$T/s.json" "$MRB_SETTINGS"
 t "and says why" true "$(st '.alerts.boot_test.message | contains("not started")')"
 make_spare
 

@@ -75,11 +75,13 @@ compare() {
 
 # ---- boot ----------------------------------------------------------------------------------------------
 busy_reason() {
-  local f p url n
-  for f in $(cfg_list .boot_test.defer_while) /tmp/mrb-backup.lock "$LOG_DIR/.rehearse.lock" "$LOG_DIR/.rehearse-app.lock" "$LOG_DIR/.rehearse-pool.lock"; do
+  local f p url n locks=() procs=()
+  mapfile -t locks < <(cfg_list .boot_test.defer_while); mapfile -t procs < <(cfg_list .boot_test.defer_processes)   # one per line: a pattern has spaces in it
+  for f in "${locks[@]}" /tmp/mrb-backup.lock "$LOG_DIR/.rehearse.lock" "$LOG_DIR/.rehearse-app.lock" "$LOG_DIR/.rehearse-pool.lock"; do
+    [ -n "$f" ] || continue
     [ -e "$f" ] || continue; ( exec 8>>"$f"; flock -n 8 ) || { echo "$(basename "$f") is held"; return; }
   done
-  for p in $(cfg_list .boot_test.defer_processes); do pgrep -f "$p" >/dev/null && { echo "a job is running ($p)"; return; }; done
+  for p in "${procs[@]}"; do [ -n "$p" ] && pgrep -f -- "$p" >/dev/null && { echo "a job is running ($p)"; return; }; done
   url=$(cfg .boot_test.rclone_rc)
   if [ -n "$url" ]; then
     n=$(curl -s -m 5 -X POST "$url/core/stats" 2>/dev/null | jq -r '(.transferring // []) | length' 2>/dev/null)
@@ -87,7 +89,10 @@ busy_reason() {
   fi
 }
 
-defer() { log "boot test deferred: $1"; status_set '.boot_test.deferred={"at":"'"$(now_iso)"'","reason":'"$(jq -Rn --arg r "$1" '$r')"'}'; }
+defer() { log "boot test deferred: $1"; status_set '.boot_test.deferred={"at":"'"$(now_iso)"'","mode":"'"${2:-}"'","reason":'"$(jq -Rn --arg r "$1" '$r')"'}'; }
+# the page shows these steps until the NAS restarts
+step() { status_set '.boot_test_run={"phase":"'"$1"'","started":"'"$STARTED"'","mode":"'"$MODE"'"}'; }
+give_up() { status_set '.boot_test_run=null'; }
 
 boot_test() {
   local mode=manual
@@ -96,16 +101,17 @@ boot_test() {
   exec 9>/tmp/mrb-boot-test.lock; flock -n 9 || { log "boot test: already running"; return 0; }
   if [ "$mode" = retry ] && [ "$(jq -r '.boot_test.deferred // empty' "$STATUS_FILE" 2>/dev/null)" = "" ]; then return 0; fi
   if [ "$mode" != manual ] && ! cfg_true .boot_test.unattended; then
-    defer "the first boot test has to be started by you from the page, while you are there to watch"; return 0; fi
+    defer "the first boot test has to be started by you from the page, while you are there to watch" "$mode"; return 0; fi
   [ "$(current_label)" != "$LABEL" ] || { log "boot test: already running from the spare flash"; return 1; }
   [ ! -s "$MARKER" ] || [ "$(marker_get .phase)" = "" ] || { log "boot test: a test is already in progress ($(marker_get .phase))"; return 1; }
-  local why; why=$(busy_reason); if [ -n "$why" ]; then defer "$why"; return 0; fi
+  local why; why=$(busy_reason); if [ -n "$why" ]; then defer "$why" "$mode"; return 0; fi
+  STARTED=$(now_iso); MODE=$mode; status_set 'del(.boot_test.deferred)'; step checking
   log "boot test ($mode): comparing the spare flash first"
-  compare || { mrb_alert boot_test "Boot test not started: ${PROBLEMS[0]:-the spare flash check failed}"; return 1; }
+  compare || { give_up; mrb_alert boot_test "Boot test not started: ${PROBLEMS[0]:-the spare flash check failed}"; return 1; }
   local part pu entry
   part=$(spare_part); pu=${MRB_SPARE_PARTUUID:-$(blkid -s PARTUUID -o value "$part" 2>/dev/null)}
   entry=$(python3 -I "$HERE/mrb-efi-entry.py" "$pu" "$EFIVARS" 2>/dev/null)
-  [ -n "$entry" ] || { mrb_alert boot_test "Boot test not started: no UEFI boot entry for the spare flash"; log "no boot entry"; return 1; }
+  [ -n "$entry" ] || { give_up; mrb_alert boot_test "Boot test not started: no UEFI boot entry for the spare flash"; log "no boot entry"; return 1; }
   local now epoch; now=$(now_iso); epoch=$(date +%s)
   jq -n --arg id "$epoch" --arg mode "$mode" --arg at "$now" --argjson ep "$epoch" --argjson dl "$((epoch + 10800))" \
         --arg sl "$LABEL" --arg sp "$part" --arg pl "$(current_label)" --arg pp "$(findmnt -n -o SOURCE /boot)" --arg e "$entry" \
@@ -114,13 +120,14 @@ boot_test() {
         --argjson w "$(cfg .boot_test.wait_containers_seconds)" --argjson o "$(cfg .boot_test.overall_seconds)" \
         '{id:$id,mode:$mode,phase:"armed",armed:$at,armed_epoch:$ep,deadline_epoch:$dl,spare_label:$sl,spare_part:$sp,primary_label:$pl,primary_part:$pp,entry:$e,kernel:$k,containers:$ct,pools:$pools,wait:$w,overall:$o}' > "$MARKER" || { log "cannot write the marker"; return 1; }
   # the spare flash gets the marker through the normal sync, which also proves the sync path
+  step syncing
   if [ -z "${MRB_SKIP_SYNC:-}" ]; then bash "$HERE/mrb-flash-sync.sh" >/dev/null 2>&1; fi
   local bn="$EFIVARS/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c" hexv
   hexv="07000000${entry:2:2}${entry:0:2}"     # attributes, then the entry number as a little-endian 16 bit value
   if [ -d "$EFIVARS" ]; then
     chattr -i "$bn" 2>/dev/null; rm -f "$bn"
     printf '%s' "$hexv" | xxd -r -p > "$bn" 2>>"$MRB_LOG"
-    [ "$(xxd -p "$bn" 2>/dev/null)" = "$hexv" ] || { log "BootNext could not be set"; rm -f "$bn" "$MARKER"; mrb_alert boot_test "Boot test not started: the boot entry could not be set"; return 1; }
+    [ "$(xxd -p "$bn" 2>/dev/null)" = "$hexv" ] || { log "BootNext could not be set"; rm -f "$bn" "$MARKER"; give_up; mrb_alert boot_test "Boot test not started: the boot entry could not be set"; return 1; }
   fi
   status_set '.boot_test_run={"phase":"armed","started":"'"$now"'","mode":"'"$mode"'"}'
   log "boot test armed (entry $entry). Rebooting into the spare flash."

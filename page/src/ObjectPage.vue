@@ -76,8 +76,9 @@
         <div class="d-flex align-center mb-1" style="gap: 8px"><v-icon>mdi-restart</v-icon><strong class="flex-grow-1">Weekly boot test</strong><v-chip size="x-small" variant="tonal" :color="features.boot_test ? 'success' : undefined">{{ features.boot_test ? 'In use' : 'Not in use' }}</v-chip></div>
         <div class="text-body-2">{{ status.boot_test && status.boot_test.finished ? `Last test ${status.boot_test.result === 'ok' ? 'passed' : 'FAILED'} ${ago(status.boot_test.finished, status.now)}. ${status.boot_test.message || ''}` : 'Starts the NAS from the spare flash once, checks it, and returns to the main flash by itself. It has not run yet.' }}</div>
         <v-btn v-if="features.second_flash" size="small" variant="outlined" class="mt-2" :disabled="!!status.boot_test_run" data-test="boot-now" @click="bootAsk = true">Boot-test the spare flash now</v-btn>
+        <v-alert v-if="bootNote" :type="bootNote.type" variant="tonal" density="compact" class="mt-3" data-test="boot-note"><v-progress-circular v-if="bootNote.busy" indeterminate size="16" width="2" class="mr-2" />{{ bootNote.text }}</v-alert>
       </v-card>
-      <v-dialog v-model="bootAsk" max-width="480"><v-card class="pa-4"><h3 class="text-subtitle-1 mb-2">Boot the spare flash now?</h3><div class="text-body-2">The NAS restarts from the spare flash, checks itself, and restarts again onto the main flash. It is unavailable for about 10 minutes and your apps stop and start twice. Stay near the NAS for the first test, in case it needs a power cycle.</div><v-card-actions><v-spacer /><v-btn @click="bootAsk = false">Cancel</v-btn><v-btn color="warning" data-test="boot-go" @click="bootAsk = false; run('run_boot_test', 'Spare flash boot test')">Start the test</v-btn></v-card-actions></v-card></v-dialog>
+      <v-dialog v-model="bootAsk" max-width="480"><v-card class="pa-4"><h3 class="text-subtitle-1 mb-2">Boot the spare flash now?</h3><div class="text-body-2">The NAS restarts from the spare flash, checks itself, and restarts again onto the main flash. It is unavailable for about 10 minutes and your apps stop and start twice. Stay near the NAS for the first test, in case it needs a power cycle.</div><v-card-actions><v-spacer /><v-btn @click="bootAsk = false">Cancel</v-btn><v-btn color="warning" data-test="boot-go" @click="bootAsk = false; run('run_boot_test', 'Spare flash boot test'); watchBootTest(load)">Start the test</v-btn></v-card-actions></v-card></v-dialog>
     </template>
   </div>
 </template>
@@ -86,12 +87,13 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchStatus, fetchSettings, runAction, doAction, destinationRows, scrubInfo, ago, fmtBytes } from './status.js';
 import { placeState } from './lib/strip.js';
+import { bootTestNote, watchBootTest } from './lib/health.js';
 
 const props = defineProps({ kind: { type: String, default: 'places' } });
 defineEmits(['back']);
 const TITLE = { places: 'Backups', disks: 'Disks and pools', flash: 'Boot flash' };
 const CHIP = { ok: { text: 'Working', color: 'success' }, run: { text: 'Running now', color: 'primary' }, wait: { text: 'First run waiting', color: undefined }, note: { text: 'Note', color: 'info' }, warn: { text: 'Needs attention', color: 'warning' }, bad: { text: 'Problem', color: 'error' } };
-const status = ref({}); const error = ref(''); const busy = ref(''); const note = ref(null); const bootAsk = ref(false);
+const status = ref({}); const bootNote = computed(() => bootTestNote(status.value)); const error = ref(''); const busy = ref(''); const note = ref(null); const bootAsk = ref(false);
 const flash = computed(() => status.value.flash || {}); const features = computed(() => status.value.features || {});
 const places = computed(() => destinationRows(status.value).map((d) => { const p = placeState(status.value, d.role); return { ...d, state: p && p.row.id === d.id ? p.state : (d.rec && d.rec.result === 'ok' ? 'ok' : 'wait'), why: p && p.row.id === d.id ? p.why : '' }; }));
 const pools = computed(() => {

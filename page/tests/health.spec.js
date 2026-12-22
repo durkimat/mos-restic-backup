@@ -27,7 +27,7 @@ describe('headline: the normal states', () => {
     const h = H(s); expect(h.state).toBe('starting'); expect(h.level).toBe('none'); expect(h.title).toContain('Getting started');
   });
   it('a backup running adds a strip beside the headline and never replaces it', () => { const s = base(); s.backup.running = { started: hrs(0.05) }; const h = H(s); expect(h.state).toBe('protected'); expect(h.strips.join(' ')).toContain('Backing up now'); });
-  it('a boot test in progress adds a strip', () => { const s = base(); s.boot_test_run = { phase: 'armed' }; expect(H(s).strips.join(' ')).toContain('Boot test in progress'); });
+  it('a boot test in progress adds a strip', () => { const s = base(); s.boot_test_run = { phase: 'armed' }; expect(H(s).strips.join(' ')).toContain('restarting into the spare flash'); });
 });
 
 describe('headline: tests never alarm unless one FAILED', () => {
@@ -96,5 +96,24 @@ describe('testState and confidence', () => {
   });
   it('counts what has passed, with no percentage and no grade', () => {
     const c = confidence(base()); expect(c.total).toBeGreaterThan(5); expect(c.passed).toBeGreaterThan(3); expect(c.line).toMatch(/^Tested \d+ of \d+ ways back/); expect(c.line).not.toContain('%');
+  });
+});
+
+describe('boot test note', () => {
+  const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+  it('says each step while the test starts, then the restart', async () => {
+    const { bootTestNote } = await import('../src/lib/health.js');
+    expect(bootTestNote({ boot_test_run: { phase: 'checking' } }).text).toContain('checking the spare flash');
+    expect(bootTestNote({ boot_test_run: { phase: 'syncing' } }).text).toContain('up to date');
+    const n = bootTestNote({ boot_test_run: { phase: 'armed' } }); expect(n.text).toContain('restarting into the spare flash'); expect(n.busy).toBe(true);
+  });
+  it('says why a test asked for by hand did not start, and nothing otherwise', async () => {
+    const { bootTestNote } = await import('../src/lib/health.js');
+    const n = bootTestNote({ now: at(0), boot_test: { deferred: { at: at(2), mode: 'manual', reason: 'a job is running (x)' } } });
+    expect(n.type).toBe('warning'); expect(n.text).toContain('did not start: a job is running (x)'); expect(n.text).toContain('Nothing was restarted');
+    expect(bootTestNote({ now: at(0), boot_test: { deferred: { at: at(2), mode: 'scheduled', reason: 'r' } } })).toBeNull();
+    expect(bootTestNote({ now: at(0), boot_test: { finished: at(1), deferred: { at: at(2), mode: 'manual', reason: 'r' } } })).toBeNull();
+    expect(bootTestNote({ now: at(0), boot_test: { deferred: { at: at(300), reason: 'r' } } })).toBeNull();
+    expect(bootTestNote({})).toBeNull();
   });
 });

@@ -64,6 +64,7 @@
           <v-btn size="small" variant="outlined" color="warning" :disabled="!!(status && status.boot_test_run)" @click="bootConfirm = true" data-test="boot-test-btn">Boot-test the spare flash now</v-btn>
         </template>
       </div>
+      <v-alert v-if="bootNote" :type="bootNote.type" variant="tonal" density="compact" class="mt-3" data-test="boot-note"><v-progress-circular v-if="bootNote.busy" indeterminate size="16" width="2" class="mr-2" />{{ bootNote.text }}</v-alert>
     </v-card>
 
     <h3 class="text-subtitle-1 mb-2">If you had to rebuild</h3>
@@ -201,7 +202,7 @@ import ProtectPath from './panels/ProtectPath.vue';
 import RiskSheet from './panels/RiskSheet.vue';
 import { useUpdates } from './lib/useUpdates.js';
 import { buildStrip, stripSummary } from './lib/strip.js';
-import { confidence } from './lib/health.js';
+import { confidence, bootTestNote, watchBootTest } from './lib/health.js';
 import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, summarize, snapshotHealth, scrubInfo, destinationRows, nextBackup, ago, fmtTime, fmtBytes, levelColor, levelWord } from './status.js';
 
 defineEmits(['restore', 'snapshots', 'go']);
@@ -221,6 +222,7 @@ async function hideTile(id) {
 const stripLine = computed(() => stripSummary(tiles.value, status.value ? confidence(status.value) : null, status.value));
 const kitPw = ref(''); const kitNote = ref(null); const bootConfirm = ref(false); const status = ref(null); const error = ref(''); const busy = ref(''); const actionNote = ref({});
 const sum = computed(() => summarize(status.value));
+const bootNote = computed(() => bootTestNote(status.value));
 const jobsState = useJobs();
 const homeJobs = computed(() => listJobs(status.value).filter((j) => j.page === 'home'));
 const rows = computed(() => destinationRows(status.value));
@@ -262,7 +264,10 @@ async function checkKit() {
   busy.value = ''; load();
 }
 async function load() { try { status.value = await fetchStatus(); error.value = ''; } catch (e) { error.value = String(e.message || e); } }
-async function act(fn, label) { busy.value = fn; try { await runAction(fn, label); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000); }
+async function act(fn, label) {
+  busy.value = fn; try { await runAction(fn, label); } catch (e) { error.value = String(e.message || e); } setTimeout(() => { busy.value = ''; load(); }, 3000);
+  if (fn === 'run_boot_test') watchBootTest(load);   // the first minute matters: show each step as it happens
+}
 async function maint(d, action, label) {
   busy.value = `m${d.id}`; actionNote.value = { ...actionNote.value, [d.id]: { ok: true, text: `${label}... this can take a while for off-site locations.` } };
   try {
