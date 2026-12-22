@@ -1,25 +1,20 @@
 <template>
   <div class="sources">
-    <p class="text-body-2 mb-3">
-      Choose what is protected. The settings of this NAS and all your app data are included by default; new apps are added automatically.
-      Sizes are measured in the background.
-    </p>
     <v-alert type="info" variant="tonal" density="compact" class="mb-3">
       <b>About {{ fmt(total) }}</b> will be backed up<span v-if="excludedTotal"> and about {{ fmt(excludedTotal) }} is left out on purpose</span>.
-      After the first full backup only changes are stored, so later backups are much smaller.
       <span v-if="measuredAt" class="text-caption"> Sizes measured {{ new Date(measuredAt).toLocaleString() }}.</span>
       <v-btn size="x-small" class="ml-2 mt-1" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
     </v-alert>
 
     <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 12px">
       <h4 class="flex-grow-1">{{ view === 'tree' ? 'What is in the backup' : 'Other folders' }}</h4>
+      <InfoButton label="How to use these folders">{{ view === 'tree' ? '' : 'Extra folders to back up.' }}<span v-if="view === 'tree'">Open a folder to see its sub-folders and sizes. Tick a folder to back it up; untick one inside a backed-up folder to leave it out (you will be asked why).
+      Struck-through folders are left out on purpose. Greyed rows with a lock are switched on or off in the sections below.</span></InfoButton>
       <v-btn-toggle v-model="view" mandatory density="compact" variant="outlined" divided data-test="view-toggle" @update:model-value="saveView">
         <v-btn value="tree" size="small">Folder view</v-btn><v-btn value="list" size="small">List</v-btn>
       </v-btn-toggle>
     </div>
     <template v-if="view === 'tree'">
-    <p class="text-caption mb-2">Open a folder to see its sub-folders and sizes. Tick a folder to back it up; untick one inside a backed-up folder to leave it out (you will be asked why).
-      Struck-through folders are left out on purpose. Greyed rows with a lock are switched on or off in the sections below.</p>
     <BackupTree :settings="s" data-test="backup-tree" @jump="jump" />
     </template>
     <template v-else>
@@ -31,13 +26,13 @@
       <v-btn size="small" variant="outlined" class="mt-1" @click="openPicker('extra')">Add a folder…</v-btn>
     </template>
 
-    <h4 id="mrb-this-nas" class="mb-1 mt-5">This NAS</h4>
+    <div class="d-flex align-center mt-5 mb-1" style="gap: 4px"><h4 id="mrb-this-nas">This NAS</h4><InfoButton label="About the NAS settings"><div class="mb-2"><b>Boot flash and MOS settings:</b> Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div><div><b>Docker state:</b> Which containers belong to which stack.</div></InfoButton></div>
     <v-row dense>
-      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /><div class="text-caption ml-8">Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div></v-col>
-      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /><div class="text-caption ml-8">Which containers belong to which stack.</div></v-col>
+      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /></v-col>
+      <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /></v-col>
     </v-row>
 
-    <h4 id="mrb-appdata" class="mt-4 mb-1">App data</h4>
+    <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4 id="mrb-appdata">App data</h4><InfoButton label="About stopping apps">Tick &quot;Stop it while copying&quot; for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. With &quot;Back up from an undo point&quot; on (Settings, Undo points) they are only paused for about a second.</InfoButton></div>
     <div class="text-caption mb-1 path">Folder: {{ appdata || 'not found' }}</div>
     <!-- one row per folder: a grid on wide screens, stacked lines on narrow ones (container query, so it follows the width of this page, not the screen) -->
     <div class="app-list" data-test="app-list">
@@ -51,14 +46,12 @@
       </div>
       <div v-if="!appRows.length" class="text-caption pa-2">No app folders found yet.</div>
     </div>
-    <div class="text-caption mt-1">Tick this for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. If you turn on "Back up from a snapshot" (Snapshots tab) they are only paused for about a second and keep running.</div>
 
-    <h4 class="mt-5 mb-1">Left out on purpose <span v-if="excludedTotal" class="text-caption">(about {{ fmt(excludedTotal) }})</span></h4>
-    <p class="text-caption mb-2">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</p>
+    <div class="d-flex align-center mt-5 mb-1" style="gap: 4px"><h4>Left out on purpose <span v-if="excludedTotal" class="text-caption">(about {{ fmt(excludedTotal) }})</span></h4><InfoButton label="About leaving things out">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</InfoButton></div>
     <div v-for="g in groups" :key="g.id" class="mb-1">
       <v-checkbox :model-value="groupState(g)" :indeterminate="groupState(g) === null" density="compact" hide-details
                   :label="`${g.title}: ${g.count ? fmt(g.bytes) + ' in ' + g.count + ' folder(s)' : 'none found'}`" @update:model-value="toggleGroup(g, $event)" />
-      <div class="text-caption ml-8">{{ g.reason }} Looks for folders named <code>{{ g.patterns.join(', ') }}</code> anywhere inside the folders being backed up.
+      <div class="text-caption ml-8">{{ g.reason }} Folders named <code>{{ g.patterns.join(', ') }}</code>.
         <a v-if="g.examples && g.examples.length" href="#" data-test="show-matches" @click.prevent="showEx[g.id] = !showEx[g.id]">{{ showEx[g.id] ? 'Hide' : 'Show' }} the biggest matches</a></div>
       <ul v-if="showEx[g.id]" class="text-caption ml-12 mb-1" data-test="matches"><li v-for="e in g.examples" :key="e.path" class="path">{{ e.path }} ({{ fmt(e.bytes) }})</li></ul>
     </div>
@@ -75,14 +68,13 @@
       <v-btn size="small" variant="outlined" :disabled="!newPattern.trim()" @click="addPattern">Add</v-btn>
       <v-btn size="small" variant="outlined" @click="openPicker('exclude')">Pick a folder…</v-btn>
     </div>
-    <div class="text-caption mt-1">Anything left out is not protected, so please note why. The reason is saved with the setting.</div>
+    <div class="text-caption mt-1">Anything left out is not protected.</div>
 
     <h4 class="mt-5 mb-1">Folders your apps use that are not backed up</h4>
     <div v-if="!uncovered.length" class="text-body-2">Nothing: every folder your apps use is backed up or left out on purpose.</div>
     <v-expansion-panels v-else variant="accordion">
       <v-expansion-panel :title="`${uncovered.length} folder(s) need a decision`">
         <v-expansion-panel-text>
-          <div class="text-caption mb-2">Apps use these folders but they are not part of the backup. Choose what should happen to each.</div>
           <div v-for="u in uncovered" :key="u.path" class="mb-3">
             <div class="text-body-2"><code class="path">{{ u.path }}</code></div>
             <div class="text-caption mb-1">Used by {{ u.apps.join(', ') }}. Size: <b data-test="unc-size">{{ sizeText(u.path) }}</b></div>
@@ -98,6 +90,7 @@
 </template>
 
 <script setup>
+import InfoButton from './InfoButton.vue';
 import { ref, computed, inject } from 'vue';
 import FolderPicker from './FolderPicker.vue';
 import BackupTree from './BackupTree.vue';

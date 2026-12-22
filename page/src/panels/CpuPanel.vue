@@ -1,9 +1,5 @@
 <template>
   <div>
-    <p class="text-body-2 mb-3">
-      The CPU speeds up ("boosts") when it has work to do, which makes it hot. In a cupboard a single busy job can push it past 85 °C.
-      Here you can limit the boost. The MOS CPU setting (powersave or performance) is left alone; this adds what it cannot do.
-    </p>
 
     <v-alert v-if="live && live.supported === false" type="info" variant="tonal" density="compact" class="mb-3" data-test="cpu-unsupported">
       This computer does not let the plugin control the CPU speed ({{ live.reason }}).
@@ -19,27 +15,26 @@
         <div v-else class="text-body-2">Reading the CPU…</div>
       </v-card>
 
-      <v-switch v-model="s.cpu.enabled" color="primary" density="comfortable" hide-details label="Let this plugin set the CPU boost and energy preference (applied when you save, and at every start)" data-test="cpu-enabled" />
+      <v-switch v-model="s.cpu.enabled" color="primary" density="comfortable" hide-details label="Let this plugin limit the CPU boost" data-test="cpu-enabled" />
 
       <div v-if="s.cpu.enabled" class="mt-3">
-        <h4 class="mb-1">Boost</h4>
+        <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Boost</h4><InfoButton label="About the boost limit">The limit applies to every core. A single job moves between cores, so leaving some cores free to boost would only move the heat around.</InfoButton></div>
         <v-radio-group v-model="s.cpu.boost" density="compact" hide-details>
-          <v-radio value="off" :label="`Off: never faster than the normal speed${base ? ' (about ' + base + ')' : ''}. Coolest.`" data-test="boost-off" />
-          <v-radio value="limited" label="Limited: a busy core may speed up to the limit below. Good middle ground." data-test="boost-limited" />
-          <v-radio value="on" label="Full: no limit. Fastest, hottest." data-test="boost-on" />
+          <v-radio value="off" :label="`Off: normal speed only${base ? ' (about ' + base + ')' : ''}. Coolest.`" data-test="boost-off" />
+          <v-radio value="limited" label="Limited: up to the speed below" data-test="boost-limited" />
+          <v-radio value="on" label="Full: fastest, hottest" data-test="boost-on" />
         </v-radio-group>
         <v-text-field v-if="s.cpu.boost === 'limited'" v-model.number="s.cpu.max_mhz" type="number" step="100" min="0" density="compact" class="mt-2" label="Fastest any core may go (MHz)" :hint="capHint" persistent-hint data-test="cpu-cap" />
 
-        <h4 class="mt-4 mb-1">Energy preference</h4>
+        <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4>Energy preference</h4><InfoButton label="About energy preference">Turns off the kernel's automatic energy setting so your choice stays. "Leave as it is" changes nothing.</InfoButton></div>
         <v-select v-model="s.cpu.energy" :items="energyItems" item-title="t" item-value="v" density="compact" hide-details label="How eagerly the CPU speeds up" data-test="cpu-energy" />
-        <div class="text-caption mt-1">Turns off the kernel's automatic energy setting so your choice stays. "Leave as it is" changes nothing.</div>
-        <div class="text-caption mt-2">The limit applies to every core. A single job moves between cores, so leaving some cores free to boost would only move the heat around.</div>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
+import InfoButton from './InfoButton.vue';
 import { ref, computed, onMounted } from 'vue';
 import { fetchCpu } from '../status.js';
 

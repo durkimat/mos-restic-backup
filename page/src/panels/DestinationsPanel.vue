@@ -1,10 +1,5 @@
 <template>
   <div>
-    <p class="text-body-2 mb-3">
-      A <b>local copy</b> lives on a disk you own, so restoring is fast. An <b>off-site copy</b> lives somewhere else (a cloud service, another
-      NAS, an external disk you keep elsewhere) and protects you from fire, theft or a power surge. Having both is best. Backups are
-      encrypted before they leave this NAS.
-    </p>
 
     <v-card v-for="(d, i) in s.destinations" :key="d.id" variant="outlined" class="pa-4 mb-4">
       <div class="d-flex align-center flex-wrap mb-2" style="gap: 4px 8px">
@@ -14,9 +9,9 @@
         <v-btn size="small" variant="text" color="error" style="flex: 0 0 auto" @click="remove(i)">Remove</v-btn>
       </div>
       <v-row dense>
-        <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" persistent-hint /></v-col>
+        <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" /></v-col>
         <v-col cols="12" md="6">
-          <v-select v-model="d.role" density="compact" label="What is this copy for? *" :items="roles" item-title="t" item-value="v" hint="The first local copy is where the backup is made; the others are copies of it." persistent-hint />
+          <v-select v-model="d.role" density="compact" label="What is this copy for? *" :items="roles" item-title="t" item-value="v" hint="The first local copy is where the backup is made; the others are copies of it." />
         </v-col>
         <v-col cols="12">
           <v-select v-model="d.type" density="compact" label="Where is it stored? *" :items="types" item-title="t" item-value="v" />
@@ -27,7 +22,7 @@
         <v-row dense>
           <v-col cols="12" md="5">
             <v-select :model-value="poolOf(d.path)" density="compact" label="Disk or pool" :items="poolItems" item-title="t" item-value="v" clearable
-                      hint="Pick where the folder is, then type a folder name; or use Browse for any folder." persistent-hint @update:model-value="setPool(d, $event)" />
+                      hint="Pick where the folder is, then type a folder name; or use Browse for any folder." @update:model-value="setPool(d, $event)" />
           </v-col>
           <v-col cols="12" md="4"><v-text-field :model-value="subOf(d.path)" density="compact" label="Folder name *" @update:model-value="setSub(d, $event)" /></v-col>
           <v-col cols="12" md="3" class="d-flex align-center"><v-btn size="small" variant="outlined" @click="browse(d)">Browse…</v-btn></v-col>
@@ -42,11 +37,11 @@
         <v-row dense>
           <v-col cols="12" md="6">
             <v-select v-model="d.remote" density="compact" label="Cloud or remote connection *" :items="ctx.remotes" :no-data-text="'No connections found. Add one in the MOS rclone plugin first.'"
-                      hint="These come from the MOS rclone plugin (OneDrive, Google Drive, Dropbox, S3, WebDAV, SFTP and many more)." persistent-hint />
+                      hint="These come from the MOS rclone plugin (OneDrive, Google Drive, Dropbox, S3, WebDAV, SFTP and many more)." />
           </v-col>
-          <v-col cols="12" md="6"><v-text-field v-model="d.dir" density="compact" label="Folder name on it *" hint="Created automatically. Backups go in a sub-folder named repo." persistent-hint /></v-col>
+          <v-col cols="12" md="6"><v-text-field v-model="d.dir" density="compact" label="Folder name on it *" hint="Created automatically. Backups go in a sub-folder named repo." /></v-col>
           <v-col cols="12" md="6">
-            <v-select v-model="d.bandwidth_limit" density="compact" label="Upload speed limit" :items="rates" item-title="t" item-value="v" hint="Keeps your internet usable while it uploads." persistent-hint />
+            <v-select v-model="d.bandwidth_limit" density="compact" label="Upload speed limit" :items="rates" item-title="t" item-value="v" hint="Keeps your internet usable while it uploads." />
           </v-col>
         </v-row>
       </template>
@@ -59,21 +54,19 @@
         </span>
       </div>
 
-      <h5 class="mt-3 mb-1">How long to keep old backups</h5>
+      <div class="d-flex align-center mt-3 mb-1" style="gap: 4px"><h5>How long to keep old backups</h5><InfoButton label="About keeping old backups">Example: 14 daily, 8 weekly, 6 monthly keeps the last 14 days, then one per week for 8 weeks, then one per month for 6 months. Older copies are removed to save space.</InfoButton></div>
       <v-select :model-value="presetOf(d.retention)" density="compact" label="Keep" :items="presetItems" item-title="t" item-value="id" @update:model-value="applyPreset(d, $event)" />
       <v-row dense>
         <v-col cols="4"><v-text-field v-model.number="d.retention.daily" type="number" min="0" density="compact" label="Daily copies" /></v-col>
         <v-col cols="4"><v-text-field v-model.number="d.retention.weekly" type="number" min="0" density="compact" label="Weekly copies" /></v-col>
         <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly copies" /></v-col>
       </v-row>
-      <div class="text-caption">Example: 14 daily, 8 weekly, 6 monthly keeps the last 14 days, then one per week for 8 weeks, then one per month for 6 months. Older copies are removed to save space.</div>
     </v-card>
 
     <v-btn size="small" class="mr-2" @click="add('local')">Add a local copy</v-btn>
     <v-btn size="small" variant="outlined" @click="add('offsite')">Add an off-site copy</v-btn>
 
-    <h4 class="mt-6 mb-1">Working space</h4>
-    <p class="text-body-2 mb-2">Where this plugin keeps its logs, status and temporary files (about 2 GB free is needed). Use a data pool, <b>not</b> the boot flash, which wears out.</p>
+    <div class="d-flex align-center mt-6 mb-1" style="gap: 4px"><h4>Working space</h4><InfoButton label="About working space">Where this plugin keeps its logs, status and temporary files (about 2 GB free is needed). Use a data pool, <b>not</b> the boot flash, which wears out.</InfoButton></div>
     <v-row dense>
       <v-col cols="12" md="5"><v-select :model-value="poolOf(s.log_dir)" density="compact" label="Disk or pool *" :items="poolItems" item-title="t" item-value="v" clearable @update:model-value="setWork($event, subOf(s.log_dir) || 'restic-backup-logs')" /></v-col>
       <v-col cols="12" md="5"><v-text-field :model-value="subOf(s.log_dir)" density="compact" label="Folder name *" @update:model-value="setWork(poolOf(s.log_dir), $event)" /></v-col>
@@ -85,6 +78,7 @@
 </template>
 
 <script setup>
+import InfoButton from './InfoButton.vue';
 import { ref, computed, inject } from 'vue';
 import FolderPicker from './FolderPicker.vue';
 import { testFolder, testRclone } from '../status.js';

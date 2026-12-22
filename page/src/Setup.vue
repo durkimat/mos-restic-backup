@@ -6,6 +6,7 @@
       <div class="d-flex align-center mb-3" style="gap: 8px">
         <v-btn v-if="!mdAndUp && current" icon="mdi-arrow-left" variant="text" size="small" aria-label="Back to Settings" data-test="set-back" @click="open('')" />
         <h3 class="text-h6">{{ !mdAndUp && current ? labelOf(current) : 'Settings' }}</h3>
+        <InfoButton v-if="!mdAndUp && ABOUT[current]" :key="current" :label="`About ${labelOf(current)}`">{{ ABOUT[current] }}</InfoButton>
       </div>
 
       <v-alert v-if="check.errors.length" type="warning" variant="tonal" class="mb-3" title="To fix before saving">
@@ -37,7 +38,7 @@
         </nav>
 
         <div v-if="current" :key="current" :data-test="'grp-' + current" style="min-width: 0">
-          <h4 v-if="mdAndUp" class="mb-3">{{ labelOf(current) }}</h4>
+          <div v-if="mdAndUp" class="d-flex align-center mb-3" style="gap: 4px"><h4>{{ labelOf(current) }}</h4><InfoButton v-if="ABOUT[current]" :key="current" :label="`About ${labelOf(current)}`">{{ ABOUT[current] }}</InfoButton></div>
           <UpdatesPanel v-if="current === 'apps'" :settings="s" />
           <template v-else-if="current === 'undo'"><Snapshots part="rules" @saved="undoSaved" />
             <v-btn variant="outlined" prepend-icon="mdi-folder-clock-outline" data-test="undo-browse" @click="$emit('go', 'restore/undo')">See the folders and get files back</v-btn></template>
@@ -67,6 +68,7 @@
 </template>
 
 <script setup>
+import InfoButton from './panels/InfoButton.vue';
 import { ref, reactive, computed, provide, onMounted, watch } from 'vue';
 import { useDisplay } from 'vuetify';
 import Snapshots from './Snapshots.vue';
@@ -137,6 +139,17 @@ const TIMES = {
   schedule: ['backup'], apps: ['updates'], media: ['media_sync', 'media_check', 'media_status'],
   flash: ['flash_sync', 'flash_compare', 'boot_test', 'boot_test_retry', 'flash_bundle'],
   tests: ['rehearsal', 'rehearsal_cloud', 'rehearsal_apps', 'rehearsal_pool', 'restore_verify'],
+};
+// what a section is for, shown behind the button beside its title
+const ABOUT = {
+  apps: "Before an app is updated its data is snapshotted and its old version is kept, so a bad update can be undone with one tap. You update apps from the Apps tab; these settings are for the automatic part.",
+  places: "A local copy lives on a disk you own, so restoring is fast. An off-site copy lives somewhere else (a cloud service, another NAS, an external disk you keep elsewhere) and protects you from fire, theft or a power surge. Having both is best. Backups are encrypted before they leave this NAS.",
+  sources: "Choose what is protected. The settings of this NAS and all your app data are included by default; new apps are added automatically. Sizes are measured in the background.",
+  media: "Your media library lives in two places: a local folder on your disks and a cloud folder reached through rclone. MOS joins them into one library for Jellyfin. These settings tell the plugin where those parts are and what to do with new files.",
+  flash: "MOS runs from a small boot flash (USB stick) that holds all your settings. If it fails, the NAS will not start. These options protect against that.",
+  tests: "Practice restores prove that a backup can really be restored. A backup nobody has restored is only a hope. They run quietly at night and wait while the library copy is running.",
+  nas: "The CPU speeds up (\"boosts\") when it has work to do, which makes it hot. In a cupboard a single busy job can push it past 85 °C. Here you can limit the boost. The MOS CPU setting (powersave or performance) is left alone; this adds what it cannot do.",
+  password: "Your backups are encrypted with a password before they are stored, so nobody who finds the backup files (including your cloud provider) can read them. If this password is lost the backups cannot be opened. Keep a copy in your password manager.",
 };
 const ITEMS = GROUPS.flatMap((g) => g.items);
 const labelOf = (id) => (ITEMS.find((i) => i.id === id) || {}).label || 'Settings';

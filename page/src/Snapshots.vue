@@ -11,14 +11,22 @@
 
     <!-- options -->
     <v-card v-if="part !== 'folders'" class="pa-4 mb-4" data-test="options">
-      <v-switch v-model="opt.enabled" color="primary" density="compact" hide-details label="Keep undo points of my app folders, on a schedule" data-test="opt-enabled" @update:model-value="saveOpts" />
-      <div class="text-caption ml-12 mb-2">Every hour the NAS takes an undo point of each folder below when one is due, and removes old ones by the schedule you set for that folder.</div>
-      <v-switch v-model="opt.backup" color="primary" density="compact" hide-details label="Back up from an undo point, so my apps never need stopping" data-test="opt-backup" @update:model-value="saveOpts" />
-      <div class="text-caption ml-12 mb-2">The nightly backup copies from a frozen undo point, so apps keep running. Folders that cannot be snapshotted are backed up the old way.</div>
-      <v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" />
-      <div v-if="opt.backup" class="text-caption ml-12 mb-2">Paused: frozen for the second the undo point takes, then they carry on. Left running: the copy is as if the power had failed, which databases cope with. Stopped: stopped for the whole backup.</div>
-      <v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" />
-      <div class="text-caption ml-12 mb-2">The hourly job looks for new app folders, so a new app is picked up within the hour, not straight away. Its folder is converted (that app restarts once) and gets the standard undo-point schedule. If a backup is running at that moment it waits for the next hour.</div>
+      <div class="d-flex align-center mb-1" style="gap: 4px">
+        <div class="flex-grow-1"><v-switch v-model="opt.enabled" color="primary" density="compact" hide-details label="Keep undo points of my app folders, on a schedule" data-test="opt-enabled" @update:model-value="saveOpts" /></div>
+        <InfoButton label="About scheduled undo points">Every hour the NAS takes an undo point of each folder below when one is due, and removes old ones by the schedule you set for that folder.</InfoButton>
+      </div>
+      <div class="d-flex align-center mb-1" style="gap: 4px">
+        <div class="flex-grow-1"><v-switch v-model="opt.backup" color="primary" density="compact" hide-details label="Back up from an undo point, so my apps never need stopping" data-test="opt-backup" @update:model-value="saveOpts" /></div>
+        <InfoButton label="About backing up from an undo point">The nightly backup copies from a frozen undo point, so apps keep running. Folders that cannot be snapshotted are backed up the old way.</InfoButton>
+      </div>
+      <div v-if="opt.backup" class="d-flex align-center mb-1" style="gap: 4px">
+        <div class="flex-grow-1"><v-select v-if="opt.backup" v-model="opt.mode" :items="modeItems" density="compact" hide-details class="ml-12 mb-2" style="max-width: 520px" label="Apps you listed under 'Stop while backing up'" data-test="opt-mode" @update:model-value="saveOpts" /></div>
+        <InfoButton label="About stopping apps">Paused: frozen for the second the undo point takes, then they carry on. Left running: the copy is as if the power had failed, which databases cope with. Stopped: stopped for the whole backup.</InfoButton>
+      </div>
+      <div class="d-flex align-center mb-1" style="gap: 4px">
+        <div class="flex-grow-1"><v-switch v-model="opt.auto" color="primary" density="compact" hide-details label="Protect new app folders automatically" data-test="opt-auto" @update:model-value="saveOpts" /></div>
+        <InfoButton label="About protecting new app folders">The hourly job looks for new app folders, so a new app is picked up within the hour, not straight away. Its folder is converted (that app restarts once) and gets the standard undo-point schedule. If a backup is running at that moment it waits for the next hour.</InfoButton>
+      </div>
       <div v-if="optNote" class="text-caption mt-2" :class="optNote.ok ? 'text-success' : 'text-error'">{{ optNote.text }}</div>
     </v-card>
 

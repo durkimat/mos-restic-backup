@@ -1,7 +1,6 @@
 <template>
   <div data-test="hidden-panel">
-    <h4 class="mt-4 mb-1">Hidden safeguards</h4>
-    <div class="text-caption mb-2">Things you chose not to see on Home. A safeguard that is switched on cannot be hidden.</div>
+    <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4>Hidden safeguards</h4><InfoButton label="About hidden safeguards">Things you chose not to see on Home. A safeguard that is switched on cannot be hidden.</InfoButton></div>
     <div v-if="!s.ui.hidden_safeguards.length" class="text-body-2">Nothing is hidden.</div>
     <div v-for="id in s.ui.hidden_safeguards" :key="id" class="d-flex align-center" style="gap: 8px" data-test="hidden-row">
       <span class="flex-grow-1">{{ NAMES[id] || id }}</span><v-btn size="x-small" variant="text" :data-test="'show-' + id" @click="show(id)">Show again</v-btn>
@@ -10,6 +9,7 @@
 </template>
 
 <script setup>
+import InfoButton from './InfoButton.vue';
 const props = defineProps({ settings: Object });
 const s = props.settings;
 s.ui = s.ui || {}; s.ui.hidden_safeguards = s.ui.hidden_safeguards || []; s.ui.snoozed = s.ui.snoozed || {};

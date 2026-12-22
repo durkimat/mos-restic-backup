@@ -1,9 +1,6 @@
 <template>
   <div>
-    <p class="text-body-2 mb-3">
-      Your backups are <b>encrypted</b> with a password before they are stored, so nobody who finds the backup files (including your cloud
-      provider) can read them. <b>If this password is lost the backups cannot be opened.</b> Keep a copy in your password manager.
-    </p>
+    <p class="text-body-2 mb-3"><b>If this password is lost the backups cannot be opened.</b> Keep a copy in your password manager.</p>
     <v-alert v-if="err" type="error" variant="tonal" class="mb-3">{{ err }}</v-alert>
 
     <template v-if="ctx.password && ctx.password.exists">
@@ -28,7 +25,7 @@
     <v-card v-if="changing" variant="outlined" class="pa-4 mt-4">
       <h4 class="mb-2">{{ ctx.password && ctx.password.exists ? 'Change the password' : 'Set the password' }}</h4>
       <p v-if="ctx.password && ctx.password.exists" class="text-caption mb-2">
-        The new password replaces the old one in every backup location. This takes a moment and nothing is lost. If one location cannot be reached nothing is changed.
+        Replaces the old password in every backup location.
       </p>
       <v-text-field v-model="p1" :type="reveal ? 'text' : 'password'" label="New password (at least 12 characters)" density="compact" :append-inner-icon="reveal ? 'mdi-eye-off' : 'mdi-eye'" @click:append-inner="reveal = !reveal" />
       <v-text-field v-model="p2" :type="reveal ? 'text' : 'password'" label="Type it again" density="compact" :error-messages="p2 && p1 !== p2 ? ['The two passwords differ'] : []" />

@@ -1,11 +1,7 @@
 <template>
   <div>
-    <p class="text-body-2 mb-3">
-      MOS runs from a small <b>boot flash</b> (USB stick) that holds all your settings. If it fails, the NAS will not start. These options protect against that.
-    </p>
 
-    <h4 class="mb-1">Second boot flash</h4>
-    <p class="text-body-2 mb-2">A spare USB stick kept inside the NAS, updated every day, that can start the NAS if the main one fails. Set your BIOS to boot the main flash first and this one second.</p>
+    <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Second boot flash</h4><InfoButton label="About the second boot flash">A spare USB stick kept inside the NAS, updated every day, that can start the NAS if the main one fails. Set your BIOS to boot the main flash first and this one second.</InfoButton></div>
     <template v-if="s.second_flash.serial">
       <v-alert type="success" variant="tonal" density="compact" class="mb-2">
         A second boot flash is set up ({{ diskText(s.second_flash.serial) }}). Last update: {{ lastSync }}.
@@ -21,15 +17,14 @@
       <v-btn size="small" @click="setupOpen = true">Set up a second boot flash…</v-btn>
     </template>
 
-    <h4 class="mt-6 mb-1">Boot flash bundle (off-site)</h4>
+    <div class="d-flex align-center mt-6 mb-1" style="gap: 4px"><h4>Boot flash bundle (off-site)</h4><InfoButton label="About the boot flash bundle">If the NAS is lost completely, this lets you build a new boot flash with all your settings. It uses your encryption password and is about 1 GB each time. Needs an off-site location.</InfoButton></div>
     <v-switch v-model="s.flash_bundle.enabled" color="primary" density="compact" hide-details label="Store an encrypted copy of the boot flash off-site" />
-    <div class="text-caption mb-2">If the NAS is lost completely, this lets you build a new boot flash with all your settings. It uses your encryption password and is about 1 GB each time. Needs an off-site location.</div>
     <v-text-field v-if="s.flash_bundle.enabled" v-model.number="s.flash_bundle.keep" type="number" min="1" density="compact" label="How many bundles to keep" />
 
     <template v-if="s.second_flash.enabled">
-      <h4 class="mt-4 mb-1">Weekly boot test of the spare flash</h4>
-      <v-switch v-model="s.boot_test.enabled" color="primary" density="compact" hide-details label="Every Saturday morning, start the NAS from the spare flash, check it, and return to the main flash" data-test="boot-test-enabled" />
-      <div class="text-caption mb-2">Proves the spare flash would really take over. The NAS is unavailable for about 10 minutes and restarts twice. It waits while the library copy is running. The very first test is started by you from the Status page; the weekly ones follow once that has passed.</div>
+      <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4>Weekly boot test of the spare flash</h4><InfoButton label="About the boot test">Every Saturday morning the NAS starts from the spare flash, checks itself and returns to the main flash, which proves the spare would really take over. It waits while the library copy is running. You start the very first test from Restore, Could you recover?; the weekly ones follow once that has passed.</InfoButton></div>
+      <v-switch v-model="s.boot_test.enabled" color="primary" density="compact" hide-details label="Boot-test the spare flash every week" data-test="boot-test-enabled" />
+      <div class="text-caption mb-2">The NAS is unavailable for about 10 minutes and restarts twice.</div>
     </template>
     <!-- set up -->
     <v-dialog v-model="setupOpen" max-width="560">
@@ -71,6 +66,7 @@
 </template>
 
 <script setup>
+import InfoButton from './InfoButton.vue';
 import { ref, computed, inject } from 'vue';
 import { doAction, runAction, fetchDisks, fmtTime } from '../status.js';
 import { fmtBytes } from '../lib/format.js';
