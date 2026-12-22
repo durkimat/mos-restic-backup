@@ -10,6 +10,9 @@
       <v-alert type="success" variant="tonal" density="compact" class="mb-2">
         A second boot flash is set up ({{ diskText(s.second_flash.serial) }}). Last update: {{ lastSync }}.
       </v-alert>
+      <v-alert v-if="restartNote" type="warning" variant="tonal" density="compact" class="mb-2" data-test="restart-note">
+        <b>Restart the NAS once.</b> The firmware only learns about a new spare flash at the next start. Until then the boot test cannot begin and the spare cannot take over on its own.
+      </v-alert>
       <v-switch v-model="s.second_flash.enabled" color="primary" density="compact" hide-details label="Keep it updated automatically" />
       <v-btn size="small" class="mr-2 mt-2" :loading="busy === 'run_flash_sync'" @click="syncNow">Update it now</v-btn>
       <v-btn size="small" variant="outlined" color="error" class="mt-2" @click="removeOpen = true">Remove…</v-btn>
@@ -75,7 +78,7 @@ import { fmtBytes } from '../lib/format.js';
 const props = defineProps({ settings: Object });
 const s = props.settings; const ctx = inject('ctx');
 s.boot_test = s.boot_test || { enabled: false };
-const setupOpen = ref(false); const removeOpen = ref(false); const pick = ref(''); const confirm = ref(''); const err = ref(''); const busy = ref(''); const removeMode = ref('stop');
+const restartNote = ref(false); const setupOpen = ref(false); const removeOpen = ref(false); const pick = ref(''); const confirm = ref(''); const err = ref(''); const busy = ref(''); const removeMode = ref('stop');
 const disks = computed(() => ctx.disks || []);
 const needed = computed(() => Math.max((ctx.bootUsed || 0) * 1.5, 4294967296));
 const diskItems = computed(() => disks.value.map((d) => ({
@@ -92,7 +95,7 @@ async function create() {
   busy.value = 'create'; err.value = '';
   const r = await doAction(s, { type: 'create_second_flash', serial: pick.value, confirm: confirm.value }, 'Second boot flash', 1200000);
   busy.value = '';
-  if (r.state === 'ok') { s.second_flash.serial = pick.value; s.second_flash.enabled = true; s.second_flash.label = 'MOS_BACKUP'; setupOpen.value = false; confirm.value = ''; await refreshDisks(); ctx.notify(r.message); }
+  if (r.state === 'ok') { s.second_flash.serial = pick.value; s.second_flash.enabled = true; s.second_flash.label = 'MOS_BACKUP'; restartNote.value = true; setupOpen.value = false; confirm.value = ''; await refreshDisks(); ctx.notify(r.message); }
   else err.value = r.message;
 }
 async function remove() {

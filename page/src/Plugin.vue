@@ -120,6 +120,13 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 .v-theme--dark .mrb-shell .text-info, .mrb-shell .text-info.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-info)) 45%, #fff) !important; }
 .v-theme--dark .mrb-shell .v-btn--variant-tonal.text-primary, .v-theme--dark .mrb-shell .v-btn--variant-text.text-primary, .mrb-shell .v-btn--variant-tonal.text-primary.v-theme--dark, .mrb-shell .v-btn--variant-text.text-primary.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-primary)) 55%, #fff) !important; }
 
+/* tonal buttons and chips: the fill is the same colour at low strength, so lift the text further towards white */
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-success, .v-theme--dark .mrb-shell .v-chip--variant-tonal.text-success, .mrb-shell .v-btn--variant-tonal.text-success.v-theme--dark, .mrb-shell .v-chip--variant-tonal.text-success.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-success)) 28%, #fff) !important; }
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-warning, .v-theme--dark .mrb-shell .v-chip--variant-tonal.text-warning, .mrb-shell .v-btn--variant-tonal.text-warning.v-theme--dark, .mrb-shell .v-chip--variant-tonal.text-warning.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 28%, #fff) !important; }
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-error, .v-theme--dark .mrb-shell .v-chip--variant-tonal.text-error, .mrb-shell .v-btn--variant-tonal.text-error.v-theme--dark, .mrb-shell .v-chip--variant-tonal.text-error.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-error)) 28%, #fff) !important; }
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-info, .v-theme--dark .mrb-shell .v-chip--variant-tonal.text-info, .mrb-shell .v-btn--variant-tonal.text-info.v-theme--dark, .mrb-shell .v-chip--variant-tonal.text-info.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-info)) 28%, #fff) !important; }
+.v-theme--dark .mrb-shell .v-btn--variant-tonal.text-primary, .v-theme--dark .mrb-shell .v-chip--variant-tonal.text-primary, .mrb-shell .v-btn--variant-tonal.text-primary.v-theme--dark, .mrb-shell .v-chip--variant-tonal.text-primary.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-primary)) 30%, #fff) !important; }
+
 /* and on a light page the same colours are a little too pale for small text */
 .mrb-shell .v-chip.text-success.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-success)) 60%, #000) !important; }
 .mrb-shell .v-chip.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }

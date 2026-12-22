@@ -25,5 +25,5 @@ window.fetch = async (url, opts = {}) => {
   }
   return { ok: true, json: async () => ({ status: 'started' }) };
 };
-const vuetify = createVuetify({ components, directives, theme: { defaultTheme: dark ? 'dark' : 'light' } });
+const vuetify = createVuetify({ components, directives, theme: { defaultTheme: dark ? 'dark' : 'light', themes: q.get('primary') ? { dark: { colors: { primary: q.get('primary'), success: q.get('primary') } }, light: { colors: { primary: q.get('primary') } } } : undefined } });
 createApp(Plugin).use(vuetify).mount('#app');

@@ -123,6 +123,7 @@ describe('second boot flash', () => {
     await fp.create(); await flushPromises();
     const act = posts.find((p) => p.body && p.body._action && p.body._action.type === 'create_second_flash'); expect(act.body._action.serial).toBe(spare.v); expect(act.body._action.confirm).toBe(spare.v);
     expect(s.second_flash.serial).toBe(spare.v);
+    expect(fp.restartNote).toBe(true); expect(document.body.textContent + w.text()).toMatch(/Restart the NAS once/);
   });
 });
 describe('locations and folder picker', () => {
