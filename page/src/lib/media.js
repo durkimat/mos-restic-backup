@@ -45,11 +45,21 @@ const rescueDown = (s) => { const r = s && s.media && s.media.rescue; return r &
 export const isPlayer = (name) => /jellyfin|plex|emby/i.test(name);
 const lasted = (sec) => sec < 90 ? `${sec} seconds` : `${Math.round(sec / 60)} minutes`;
 
+// what to add when the cloud has dropped out: what the plugin does about it, and how often it has happened
+function dropoutWords(s) {
+  const r = (s.media && s.media.rescue) || {}; const now = new Date(s.now || Date.now()); const out = [];
+  if (r.mode === 'auto') out.push('When this happens the plugin restarts the cloud connection. Local files keep working meanwhile.');
+  const within = (days) => (r.history || []).filter((x) => now - new Date(x.at) < days * 86400000);
+  const week = within(7); const day = within(1).length;
+  if (week.length > 1) out.push(`It has dropped out ${day} time${day === 1 ? '' : 's'} in the last 24 hours and ${week.length} in the last 7 days. The longest took ${lasted(Math.max(...week.map((x) => x.seconds)))} to come back.`);
+  return out;
+}
+
 // the status table on the Media page: one row per thing media depends on. level: ok | note | warn | bad | wait (not looked at yet)
 export function watchRows(s) {
   const m = (s && s.media) || {}; const h = m.health || {}; const w = m.watch || {}; const issues = mediaIssues(s); const rows = [];
   const rank = ['bad', 'warn', 'note'];
-  const row = (id, label, ids, seen, detail) => { const hit = issues.filter((i) => ids.includes(i.id)); const level = rank.find((l) => hit.some((i) => i.level === l)) || (seen ? 'ok' : 'wait'); rows.push({ id, label, level, detail: seen || hit.length ? detail : 'not checked yet' }); };
+  const row = (id, label, ids, seen, detail) => { const hit = issues.filter((i) => ids.includes(i.id)); const level = rank.find((l) => hit.some((i) => i.level === l)) || (seen ? 'ok' : 'wait'); const why = hit.map((i) => i.why); if (hit.some((i) => i.id === 'recovered' || i.id === 'rescue')) why.push(...dropoutWords(s)); rows.push({ id, label, level, why, detail: seen || hit.length ? detail : 'not checked yet' }); };
   const pools = w.pools || []; const down = pools.filter((p) => !p.ok);
   row('disks', 'Disk pools', ['disks', 'staging', 'space'], !!w.pools, down.length ? `not mounted: ${names(down)}` : h.staging && h.staging.ok === false ? 'media folder missing' : `${pools.length} mounted${h.staging && h.staging.free_percent != null ? ` · ${h.staging.free_percent}% free for media` : ''}`);
   row('pool', 'Media pool', ['pool'], !!h.pool, h.pool && h.pool.ok ? 'mounted' : 'not mounted');
@@ -59,7 +69,7 @@ export function watchRows(s) {
   const sy = m.sync; const mode = m.mode || 'keep_both';
   row('copy', 'Cloud copy', ['sync'], mode === 'local_only' || !!(sy && sy.finished), mode === 'local_only' ? 'not used' : sy && sy.result === 'failed' ? 'last sync failed' : sy && sy.result === 'paused' ? 'paused for the backup' : 'last sync fine');
   const ck = m.check; const only = ck && ck.dirs ? Object.values(ck.dirs).reduce((n, d) => n + (d.only_cloud || 0), 0) : null;
-  if (mode !== 'local_only') rows.push({ id: 'onlycloud', label: 'Cloud only', level: only == null ? 'wait' : only && mode === 'keep_both' ? 'note' : 'ok', detail: only == null ? 'not measured yet' : `${plural(only, 'file')} at the last check` });
+  if (mode !== 'local_only') rows.push({ id: 'onlycloud', label: 'Cloud only', level: only == null ? 'wait' : only && mode === 'keep_both' ? 'note' : 'ok', why: only && mode === 'keep_both' ? [`${plural(only, 'file')} only in the cloud. "Bring missing files down" copies them back.`] : [], detail: only == null ? 'not measured yet' : `${plural(only, 'file')} at the last check` });
   const d = w.deletes;
   row('deletes', 'Deleted files', ['deletes'], !!d, d ? `${d.count} in the last day` : '');
   return rows;

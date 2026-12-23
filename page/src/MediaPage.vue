@@ -28,10 +28,23 @@
         <div class="d-flex align-center mb-2" style="gap: 8px"><h4 class="flex-grow-1">Health</h4><span v-if="checked" class="text-caption">Checked {{ ago(checked, status.now) }}</span>
           <v-btn icon="mdi-refresh" variant="text" size="small" aria-label="Check now" :loading="busy === 'run_media_status'" data-test="watch-now" @click="run('run_media_status', 'Media status check')" /></div>
         <div class="health">
-          <div v-for="r in tiles" :key="r.id" class="mrb-tile" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
-            <div class="tile-head"><span class="tile-label">{{ r.label }}</span><span :title="LEVEL[r.level].text"><v-icon size="small" :color="LEVEL[r.level].color" aria-hidden="true">{{ LEVEL[r.level].icon }}</v-icon><span class="mrb-sr">{{ LEVEL[r.level].text }}</span></span></div>
-            <div class="tile-main">{{ r.fact }}</div>
-          </div>
+          <template v-for="r in tiles" :key="r.id">
+            <!-- a tile with something to say opens the whole story; the others are just status -->
+            <v-menu v-if="explains(r)" location="bottom" max-width="340" :close-on-content-click="false">
+              <template #activator="{ props: menu }">
+                <button v-bind="menu" type="button" class="mrb-tile opens" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
+                  <span class="tile-head"><span class="tile-label">{{ r.label }}</span><span :title="LEVEL[r.level].text"><v-icon size="small" :color="LEVEL[r.level].color" aria-hidden="true">{{ LEVEL[r.level].icon }}</v-icon><span class="mrb-sr">{{ LEVEL[r.level].text }}</span></span></span>
+                  <span class="tile-main">{{ r.fact }}</span>
+                  <span class="tile-more">What happened?</span>
+                </button>
+              </template>
+              <v-card class="pa-3 text-body-2" data-test="watch-why"><p v-for="w in r.why" :key="w" class="mb-2">{{ w }}</p></v-card>
+            </v-menu>
+            <div v-else class="mrb-tile" :class="'lv-' + r.level" :data-test="'watch-' + r.id">
+              <div class="tile-head"><span class="tile-label">{{ r.label }}</span><span :title="LEVEL[r.level].text"><v-icon size="small" :color="LEVEL[r.level].color" aria-hidden="true">{{ LEVEL[r.level].icon }}</v-icon><span class="mrb-sr">{{ LEVEL[r.level].text }}</span></span></div>
+              <div class="tile-main">{{ r.fact }}</div>
+            </div>
+          </template>
         </div>
       </v-card>
 
@@ -195,13 +208,14 @@ const tiles = computed(() => {
   const d = status.value.media && status.value.media.watch && status.value.media.watch.deletes;
   const out = [];
   const disks = by.disks && by.pool && rank[by.pool.level] > rank[by.disks.level] ? by.pool : by.disks;
-  if (disks) out.push({ id: 'disks', label: disks.id === 'pool' ? 'Media pool' : 'Disks', level: disks.level, fact: disks.level === 'ok' && s.free_percent != null ? `${s.free_percent}% free` : disks.detail });
-  if (by.apps) out.push({ id: 'apps', label: 'Media apps', level: by.apps.level, fact: by.apps.level === 'ok' ? `${list.filter((a) => a.running).length} running` : by.apps.detail });
-  if (by.cloud) out.push({ id: 'cloud', label: 'Cloud', level: by.cloud.level, fact: by.cloud.level === 'ok' ? 'Answering' : by.cloud.detail });
-  if (by.deletes) out.push({ id: 'deletes', label: 'Deleted today', level: by.deletes.level, fact: d ? `${d.count} file${d.count === 1 ? '' : 's'}` : by.deletes.detail });
+  if (disks) out.push({ id: 'disks', label: disks.id === 'pool' ? 'Media pool' : 'Disks', level: disks.level, why: disks.why, fact: disks.level === 'ok' && s.free_percent != null ? `${s.free_percent}% free` : disks.detail });
+  if (by.apps) out.push({ id: 'apps', label: 'Media apps', level: by.apps.level, why: by.apps.why, fact: by.apps.level === 'ok' ? `${list.filter((a) => a.running).length} running` : by.apps.detail });
+  if (by.cloud) out.push({ id: 'cloud', label: 'Cloud', level: by.cloud.level, why: by.cloud.why, fact: by.cloud.level === 'ok' ? 'Answering' : by.cloud.detail });
+  if (by.deletes) out.push({ id: 'deletes', label: 'Deleted today', level: by.deletes.level, why: by.deletes.why, fact: d ? `${d.count} file${d.count === 1 ? '' : 's'}` : by.deletes.detail });
   ['copy', 'onlycloud'].forEach((id) => { if (by[id] && !['ok', 'wait'].includes(by[id].level)) out.push({ ...by[id], fact: by[id].detail }); });
   return out;
 });
+const explains = (r) => ['note', 'warn', 'bad'].includes(r.level) && r.why && r.why.length > 0;
 const deletes = computed(() => bigDelete(status.value));
 const checked = computed(() => status.value.media && status.value.media.watch && status.value.media.watch.checked);
 const LEVEL = { ok: { text: 'OK', color: 'success', icon: 'mdi-check-circle' }, note: { text: 'Note', color: 'info', icon: 'mdi-information-outline' }, warn: { text: 'Needs attention', color: 'warning', icon: 'mdi-alert-circle-outline' }, bad: { text: 'Problem', color: 'error', icon: 'mdi-alert-octagon' }, wait: { text: 'Waiting', color: undefined, icon: 'mdi-clock-outline' } };
@@ -270,6 +284,9 @@ let timer; onMounted(() => { load(); loadChoices(); timer = setInterval(load, 10
 <style scoped>
 .health { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; }
 .health .mrb-tile { padding: 8px 10px; gap: 2px; }
+.health button.opens { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.health button.opens:hover { background: rgba(var(--v-theme-on-surface), 0.04); }
+.tile-more { font-size: 12px; text-decoration: underline; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 12px; align-items: start; }
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .facts .value { font-size: 15px; font-weight: 600; }

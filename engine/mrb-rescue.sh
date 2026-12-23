@@ -18,9 +18,13 @@ CMD=${1:-check}
 . "$HERE/mrb-mounts.sh" || exit 1
 [ -n "$MOUNT" ] || exit 0
 
+dropouts() {   # the dropouts the log remembers, newest last: [{at, seconds}]
+  local h; h=$(grep -s 'the cloud is back after [0-9]*s' "$MRB_LOG" | tail -50 | sed 's/^\([0-9-]* [0-9:]*\) .*after \([0-9]*\)s.*/\1\t\2/')
+  paste <(cut -f1 <<<"$h" | grep . | date -Is -f -) <(cut -f2 <<<"$h" | grep .) | jq -Rnc '[inputs | split("\t") | {at: .[0], seconds: (.[1] | tonumber)}]'
+}
 publish() {   # publish <state: ok|down|unmounted> [message]
-  status_set '.media.rescue={checked:$t,mode:$a,state:$s,message:$m,dropped:($st.drop!=null),held:($st.held // []),since:($st.since // null),can_restart:($c=="1"),last:($st.last // null)}' \
-    --arg t "$(date -Is)" --arg a "$ACTION" --arg s "$1" --arg m "${2:-}" --arg c "$([ -s "$RDIR/rclone.cmd" ] && echo 1)" --argjson st "$(cat "$ST" 2>/dev/null || echo '{}')"
+  status_set '.media.rescue={checked:$t,mode:$a,state:$s,message:$m,dropped:($st.drop!=null),held:($st.held // []),since:($st.since // null),can_restart:($c=="1"),last:($st.last // null),history:$h}' \
+    --arg t "$(date -Is)" --arg a "$ACTION" --arg s "$1" --arg m "${2:-}" --arg c "$([ -s "$RDIR/rclone.cmd" ] && echo 1)" --argjson st "$(cat "$ST" 2>/dev/null || echo '{}')" --argjson h "$(dropouts)"
   publish_boot
 }
 tell() { cfg_true .alerts.notify && /usr/local/bin/notify -t "MOS Restic Backup" -m "$1" -p normal >/dev/null 2>&1; return 0; }

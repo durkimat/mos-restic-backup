@@ -77,6 +77,7 @@ t "the pool has its original folders again" "$ORIG" "$(branches)"
 t "cloud files are visible through the pool" far "$(timeout 10 cat "$T/pool/movies/far.mkv")"
 t "with cloud-only files unknown, the player keeps running and the others pause then resume" "pause manager pause downloader unpause downloader unpause manager" "$(paused)"
 t "how long it took is recorded" true "$(st '.media.rescue.last.seconds | type == "number"')"
+t "and kept in the dropout history" true "$(st '.media.rescue.history | length > 0 and (.[-1].seconds | type == "number")')"
 
 # ---- frozen with other programs already stuck on the pool, as happens on a busy system
 old=$(rpid); kill -STOP "$old"; : > "$T/log/media-rescue.log"

@@ -59,6 +59,17 @@ describe('media watch', () => {
     mountIt(MediaPage); await flushPromises(); await flushPromises();
     expect(row('disks')).toContain('Problem'); expect(row('disks')).toContain('HDD_raid1'); expect(row('apps')).toContain('Problem'); expect(row('apps')).toContain('jellyfin');
   });
+  it('opens what happened from a tile with a note, and how often', async () => {
+    status.media.watch = watch();
+    status.media.rescue = { state: 'ok', mode: 'auto', last: { at: hrs(2), seconds: 14 }, history: [{ at: hrs(30), seconds: 29 }, { at: hrs(12), seconds: 13 }, { at: hrs(2), seconds: 14 }] };
+    mountIt(MediaPage); await flushPromises(); await flushPromises();
+    expect(q('[data-test=watch-apps]').tagName).toBe('DIV');
+    expect(q('[data-test=watch-cloud]').tagName).toBe('BUTTON');
+    await click(q('[data-test=watch-cloud]'));
+    const why = q('[data-test=watch-why]').textContent;
+    expect(why).toContain('was back after 14 seconds'); expect(why).toContain('restarts the cloud connection');
+    expect(why).toContain('2 times in the last 24 hours and 3 in the last 7 days'); expect(why).toContain('29 seconds');
+  });
   it('warns about a big delete and lets the user say it was them', async () => {
     status.media.watch = watch({ deletes: { count: 40, bytes: 9e10, limit: 25, examples: ['movies/A/a.mkv'] } }); status.actions = { media_ack_deletes: { state: 'ok', message: 'the warning is cleared', finished: new Date(Date.now() + 60000).toISOString() } };
     mountIt(MediaPage); await flushPromises(); await flushPromises();
