@@ -10,7 +10,7 @@
         <span v-if="t.use && t.badge" class="badge" :class="'bd-' + t.badge"><v-icon size="16" :class="{ spin: t.badge === 'run' }">{{ BADGE[t.badge].icon }}</v-icon></span>
         <span v-if="t.use && t.count" class="pill" data-test="tile-count">{{ t.count }}</span>
         <span class="lbl">{{ t.label }}</span>
-        <span v-if="!t.use" class="sub">Not in use</span>
+        <span v-if="!t.use" class="sub">{{ t.id === 'boot' ? 'Not scheduled' : 'Not in use' }}</span>
       </button>
     </div>
     <div class="mt-2"><v-btn size="x-small" variant="text" prepend-icon="mdi-help-circle-outline" data-test="legend-btn" @click="legend = !legend">What do the symbols mean?</v-btn></div>
@@ -34,7 +34,7 @@ import { BADGE, MARK } from '../lib/badges.js';
 defineProps({ tiles: { type: Array, default: () => [] }, summary: { type: String, default: '' } });
 const emit = defineEmits(['go', 'hide']);
 const open = ref(null); const legend = ref(false);
-const aria = (t) => `${t.label}: ${t.use ? (BADGE[t.badge] ? BADGE[t.badge].text : 'in use') : 'not in use'}`;
+const aria = (t) => `${t.label}: ${t.use ? (BADGE[t.badge] ? BADGE[t.badge].text : 'in use') : t.id === 'boot' ? 'not scheduled' : 'not in use'}`;
 function hide(id) { open.value = null; emit('hide', id); }
 function go(l) { open.value = null; emit('go', l); }
 </script>

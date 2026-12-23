@@ -2,7 +2,7 @@ export default {
   name: 'mos-restic-backup',
   displayName: 'Restic Backup',
   description: "Restic backups (local + cloud), btrfs snapshots, second boot flash and restore tooling",
-  version: '0.29.0',
+  version: '0.29.1',
   icon: '',
   author: 'durkimat',
   homepage: 'https://github.com/durkimat/mos-restic-backup',

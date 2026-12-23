@@ -83,7 +83,7 @@ describe('risk sheets', () => {
     mountIt(RiskSheet, { risk, tiles, status }); await flushPromises();
     const t = q('[data-test=risk-sheet]').textContent.replace(/\s+/g, ' ');
     expect(t).toContain('The boot flash dies'); expect(t).toContain('You start from the spare flash');
-    expect(q('[data-test=risk-tile-spare]').textContent).toContain('Working'); expect(q('[data-test=risk-tile-boot]').textContent).toContain('Not in use');
+    expect(q('[data-test=risk-tile-spare]').textContent).toContain('Working'); expect(q('[data-test=risk-tile-boot]').textContent).toContain('Not scheduled');
     expect(q('[data-test=risk-test-compare]').textContent).toContain('Passed');
     await click(q('[data-test=risk-run-compare]')); expect(posts.some((p) => p.body && p.body.function === 'run_flash_compare')).toBe(true);
     expect(q('[data-test=risk-run-boot]')).toBeNull();   // the boot test restarts the NAS, so it is started from its own page

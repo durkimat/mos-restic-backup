@@ -71,7 +71,7 @@
         <div v-else class="text-body-2">Not being kept. Turn it on under Settings, Boot flash.</div>
       </v-card>
       <v-card class="pa-4" data-test="flash-boot-test">
-        <div class="d-flex align-center mb-1" style="gap: 8px"><v-icon>mdi-restart</v-icon><strong class="flex-grow-1">Weekly boot test</strong><v-chip size="x-small" variant="tonal" :color="features.boot_test ? 'success' : undefined">{{ features.boot_test ? 'In use' : 'Not in use' }}</v-chip></div>
+        <div class="d-flex align-center mb-1" style="gap: 8px"><v-icon>mdi-restart</v-icon><strong class="flex-grow-1">Weekly boot test</strong><v-chip size="x-small" variant="tonal" :color="features.boot_test ? 'success' : undefined">{{ features.boot_test ? 'In use' : 'Not scheduled' }}</v-chip></div>
         <div class="text-body-2">{{ status.boot_test && status.boot_test.finished ? `Last test ${status.boot_test.result === 'ok' ? 'passed' : 'FAILED'} ${ago(status.boot_test.finished, status.now)}. ${status.boot_test.message || ''}` : 'Starts the NAS from the spare flash once, checks it, and returns to the main flash by itself. It has not run yet.' }}</div>
         <v-btn v-if="features.second_flash" size="small" variant="outlined" class="mt-2" :disabled="!!status.boot_test_run" data-test="boot-now" @click="bootAsk = true">Boot-test the spare flash now</v-btn>
         <v-alert v-if="bootNote" :type="bootNote.type" variant="tonal" density="compact" class="mt-3" data-test="boot-note"><v-progress-circular v-if="bootNote.busy" indeterminate size="16" width="2" class="mr-2" />{{ bootNote.text }}</v-alert>

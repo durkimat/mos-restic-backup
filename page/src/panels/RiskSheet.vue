@@ -7,7 +7,7 @@
       <div v-for="t in myTiles" :key="t.id" class="srow" :data-test="'risk-tile-' + t.id">
         <v-icon size="small" :color="t.use ? undefined : 'grey'">{{ t.icon }}</v-icon>
         <span class="flex-grow-1">{{ t.label }}</span>
-        <span class="text-caption">{{ t.use ? (BADGE[t.badge] || 'In use') : 'Not in use' }}</span>
+        <span class="text-caption">{{ t.use ? (BADGE[t.badge] || 'In use') : t.id === 'boot' ? 'Not scheduled' : 'Not in use' }}</span>
       </div>
       <div class="text-caption mt-3 mb-1">How we know they work</div>
       <div v-for="t in myTests" :key="t.id" class="srow" :data-test="'risk-test-' + t.id">
