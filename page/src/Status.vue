@@ -55,6 +55,8 @@
       <v-icon size="small">mdi-chevron-right</v-icon>
     </v-card>
 
+    <TileSheet :tile="rowSheet" @close="rowSheet = null" @go="(l) => { rowSheet = null; $emit('go', l); }" @hide="(id) => { rowSheet = null; hideTile(id); }" />
+
     <v-dialog v-model="bootConfirm" max-width="480">
       <v-card class="pa-4" data-test="boot-confirm">
         <h3 class="text-subtitle-1 mb-2">Boot the spare flash now?</h3>
@@ -70,6 +72,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import ReasonActions from './panels/ReasonActions.vue';
 import StatusStrip from './panels/StatusStrip.vue';
+import TileSheet from './panels/TileSheet.vue';
 import JobRow from './panels/JobRow.vue';
 import { listJobs } from './lib/jobs.js';
 import { useJobs } from './lib/useJobs.js';
@@ -96,15 +99,23 @@ async function hideTile(id) {
   try { const s = await fetchSettings(); s.ui = s.ui || {}; s.ui.hidden_safeguards = [...new Set([...(s.ui.hidden_safeguards || []), id])]; await saveSettings(s); } catch (e) { error.value = String(e.message || e); }
   load();
 }
-const ROWS = { local: 'Local copy', offsite: 'Off-site copy', disks: 'Disks and pools', spare: 'Boot flash spare', media: 'Media library' };
-const MARK = { ok: ['mdi-check-circle', 'success', 'healthy'], run: ['mdi-sync', 'info', 'running'], note: ['mdi-information', 'info', 'note'], wait: ['mdi-clock-outline', 'grey', 'waiting'], warn: ['mdi-alert', 'warning', 'needs attention'], bad: ['mdi-alert-circle', 'error', 'problem'], off: ['mdi-minus-circle-outline', 'grey', 'not set up'] };
+const ROWS = { local: 'Local copy', offsite: 'Off-site copy', disks: 'Disks and pools', spare: 'Boot flash spare', media: 'Media library', flashcopy: 'Boot flash copy off-site', boot: 'Weekly boot test', testrestores: 'Test restores', kit: 'Password check', undo: 'Undo points', cloud: 'Cloud space', heat: 'Heat and power', network: 'Network', ups: 'UPS' };
+const SETUP = { local: 'places', offsite: 'places', spare: 'flash', flashcopy: 'flash', boot: 'flash', media: 'media' };
+const MARK = { you: ['mdi-account-check-outline', undefined, 'yours to check'], ok: ['mdi-check-circle', 'success', 'healthy'], run: ['mdi-sync', 'info', 'running'], note: ['mdi-information', 'info', 'note'], wait: ['mdi-clock-outline', 'grey', 'waiting'], warn: ['mdi-alert', 'warning', 'needs attention'], bad: ['mdi-alert-circle', 'error', 'problem'], off: ['mdi-minus-circle-outline', 'grey', 'not set up'] };
+const troubledPool = (t) => { const g = (t.groups || []).find((x) => x.level !== 'ok'); return g ? `${g.label}: ${g.word}` : 'Check the disks'; };
 const protectedRows = computed(() => Object.keys(ROWS).map((id) => tiles.value.find((t) => t.id === id)).filter(Boolean).map((t) => {
   const [mark, color, state] = MARK[t.use ? t.badge || 'ok' : 'off'] || MARK.ok;
   const n = (t.groups || []).reduce((a, g) => a + g.total, 0);
-  const value = !t.use ? (t.id === 'disks' ? 'Not reported' : 'Not set up') : t.id === 'disks' ? (t.badge === 'ok' ? (n ? `${n} healthy` : 'Healthy') : t.count && n ? `${t.count} of ${n} need${t.count === 1 ? 's' : ''} a look` : 'Check the disks') : t.sum;
+  const value = !t.use ? (t.offText || (t.id === 'disks' ? 'Not reported' : t.id === 'boot' ? 'Not scheduled' : 'Not set up')) : t.id === 'disks' ? (t.badge === 'ok' ? (n ? `${n} healthy` : 'Healthy') : t.count && n ? `${t.count} of ${n} need${t.count === 1 ? 's' : ''} a look` : troubledPool(t)) : t.sum || (t.badge === 'ok' ? 'Healthy' : 'Waiting');
   return { id: t.id, icon: t.icon, label: ROWS[t.id], value, mark, color, state, use: t.use, link: t.link };
 }));
-const openRow = (p) => emit('go', !p.use && p.id !== 'disks' ? { tab: 'settings', path: 'settings/' + (p.id === 'spare' ? 'flash' : p.id === 'media' ? 'media' : 'places') } : p.link || { tab: 'home', path: p.id === 'disks' ? 'home/disks' : 'home/places' });
+const rowSheet = ref(null);
+// a row opens its page; one with no page of its own (network, UPS) explains itself instead
+const openRow = (p) => {
+  if (!p.use && SETUP[p.id]) emit('go', { tab: 'settings', path: 'settings/' + SETUP[p.id] });
+  else if (p.link) emit('go', p.link);
+  else rowSheet.value = tiles.value.find((t) => t.id === p.id);
+};
 const bootOff = computed(() => { const t = tiles.value.find((x) => x.id === 'boot'); return !!(status.value && status.value.features && status.value.features.second_flash && t && !t.use); });
 const stripLine = computed(() => {
   const items = status.value ? readiness(status.value) : null;

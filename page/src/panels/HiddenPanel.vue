@@ -13,6 +13,6 @@ import InfoButton from './InfoButton.vue';
 const props = defineProps({ settings: Object });
 const s = props.settings;
 s.ui = s.ui || {}; s.ui.hidden_safeguards = s.ui.hidden_safeguards || []; s.ui.snoozed = s.ui.snoozed || {};
-const NAMES = { updates: 'App updates', undo: 'Undo points', local: 'Local backup', offsite: 'Off-site copy', disks: 'Disks', spare: 'Spare boot flash', boot: 'Weekly boot test', flashcopy: 'Off-site flash copy', testrestores: 'Test restores', kit: 'Password check', heat: 'Heat and power' };
+const NAMES = { updates: 'App updates', undo: 'Undo points', local: 'Local backup', offsite: 'Off-site copy', disks: 'Disks', cloud: 'Cloud space', network: 'Network', ups: 'UPS', spare: 'Spare boot flash', boot: 'Weekly boot test', flashcopy: 'Off-site flash copy', testrestores: 'Test restores', kit: 'Password check', heat: 'Heat and power' };
 const show = (id) => { s.ui.hidden_safeguards = s.ui.hidden_safeguards.filter((x) => x !== id); };
 </script>

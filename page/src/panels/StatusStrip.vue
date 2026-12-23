@@ -10,7 +10,7 @@
         <span v-if="t.use && t.badge" class="badge" :class="'bd-' + t.badge"><v-icon size="16" :class="{ spin: t.badge === 'run' }">{{ BADGE[t.badge].icon }}</v-icon></span>
         <span v-if="t.use && t.count" class="pill" data-test="tile-count">{{ t.count }}</span>
         <span class="lbl">{{ t.label }}</span>
-        <span v-if="!t.use" class="sub">{{ t.id === 'boot' ? 'Not scheduled' : 'Not in use' }}</span>
+        <span v-if="!t.use" class="sub">{{ t.offText || (t.id === 'boot' ? 'Not scheduled' : 'Not in use') }}</span>
       </button>
     </div>
     <div class="mt-2"><v-btn size="x-small" variant="text" prepend-icon="mdi-help-circle-outline" data-test="legend-btn" @click="legend = !legend">What do the symbols mean?</v-btn></div>

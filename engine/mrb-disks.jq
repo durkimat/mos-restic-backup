@@ -31,4 +31,4 @@ def ids($p; $k): [($p[$k] // [])[].id // empty];
       | ([$list[] | select(.pool == $p.name)] | length) as $found
       | (((($p.data_devices // []) + ($p.parity_devices // [])) | length)) as $slots
       | { name: $p.name, type: ($p.type // "btrfs"), profile: ($b.profile // $p.config.raid_level // ""),
-          missing: ([($b.missing // 0), ($slots - $found)] | max), free_percent: ($free[$p.name] // null) } ] }
+          missing: ([($b.missing // 0), ($slots - $found)] | max), free_percent: ($free[$p.name] // null), warn_percent: ($p.config.usage_alert.warning // 70), alert_percent: ($p.config.usage_alert.alert // 90) } ] }

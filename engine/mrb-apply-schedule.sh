@@ -35,6 +35,7 @@ JOBS=(
   "media_sync|mrb-media.sh sync|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "media_check|mrb-media.sh check|$([ "$MASTER" = true ] && cfg_true .media.enabled && echo true || echo false)"
   "readiness|mrb-readiness.sh|$MASTER"
+  "health|mrb-health.sh|$MASTER"
   "cpu|mrb-cpu.sh apply|$([ "$MASTER" = true ] && cfg_true .cpu.enabled && echo true || echo false)"
   "boot_check|mrb-boot-check.sh|true"
   "boot_restore|mrb-auto-restore.sh|true"

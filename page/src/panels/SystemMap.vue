@@ -14,12 +14,17 @@
               <button v-if="size === 'summary' && g.fitted > shown(g).length" type="button" class="more item" :data-test="'map-all-' + g.key" @click="opened[g.key] = true">{{ counts(g) }} · show all</button>
               <button type="button" class="pname item" :title="poolTitle(g)" :aria-label="g.label + ', ' + poolTitle(g)" :data-test="'map-poolname-' + g.key" @click="$emit('go', { tab: 'home', path: 'home/disks' })">
                 <strong>{{ g.label }}</strong>
-                <span class="health" :class="'is-' + g.level"><v-icon size="15">{{ g.level === 'ok' ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon>{{ g.word }}<template v-if="g.free != null && g.level === 'ok'">{{ g.word ? ' · ' : '' }}{{ g.free }}% free</template></span>
+                <span class="health" :class="'is-' + g.level"><v-icon size="15">{{ g.level === 'ok' ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon>{{ g.word }}<template v-if="g.free != null && g.showFree">{{ g.word ? ' · ' : '' }}{{ g.free }}% free</template></span>
+                <span v-if="g.scrub && g.word !== g.scrub.text" class="sub">{{ g.scrub.text }}</span>
                 <span class="mrb-sr">{{ g.fitted }}/{{ g.total }} disks</span>
               </button>
             </div>
           </div>
           <div class="feet" aria-hidden="true"><i /><i /></div>
+          <!-- the rest of the machine -->
+          <div v-if="vitals.length" class="vitals">
+            <button v-for="v in vitals" :key="v.id" type="button" class="vital item" :class="[v.badge && 'v-' + v.badge, { off: !v.use }]" :title="v.label" :data-test="'map-vital-' + v.id" @click="sheet = v"><v-icon size="16">{{ v.icon }}</v-icon><span>{{ v.use ? v.sum : v.offText }}</span><v-icon v-if="v.badge === 'warn' || v.badge === 'bad'" size="15" :aria-label="BADGE[v.badge].text">mdi-alert</v-icon></button>
+          </div>
         </section>
 
         <section class="appsbox" aria-label="Your apps">
@@ -44,14 +49,14 @@
               <div class="node" :class="[n.badge && 'b-' + n.badge, { off: n.off, cloud: n.cloud }]">
                 <button type="button" class="main" :title="n.hover" :data-test="n.test" @click="$emit('go', n.link)">
                   <v-icon class="ic" size="24">{{ n.icon }}</v-icon>
-                  <span class="body"><strong>{{ n.title }}</strong><span v-if="n.state" class="state">{{ n.state }}</span></span>
+                  <span class="body"><strong>{{ n.title }}</strong><span v-if="n.state" class="state">{{ n.state }}</span><span v-if="n.proof" class="proof" :class="'p-' + n.proof.mark" :data-test="n.test + '-proof'"><v-icon size="14">{{ PROOF[n.proof.mark] }}</v-icon>{{ n.proof.text }}</span></span>
                 </button>
                 <span class="side">
                   <v-icon v-if="n.badge && n.badge !== 'note'" class="mk" size="18" :color="BADGE[n.badge].color" :title="BADGE[n.badge].text" :aria-label="BADGE[n.badge].text">{{ n.badge === 'ok' ? 'mdi-check-circle' : BADGE[n.badge].icon }}</v-icon>
                   <button type="button" class="info" :aria-label="'About ' + n.title" :data-test="n.test + '-info'" @click="sheet = n.info"><v-icon size="18">mdi-information-outline</v-icon></button>
                 </span>
               </div>
-              <button v-if="n.test2" type="button" class="extra item" :class="{ off: !boot.use }" :data-test="n.test2" @click="$emit('go', { tab: 'settings', path: 'settings/flash' })"><v-icon size="15">mdi-restart</v-icon>{{ bootText }}</button>
+              <button v-for="x in n.extras || []" :key="x.test" type="button" class="extra item" :class="[x.level && 'x-' + x.level, { off: x.off }]" :data-test="x.test" @click="x.sheet ? (sheet = x.sheet) : $emit('go', x.link)"><v-icon size="15">{{ x.icon }}</v-icon><span>{{ x.text }}</span></button>
             </div>
           </template>
         </div>
@@ -60,7 +65,7 @@
 
     <TileSheet :tile="sheet" @close="sheet = null" @go="go" @hide="$emit('hide', $event)" />
     <v-btn size="x-small" variant="text" class="mt-2" prepend-icon="mdi-format-list-bulleted" data-test="map-list-btn" @click="list = !list">{{ list ? 'Hide the list' : 'Show the map as a list' }}</v-btn>
-    <ul v-if="list" class="pl-5 text-body-2" data-test="map-list"><li v-for="t in tiles" :key="t.id">{{ t.label }}: {{ t.use ? BADGE[t.badge].text : t.id === 'boot' ? 'not scheduled' : 'not in use' }}</li><li v-for="p in groups" :key="p.key">{{ p.label }}: {{ p.fitted }} of {{ p.total }} disks, {{ p.level === 'ok' ? p.word : 'problem: ' + p.word }}</li></ul>
+    <ul v-if="list" class="pl-5 text-body-2" data-test="map-list"><li v-for="t in tiles" :key="t.id">{{ t.label }}: {{ t.use ? (BADGE[t.badge] || {}).text || t.sum : t.offText || (t.id === 'boot' ? 'not scheduled' : 'not in use') }}</li><li v-for="p in groups" :key="p.key">{{ p.label }}: {{ p.fitted }} of {{ p.total }} disks, {{ p.level === 'ok' ? p.word : 'problem: ' + p.word }}</li></ul>
   </div>
 </template>
 
@@ -76,6 +81,8 @@ import { fmtMediaBytes } from '../lib/media.js';
 const props = defineProps({ tiles: Array, status: Object, apps: { type: Array, default: () => [] }, compact: Boolean });
 const emit = defineEmits(['go', 'app', 'hide']);
 const sheet = ref(null); const list = ref(false);
+const PROOF = { seal: 'mdi-check-decagram', half: 'mdi-circle-half-full', dashed: 'mdi-decagram-outline', fail: 'mdi-alert-decagram' };
+const vitals = computed(() => ['heat', 'network', 'ups'].map((id) => (props.tiles || []).find((t) => t.id === id)).filter((t) => t && (t.use || t.id === 'ups') && (props.status && props.status.health)));
 const tile = (id) => (props.tiles || []).find((t) => t.id === id) || { use: false, badge: null, lines: [], tested: 'none', sum: '' };
 const spare = computed(() => tile('spare')); const boot = computed(() => tile('boot')); const local = computed(() => tile('local'));
 const offsite = computed(() => tile('offsite')); const flashcopy = computed(() => tile('flashcopy')); const media = computed(() => tile('media'));
@@ -140,14 +147,32 @@ const bootText = computed(() => {
   const t = props.status && props.status.boot_test;
   return t && t.result === 'ok' ? `Boot test passed ${ago(t.finished, props.status.now)}, not scheduled` : 'Boot test: not scheduled';
 });
+// has this copy ever been read back? A copy that was only written has not proved anything yet
+const proofOf = (t, words) => (t.use && t.tested && t.tested !== 'none' ? { mark: t.tested, text: words[t.tested] } : null);
+const RESTORE = { seal: 'Restore tested', half: 'Partly restore tested', dashed: 'Not restore tested yet', fail: 'Test restore failed' };
+const MATCH = { seal: 'Checked against the main', half: 'Partly checked', dashed: 'Not checked yet', fail: 'Check failed' };
+const extra = (id, o) => { const t = tile(id); if (!(props.tiles || []).some((x) => x.id === id)) return null; return { test: 'map-' + id, icon: t.icon, off: !t.use, level: t.use && (t.badge === 'warn' || t.badge === 'bad') ? t.badge : '', link: t.link, ...o(t) }; };
+const spaceOf = (name) => (name || '').split(':')[0];
+const spaceExtra = (test, remote) => {
+  const c = (tile('cloud').clouds || []).find((x) => x.remote === remote); if (!c) return null;
+  const level = c.used_percent >= 95 ? 'bad' : c.used_percent >= 80 || c.state === 'unreachable' ? 'warn' : '';
+  return { test, icon: 'mdi-cloud-percent-outline', level, sheet: tile('cloud'), text: c.state === 'ok' ? `${fmtMediaBytes(c.free)} free (${c.used_percent}% used)` : c.state === 'unsupported' ? 'Space left is not reported' : 'Cloud did not answer' };
+};
 const lanes = computed(() => {
+  const offRemote = spaceOf((((props.status && props.status.destinations) || []).find((d) => d.role === 'offsite') || {}).remote);
+  const mediaRemote = spaceOf(props.status && props.status.features && props.status.features.media_remote);
+  const liveExtras = [
+    extra('undo', (t) => ({ text: t.use ? `Undo points: ${t.sum.toLowerCase()}` : 'Undo points are off' })),
+    extra('testrestores', (t) => ({ text: t.use ? `Test restores: ${t.sum.toLowerCase()}` : 'Test restores are off' })),
+  ].filter(Boolean);
+  const offExtras = [spaceExtra('map-space', offRemote), offsite.value.use ? extra('kit', (t) => ({ text: t.sum, off: false, link: t.link })) : null].filter(Boolean);
   const live = { icon: 'mdi-database-outline', title: "Apps' data and NAS settings", state: onPool(appsPool.value), more: `${props.apps.length} apps`, test: 'map-live', link: PAGE.sources };
   const apps = { id: 'apps', title: 'Apps and settings', nodes: [
-    node({ ...live, info: about({ ...live, lines: [`${props.apps.length} apps and the NAS settings live here, ${onPool(appsPool.value).toLowerCase() || 'on this NAS'}.`, 'This is what the backups copy.'] }) }),
+    { ...node({ ...live, info: about({ ...live, lines: [`${props.apps.length} apps and the NAS settings live here, ${onPool(appsPool.value).toLowerCase() || 'on this NAS'}.`, 'This is what the backups copy.'] }) }), extras: liveExtras },
     { line: true, cls: cls(local.value), label: word(local.value, every('backup')), test: local.value.use ? 'line-local' : undefined },
-    place(local.value, 'local', { icon: 'mdi-harddisk', title: 'Backup copy', more: [onPool(backupPool.value), backupFacts.value].filter(Boolean).join(' · '), test: 'map-local', link: PAGE.places }),
+    place(local.value, 'local', { proof: proofOf(local.value, RESTORE), icon: 'mdi-harddisk', title: 'Backup copy', more: [onPool(backupPool.value), backupFacts.value].filter(Boolean).join(' · '), test: 'map-local', link: PAGE.places }),
     { line: true, cls: cls(offsite.value), label: word(offsite.value, every('backup')), test: offsite.value.use ? 'line-offsite' : undefined },
-    place(offsite.value, 'offsite', { icon: 'mdi-cloud-outline', cloud: true, title: 'Off-site backup', more: 'Encrypted', test: 'map-offsite', link: PAGE.places }),
+    { ...place(offsite.value, 'offsite', { proof: proofOf(offsite.value, RESTORE), icon: 'mdi-cloud-outline', cloud: true, title: 'Off-site backup', more: 'Encrypted', test: 'map-offsite', link: PAGE.places }), extras: offExtras },
   ] };
   const m = media.value;
   const mediaInfo = { ...tile('media'), id: 'media', link: PAGE.media };
@@ -155,16 +180,16 @@ const lanes = computed(() => {
   const lib = { id: 'media', title: 'Media', nodes: m.use ? [
     node({ icon: 'mdi-movie-open-outline', title: 'Media library', state: m.sum, more: here, badge: m.badge, test: 'map-media', link: PAGE.media, info: { ...mediaInfo, lines: [here, ...(mediaInfo.lines || [])].filter(Boolean) } }),
     { line: true, span: true, cls: cls(m), label: word(m, `straight to the cloud${every('media_sync') ? `, ${every('media_sync')}` : ''}`), test: 'line-media' },
-    node({ icon: 'mdi-cloud-outline', cloud: true, title: 'Media in the cloud', state: m.cloudSum, test: 'map-media-cloud', link: PAGE.media, info: mediaInfo }),
+    { ...node({ icon: 'mdi-cloud-outline', cloud: true, title: 'Media in the cloud', state: m.cloudSum, proof: proofOf(m, { seal: 'Copies compared', half: 'Partly compared', dashed: 'Not compared yet', fail: 'Comparison failed' }), test: 'map-media-cloud', link: PAGE.media, info: mediaInfo }), extras: [spaceExtra('map-media-space', mediaRemote)].filter(Boolean) },
   ] : [node({ icon: 'mdi-movie-open-outline', title: 'Media library', state: 'Not managed here yet', off: true, test: 'map-media-off', link: PAGE.media, info: mediaInfo })] };
   const sp = spare.value; const fc = flashcopy.value;
   const main = { icon: 'mdi-usb-flash-drive-outline', title: 'Boot flash', state: fromMain.value ? 'NOT in use' : 'The NAS starts from it', badge: fromMain.value ? 'bad' : 'ok', test: 'map-flash-main', link: PAGE.flash };
   const flash = { id: 'flash', title: 'Boot flash', nodes: [
     node({ ...main, info: about({ ...main, lines: [fromMain.value ? 'The NAS is running from the spare: the main USB stick did not start it.' : 'The USB stick “MOS” holds the system and its settings, and the NAS starts from it.'] }) }),
     { line: true, cls: cls(sp), label: word(sp, every('flash_sync')), test: sp.use ? 'line-spare' : undefined },
-    { ...place(sp, 'spare', { icon: 'mdi-usb-flash-drive-outline', title: 'Spare boot flash', more: fromMain.value ? 'The NAS is running from this one' : sp.badge === 'ok' ? 'Ready to take over' : 'May be out of date', test: sp.use ? 'map-flash-spare' : 'map-flash-spare-off', link: PAGE.flashSet }), test2: boot.value.use ? 'map-boot' : 'map-boot-off' },
+    { ...place(sp, 'spare', { proof: proofOf(sp, MATCH), icon: 'mdi-usb-flash-drive-outline', title: 'Spare boot flash', more: fromMain.value ? 'The NAS is running from this one' : sp.badge === 'ok' ? 'Ready to take over' : 'May be out of date', test: sp.use ? 'map-flash-spare' : 'map-flash-spare-off', link: PAGE.flashSet }), extras: [{ test: boot.value.use ? 'map-boot' : 'map-boot-off', icon: 'mdi-restart', off: !boot.value.use, text: bootText.value, link: PAGE.flashSet }] },
     { line: true, cls: cls(fc), label: word(fc, every('flash_bundle')), test: fc.use ? 'line-flash' : undefined },
-    place(fc, 'flashcopy', { icon: 'mdi-cloud-lock-outline', cloud: true, title: 'Boot flash copy', more: 'Encrypted', test: 'map-flashcopy', link: PAGE.flashSet }),
+    place(fc, 'flashcopy', { proof: proofOf(fc, RESTORE), icon: 'mdi-cloud-lock-outline', cloud: true, title: 'Boot flash copy', more: 'Encrypted', test: 'map-flashcopy', link: PAGE.flashSet }),
   ] };
   return [apps, lib, flash];
 });
@@ -223,6 +248,14 @@ button { font: inherit; color: inherit; background: none; text-align: left; curs
 .body strong { font-size: 14.5px; } .state { font-size: 13.5px; }
 .extra { display: flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 32px; font-size: 12.5px; border: 1px solid rgba(var(--v-theme-on-surface), 0.22); border-radius: 8px; }
 .extra.off { border-style: dashed; }
+.extra.x-warn { border-color: rgb(var(--v-theme-warning)); background: rgba(var(--v-theme-warning), 0.1); }
+.extra.x-bad { border-color: rgb(var(--v-theme-error)); background: rgba(var(--v-theme-error), 0.1); }
+.proof { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; opacity: 0.85; }
+.proof.p-seal .v-icon { color: rgb(var(--v-theme-success)); } .proof.p-fail { color: rgb(var(--v-theme-error)); opacity: 1; }
+.vitals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.vital { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; font-size: 12.5px; border: 1px solid rgba(var(--v-theme-on-surface), 0.22); border-radius: 8px; }
+.vital.off { border-style: dashed; opacity: 0.7; }
+.vital.v-warn { border-color: rgb(var(--v-theme-warning)); } .vital.v-bad { border-color: rgb(var(--v-theme-error)); color: rgb(var(--v-theme-error)); }
 
 .line { position: relative; align-self: stretch; min-height: 40px; border: 0; padding: 0; width: 100%; color: rgba(var(--v-theme-on-surface), 0.45); }
 .line.span { grid-column: span 3; }

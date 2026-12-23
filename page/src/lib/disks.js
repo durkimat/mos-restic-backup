@@ -1,6 +1,7 @@
 // disks.js - the pools and disks of this NAS for the Home picture, from status.readiness.disks. Every disk is listed
 // with its own state, so the picture keeps up with however many are fitted.
 import { fmtMediaBytes } from './media.js';
+import { scrubInfo, ago } from '../status.js';
 
 // a pool's name as people say it: NVME_raid1 -> NVMe (how it is protected is written next to it)
 export const nice = (n) => String(n || '').replace(/_raid\d+$/i, '').replace(/^nvme/i, 'NVMe');
@@ -36,9 +37,18 @@ export function diskGroups(status) {
     const pr = g.name ? protection(g, g.disks.length + missing) : { word: '' };
     const worst = g.disks.reduce((a, d) => (RANK[d.level] > RANK[a] ? d.level : a), 'ok');
     const errors = x.device_errors > 0;
-    const level = missing || pr.bad || errors || worst === 'bad' ? 'bad' : worst === 'warn' ? 'warn' : 'ok';
-    const word = missing ? 'disk missing' : pr.bad ? pr.word : level === 'bad' ? 'disk problem' : level === 'warn' ? 'check a disk' : pr.word;
-    return { ...g, key: g.name || 'none', label: g.name ? nice(g.name) : 'Not in a pool', missing, free, level, word, fitted: g.disks.length, total: g.disks.length + missing, path: g.name ? `/mnt/${g.name}` : '' };
+    // how full it is, against the two levels set for this pool in MOS
+    const used = free == null ? null : 100 - free;
+    const full = used == null ? 'ok' : used >= (g.alert_percent || 90) ? 'bad' : used >= (g.warn_percent || 70) ? 'warn' : 'ok';
+    // the MOS scrub: reading every block back to catch quiet damage
+    const sc = g.name && x.scrub && (x.scrub.mos_schedule || x.scrub.started_epoch || x.scrub.status) ? scrubInfo(x, status && status.now ? new Date(status.now).getTime() : Date.now()) : null;
+    const scrub = !sc ? null : sc.errors ? { level: 'bad', text: 'scrub found errors' } : sc.running ? { level: 'ok', text: 'scrub running' }
+      : sc.level === 'warn' ? { level: 'warn', text: sc.last ? 'scrub overdue' : 'never scrubbed' } : { level: 'ok', text: sc.last ? `scrubbed ${ago(new Date(sc.last).toISOString(), status.now)}` : 'scrub scheduled' };
+    const disk = missing || pr.bad || errors || worst === 'bad' ? 'bad' : worst === 'warn' ? 'warn' : 'ok';
+    const level = [disk, full, scrub ? scrub.level : 'ok'].reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'ok');
+    const word = missing ? 'disk missing' : pr.bad ? pr.word : disk === 'bad' ? 'disk problem' : disk === 'warn' ? 'check a disk'
+      : full === 'bad' ? `nearly full, ${free}% free` : scrub && scrub.level === 'bad' ? scrub.text : full === 'warn' ? `filling up, ${free}% free` : scrub && scrub.level === 'warn' ? scrub.text : pr.word;
+    return { ...g, key: g.name || 'none', label: g.name ? nice(g.name) : 'Not in a pool', missing, free, level, word, scrub, showFree: level === 'ok', fitted: g.disks.length, total: g.disks.length + missing, path: g.name ? `/mnt/${g.name}` : '' };
   });
 }
 

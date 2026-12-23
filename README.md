@@ -18,6 +18,7 @@ that a short, mostly automatic process.
 | `mrb-restore-verify.sh` | Monthly proof that backups restore: restore random files from the repository and compare |
 | `mrb-auto-restore.sh` | Restore appdata and Docker state after a rebuild; does nothing unless a flag file exists; dry-run mode |
 | `mrb-boot-check.sh` | Alert when MOS booted from the backup flash |
+| `mrb-health.sh` | Hourly: disks, temperatures, network, UPS and cloud space |
 | `mrb-apply-schedule.sh` | Create the MOS cron jobs from `settings.json` |
 | `mrb-restic.sh` | Run restic against the local or cloud repository |
 | `mrb-snap.sh` | Snapshot provider functions (btrfs only today), shared by the next two |

@@ -99,6 +99,28 @@ describe('system map', () => {
     expect(qa('[data-test^=disk-]').length).toBe(1); expect(q('[data-test=map-all-tank]').textContent).toContain('59 healthy, 1 failing');
     await click(q('[data-test=map-all-tank]')); expect(qa('[data-test^=disk-]').length).toBe(60);
   });
+  const withHealth = (extra = {}) => { status.health = { checked: hrs(0.2), cpu_c: 53, net: { iface: 'eth0', up: true, speed_mbps: 1000, errors: 0 }, ups: { present: false }, cloud: [{ remote: 'od', state: 'ok', total: 1e12, free: 4e11, used_percent: 60 }, { remote: 'union', state: 'ok', total: 1e12, free: 2e10, used_percent: 98 }], ...extra };
+    status.destinations = [...(status.destinations || []).filter((d) => d.role !== 'offsite'), { id: 'c', role: 'offsite', type: 'rclone', remote: 'od', name: 'Off-site copy' }]; status.features.media_remote = 'union:'; };
+  it('says whether each copy has been read back, and how many apps a test restore has proved', async () => {
+    status.rehearsal = { apps: { result: 'ok', finished: hrs(3), total: 11, proven: Array(10).fill('a'), failed: [] } }; map(); await flushPromises();
+    expect(q('[data-test=map-local-proof]').textContent).toMatch(/restore test/i); expect(q('[data-test=map-testrestores]').textContent).toContain('10 of 11 apps'); expect(q('[data-test=map-undo]').textContent).toContain('Undo points');
+  });
+  it('shows the cloud space left under each cloud box, red when nearly full, and the rest of the machine', async () => {
+    withHealth(); const w = map(); await flushPromises();
+    expect(q('[data-test=map-space]').textContent).toContain('60% used'); expect(q('[data-test=map-media-space]').classList.contains('x-bad')).toBe(true);
+    expect(q('[data-test=map-vital-heat]').textContent).toContain('53 °C'); expect(q('[data-test=map-vital-network]').textContent).toContain('1 Gb/s'); expect(q('[data-test=map-vital-ups]').textContent).toContain('No UPS');
+    await click(q('[data-test=map-vital-network]')); expect(q('[data-test=tile-sheet]').textContent).toContain('eth0'); expect(w.emitted('go')).toBeUndefined();
+  });
+  it('a UPS on battery and a slow link stand out', async () => {
+    withHealth({ ups: { present: true, name: 'u', status: 'OB', charge: 60, runtime_s: 600 }, net: { iface: 'eth0', up: true, speed_mbps: 100, errors: 0 } }); map(); await flushPromises();
+    expect(q('[data-test=map-vital-ups]').classList.contains('v-warn')).toBe(true); expect(q('[data-test=map-vital-ups]').textContent).toContain('On battery'); expect(q('[data-test=map-vital-network]').classList.contains('v-warn')).toBe(true);
+  });
+  it('a pool past the levels set in MOS is amber, then red, and an overdue or failed scrub shows', async () => {
+    fit(2, [], [{ name: 'tank', type: 'btrfs', profile: 'RAID1', missing: 0, free_percent: 25, warn_percent: 70, alert_percent: 90 }]); let w = map(); await flushPromises();
+    expect(q('[data-test=map-pool-tank]').classList.contains('warn')).toBe(true); expect(q('[data-test=map-pool-tank]').textContent).toContain('filling up, 25% free'); w.unmount(); document.body.innerHTML = '';
+    status.readiness.disks.groups[0].free_percent = 5; status.snapshots.summary.pools = [{ mount: '/mnt/tank', device_errors: 0, scrub: { started_epoch: Math.floor(Date.parse(status.now) / 1000) - 3600, summary: 'found errors: 2' } }];
+    map(); await flushPromises(); expect(q('[data-test=map-pool-tank]').classList.contains('bad')).toBe(true); expect(q('[data-test=map-pool-tank]').textContent).toContain('nearly full'); expect(q('[data-test=map-pool-tank]').textContent).toContain('scrub found errors');
+  });
   it('shows update and attention marks on apps', async () => {
     map(); await flushPromises();
     expect(q('[data-test=map-app-gluetun]').textContent).toContain('↑'); expect(q('[data-test=map-app-oldapp]').textContent).toContain('!');

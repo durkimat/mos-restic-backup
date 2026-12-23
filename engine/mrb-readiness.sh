@@ -6,10 +6,15 @@ HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init readiness
 SMART=${MRB_SMARTCTL:-smartctl}
+QUICK=; [ "${1:-}" = disks ] && QUICK=1     # the hourly look: no sleeping disk is woken and nothing is written to the flash
 DISKS='[]'
 while read -r name tran; do
   [ "$tran" = usb ] && continue                    # the boot flashes have no SMART data
-  dev=/dev/$name; out=$("$SMART" -H -A -i "$dev" 2>/dev/null) || true
+  dev=/dev/$name; prev=
+  [ -n "$QUICK" ] && prev=$(jq -c --arg d "$dev" 'first((.readiness.disks.smart // [])[] | select(.dev == $d)) // empty' "$STATUS_FILE" 2>/dev/null)
+  out=$("$SMART" ${prev:+-n standby} -H -A -i "$dev" 2>/dev/null) || true
+  # asleep: keep what was last seen
+  if [ -n "$prev" ] && echo "$out" | grep -qi 'in STANDBY\|in SLEEP'; then DISKS=$(echo "$DISKS" | jq -c --argjson p "$prev" '. + [$p]'); continue; fi
   [ -n "$out" ] || continue
   model=$(echo "$out" | sed -n 's/^\(Device Model\|Model Number\|Product\): *//p' | head -1)
   health=$(echo "$out" | sed -n 's/^SMART overall-health self-assessment test result: *//p;s/^SMART Health Status: *//p' | head -1)
@@ -32,7 +37,7 @@ while read -r mp; do
 done < <(findmnt -rn -o TARGET -t btrfs | grep -E '^/mnt/[^/]+$')
 # the pool layout, kept on the boot flash (it is bundled and copied to the spare) so a rebuild knows what to recreate
 LAYOUT='[]'
-while read -r mp; do
+[ -z "$QUICK" ] && while read -r mp; do
   [ -n "$mp" ] && [ "$(findmnt -n -o FSTYPE "$mp" 2>/dev/null)" = btrfs ] || continue
   devs='[]'
   while read -r p; do

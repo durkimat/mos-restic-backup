@@ -1,4 +1,4 @@
-// strip.js - the eleven tiles of the status strip on Home, from status.json (docs/redesign/SPEC.md, section d).
+// strip.js - the tiles of the status strip on Home, from status.json (docs/redesign/SPEC.md, section d).
 // A tile is a picture first: a symbol, a state badge, and a small "tested" mark. Features that are not in use are
 // greyed out and carry no status at all. The order never changes, so people learn where things are.
 import { destinationRows, snapshotHealth, ago } from '../status.js';
@@ -55,7 +55,8 @@ export function buildStrip(s, extra = {}) {
   const sh = f.snapshots ? snapshotHealth(s) : null;
   const poolsFull = f.snapshots && s.snapshots && s.snapshots.summary ? (s.snapshots.summary.pools || []).filter((p) => p.free_percent != null && p.free_percent < 10) : [];
   const undoWarn = f.snapshots && (sh.rows.some((r) => r.level === 'warn') || poolsFull.length > 0);
-  add({ id: 'undo', label: 'Undo points', icon: 'mdi-history', use: !!f.snapshots, badge: f.snapshots ? (undoWarn ? 'warn' : sh.rows.length ? 'ok' : 'wait') : null,
+  const newest = f.snapshots ? Math.max(0, ...(((s.snapshots || {}).summary || {}).policies || []).map((p) => p.newest_epoch || 0)) : 0;
+  add({ id: 'undo', label: 'Undo points', icon: 'mdi-history', sum: newest ? `Newest ${ago(new Date(newest * 1000).toISOString(), s.now)}` : 'None yet', use: !!f.snapshots, badge: f.snapshots ? (undoWarn ? 'warn' : sh.rows.length ? 'ok' : 'wait') : null,
     lines: f.snapshots ? [sh.text || sh.title, ...sh.rows.filter((r) => r.level === 'warn').map((r) => `${r.name}: ${r.text}.`), ...poolsFull.map((p) => `${p.mount} has only ${p.free_percent}% free, so undo points are paused.`)] : ['Instant restore points for your app folders are switched off.'], link: { tab: 'settings', path: 'settings/undo' } });
   // 3 local backup, 4 off-site copy
   [['local', 'local', 'Local backup', 'mdi-database-outline', ['config', 'apps', 'pool', 'spot']], ['offsite', 'offsite', 'Off-site copy', 'mdi-cloud-outline', ['offsite']]].forEach(([id, role, label, icon, ids]) => {
@@ -96,14 +97,38 @@ export function buildStrip(s, extra = {}) {
     lines: f.flash_bundle ? [bu && bu.finished ? `An encrypted copy of the boot flash was made ${ago(bu.finished, s.now)}.` : 'The first copy has not been made yet.', ...byId('bundle').map((t) => testLine(t, s))] : ['An encrypted copy of the boot flash is not being kept off-site.'], link: { tab: 'home', path: 'home/flash' }, off: 'Turn on the off-site flash copy' });
   // 9 test restores
   const trT = T.filter((t) => ['config', 'offsite', 'apps', 'pool', 'spot'].includes(t.id)); const trAny = trT.some((t) => t.state === 'passed' || t.state === 'old' || t.state === 'partly');
-  add({ id: 'testrestores', label: 'Test restores', icon: 'mdi-check-decagram-outline', use: f.rehearsal !== false, badge: f.rehearsal === false ? null : trT.some((t) => t.state === 'failed') ? 'warn' : trAny ? 'ok' : 'wait', tested: testedMark(trT),
+  const ra = s.rehearsal && s.rehearsal.apps; const proven = ra && ra.proven ? ra.proven.length : null;
+  add({ id: 'testrestores', label: 'Test restores', icon: 'mdi-check-decagram-outline', sum: proven != null && ra.total ? `${proven} of ${ra.total} apps` : trAny ? 'Some passed' : 'None yet', use: f.rehearsal !== false, badge: f.rehearsal === false ? null : trT.some((t) => t.state === 'failed') ? 'warn' : trAny ? 'ok' : 'wait', tested: testedMark(trT),
     lines: f.rehearsal === false ? ['Practice restores are switched off.'] : trT.map((t) => testLine(t, s)), link: { tab: 'settings' }, off: 'Turn on practice restores' });
   // 10 the password kept outside the NAS
   const kit = byId('kit')[0];
-  add({ id: 'kit', label: 'Password check', icon: 'mdi-key-outline', use: true, badge: kit && kit.state === 'failed' ? 'warn' : 'you', tested: kit && (kit.state === 'passed' || kit.state === 'old') ? 'seal' : kit && kit.state === 'failed' ? 'fail' : 'dashed',
+  add({ id: 'kit', label: 'Password check', icon: 'mdi-key-outline', sum: kit && (kit.state === 'passed' || kit.state === 'old') ? 'Password proven' : kit && kit.state === 'failed' ? 'Did not open' : 'Not checked', use: true, badge: kit && kit.state === 'failed' ? 'warn' : 'you', tested: kit && (kit.state === 'passed' || kit.state === 'old') ? 'seal' : kit && kit.state === 'failed' ? 'fail' : 'dashed',
     lines: ['Everything off-site is encrypted with your backup password. Type the copy from your password manager to prove it opens the backups.', kit ? testLine(kit, s) : ''].filter(Boolean), link: { tab: 'home', anchor: 'rebuild' } });
-  // 11 heat and power
-  add({ id: 'heat', label: 'Heat and power', icon: 'mdi-thermometer', use: !!f.cpu, badge: f.cpu ? 'ok' : null, lines: f.cpu ? ['The CPU speed limit is applied at every start to keep the NAS cool.'] : ['The CPU heat and power setting is not switched on.'], link: { tab: 'settings' }, off: 'Turn on heat and power control' });
+  // 11 heat and power: what the NAS measures, plus the CPU speed limit if one is set
+  const h = s.health || {}; const temps = (((s.readiness || {}).disks || {}).all || []).filter((d) => d.temp_c != null);
+  const hotDisk = temps.filter((d) => d.temp_c >= (d.kind === 'hdd' ? 50 : 70));
+  const heatBad = h.cpu_c >= 95 ? 'bad' : h.cpu_c >= 85 || hotDisk.length ? 'warn' : 'ok';
+  add({ id: 'heat', label: 'Heat and power', icon: 'mdi-thermometer', use: h.cpu_c != null || !!f.cpu, badge: h.cpu_c != null || f.cpu ? heatBad : null, sum: h.cpu_c != null ? `Processor ${h.cpu_c} °C` : f.cpu ? 'Speed limit on' : '',
+    lines: [...(h.cpu_c != null ? [`Processor ${h.cpu_c} °C.`] : []), ...(temps.length ? [`Disks ${Math.min(...temps.map((d) => d.temp_c))} to ${Math.max(...temps.map((d) => d.temp_c))} °C.`] : []), ...hotDisk.map((d) => `${d.dev.split('/').pop()} is running hot (${d.temp_c} °C).`), f.cpu ? 'The CPU speed limit is applied at every start to keep the NAS cool.' : 'No CPU speed limit is set.'], link: { tab: 'settings' }, off: 'Turn on heat and power control' });
+  // 12 to 14 come from the hourly health check, so they appear once it has run
+  if (!s.health) return tiles;
+  // 12 cloud space
+  const cl = h.cloud || []; const known = cl.filter((c) => c.used_percent != null);
+  const clBad = known.some((c) => c.used_percent >= 95) ? 'bad' : known.some((c) => c.used_percent >= 80) || cl.some((c) => c.state === 'unreachable') ? 'warn' : known.length ? 'ok' : 'wait';
+  const fullest = [...known].sort((a, b) => b.used_percent - a.used_percent)[0];
+  const cloudLine = (c) => (c.state === 'ok' ? `${c.remote}: ${fmtMediaBytes(c.free)} free of ${fmtMediaBytes(c.total)} (${c.used_percent}% used).` : c.state === 'unsupported' ? `${c.remote}: this service does not say how much space is left.` : `${c.remote}: did not answer.`);
+  add({ id: 'cloud', label: 'Cloud space', icon: 'mdi-cloud-percent-outline', use: cl.length > 0, badge: cl.length ? clBad : null, clouds: cl,
+    sum: fullest ? `${fmtMediaBytes(fullest.free)} free` : cl.some((c) => c.state === 'unreachable') ? 'Cloud not answering' : cl.length ? 'Not reported' : '', lines: cl.length ? cl.map(cloudLine) : ['Cloud space is checked every hour; no result yet.'], link: { tab: 'settings', path: 'settings/places' } });
+  // 13 network
+  const n = h.net; const speed = n && n.speed_mbps > 0 ? (n.speed_mbps >= 1000 ? `${n.speed_mbps / 1000} Gb/s` : `${n.speed_mbps} Mb/s`) : '';
+  const netBad = !n ? null : !n.up ? 'bad' : (n.speed_mbps > 0 && n.speed_mbps < 1000) || n.errors > 100 ? 'warn' : 'ok';
+  add({ id: 'network', label: 'Network', icon: 'mdi-lan', use: !!n, badge: netBad, sum: !n ? '' : !n.up ? 'Link down' : speed || 'Connected',
+    lines: n ? [`${n.iface || 'No default route'}: ${n.up ? `connected${speed ? ` at ${speed}` : ''}` : 'link down'}.`, ...(n.errors ? [`${n.errors} transmission errors since the NAS started.`] : [])] : ['The network is checked every hour; no result yet.'] });
+  // 14 UPS
+  const u = h.ups; const onBatt = u && u.present && /\bOB\b/.test(u.status); const lowBatt = u && u.present && /\bLB\b/.test(u.status);
+  add({ id: 'ups', label: 'UPS', icon: 'mdi-battery-charging-outline', use: !!(u && u.present), badge: u && u.present ? (lowBatt ? 'bad' : onBatt ? 'warn' : 'ok') : null, offText: h.ups ? 'No UPS' : 'Not checked',
+    sum: u && u.present ? `${onBatt ? 'On battery' : 'On mains'}${u.charge != null ? `, ${u.charge}%` : ''}` : '',
+    lines: u && u.present ? [`${u.name}: ${onBatt ? 'running on the battery' : 'on mains power'}${u.charge != null ? `, ${u.charge}% charged` : ''}${u.runtime_s ? `, about ${Math.round(u.runtime_s / 60)} minutes left` : ''}.`] : ['No UPS is connected to the NAS, or MOS has not been set up to talk to it. A power cut stops the NAS at once.'] });
   return tiles;
 }
 
