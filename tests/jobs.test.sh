@@ -54,6 +54,11 @@ media sync
 t "after one, nothing is only here" '{"result":"ok","only_local":0}' "$(jq -c '.media.check|{result,only_local}' "$S")"
 t "the folder counts follow" '{"matching":3,"cloud_files":3,"cloud_bytes":30}' "$(jq -c '.media.check.dirs.movies|{matching,cloud_files,cloud_bytes}' "$S")"
 t "and its alert is gone" null "$(jq -c '.alerts.media_check' "$S")"
+jq '.media.check={result:"differences",only_cloud:0,only_local:1,dirs:{movies:{matching:2,only_cloud:0,only_local:1,local_files:3,cloud_files:2,local_bytes:30,cloud_bytes:20}}}|.alerts.media_check={message:"x"}' "$S" > "$S.n" && mv "$S.n" "$S"
+media status
+t "a comparison saved by an older version (no differ count) is settled too" '{"result":"ok","alert":null}' "$(jq -c '{result:.media.check.result,alert:.alerts.media_check}' "$S")"
+jq '.alerts.media_check={message:"x"}' "$S" > "$S.n" && mv "$S.n" "$S"; media status
+t "a warning left over a settled comparison is cleared" null "$(jq -c '.alerts.media_check' "$S")"
 
 # after a restart, nothing from before it is still running
 after() { jq -c --argjson boot "$(date -d '2026-12-23T08:00:00+00:00' +%s)" -f "$ENG/mrb-after-boot.jq"; }

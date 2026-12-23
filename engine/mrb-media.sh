@@ -162,11 +162,13 @@ settle_check() {
   [ "$MODE" = keep_both ] || return 0
   local d done='[]'
   for d in "${DIRS[@]}"; do [ -f "$MANI/$d.tsv" ] && done=$(echo "$done" | jq -c --arg d "$d" '. + [$d]'); done
-  jq -e --argjson done "$done" '[$done[] as $d | .media.check.dirs[$d].only_local // 0] | add // 0 | . > 0' "$STATUS_FILE" >/dev/null 2>&1 || return 0
-  status_set 'reduce $done[] as $d (.; if (.media.check.dirs[$d].only_local // 0) > 0 then .media.check.dirs[$d] |= (.matching += .only_local | .cloud_files += .only_local | (if .differ == 0 and .only_cloud == 0 then .cloud_bytes = .local_bytes else . end) | .only_local = 0) else . end)
-    | .media.check |= (.only_local = ([.dirs[].only_local] | add) | if .only_cloud + .only_local + .differ == 0 then .result = "ok" | .message = "Both sides match: the sync since the comparison sent what was missing." else .message = "\(.only_cloud) file(s) only in the cloud, \(.only_local) only here\(if .differ > 0 then ", \(.differ) differ" else "" end)." end)' --argjson done "$done"
-  jq -e '.media.check | .only_cloud == 0 and .differ == 0' "$STATUS_FILE" >/dev/null 2>&1 && mrb_alert_clear media_check
+  if jq -e --argjson done "$done" '[$done[] as $d | .media.check.dirs[$d].only_local // 0] | add // 0 | . > 0' "$STATUS_FILE" >/dev/null 2>&1; then
+  status_set 'reduce $done[] as $d (.; if (.media.check.dirs[$d].only_local // 0) > 0 then .media.check.dirs[$d] |= (.matching += .only_local | .cloud_files += .only_local | (if (.differ // 0) == 0 and .only_cloud == 0 then .cloud_bytes = .local_bytes else . end) | .only_local = 0) else . end)
+    | .media.check |= (.only_local = ([.dirs[].only_local] | add) | if .only_cloud + .only_local + (.differ // 0) == 0 then .result = "ok" | .message = "Both sides match: the sync since the comparison sent what was missing." else .message = "\(.only_cloud) file(s) only in the cloud, \(.only_local) only here\(if (.differ // 0) > 0 then ", \(.differ) differ" else "" end)." end)' --argjson done "$done"
   log "the sync since the last comparison sent the files that were only here"
+  fi
+  # the same rule as the comparison: files only here are not worth a warning (comparisons from older versions have no "differ")
+  if jq -e '.alerts.media_check and (.media.check | .only_cloud == 0 and (.differ // 0) == 0)' "$STATUS_FILE" >/dev/null 2>&1; then mrb_alert_clear media_check; fi
 }
 # a record left behind by a run that was killed, or by a reboot: nothing holds the job lock, so nothing is running
 clear_stale_running() {
