@@ -6,8 +6,13 @@ HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init readiness
 SMART=${MRB_SMARTCTL:-smartctl}
-QUICK=; [ "${1:-}" = disks ] && QUICK=1     # the hourly look: no sleeping disk is woken and nothing is written to the flash
+# disks: the 10-minute look; no sleeping disk is woken. live: the 30-second look; the disks' own health reports are not
+# asked for, the last answers are kept. Neither writes anything to the flash.
+MODE=${1:-full}; QUICK=; [ "$MODE" != full ] && QUICK=1
 DISKS='[]'
+if [ "$MODE" = live ]; then
+  DISKS=$(jq -c '.readiness.disks.smart // []' "$STATUS_FILE" 2>/dev/null); [ -n "$DISKS" ] || DISKS='[]'
+else
 while read -r name tran; do
   [ "$tran" = usb ] && continue                    # the boot flashes have no SMART data
   dev=/dev/$name; prev=
@@ -27,6 +32,7 @@ while read -r name tran; do
   temp=$(echo "$out" | sed -n 's/^Temperature: *\([0-9]*\) Celsius.*/\1/p;s/^194 .* \([0-9]\+\)\( (.*\)\?$/\1/p' | head -1)
   DISKS=$(echo "$DISKS" | jq -c --arg d "$dev" --arg m "$model" --argjson ok "$ok" --argjson f "$failed" --arg w "$why" --arg u "$used" --arg t "$temp" '. + [{dev:$d,model:$m,ok:$ok,failed:$f,problem:$w,wear_percent:(if $u=="" then null else ($u|tonumber) end),temp_c:(if $t=="" then null else ($t|tonumber) end)}]')
 done < <(lsblk -dn -o NAME,TRAN,TYPE 2>/dev/null | awk '$3=="disk"{print $1, $2}')
+fi
 POOLS='[]'
 while read -r mp; do
   [ -n "$mp" ] && [ "$(findmnt -n -o FSTYPE "$mp" 2>/dev/null)" = btrfs ] || continue
@@ -66,5 +72,6 @@ while read -r n; do
 done < <({ echo "$PJ" | jq -r '.[]?.name // empty'; echo "$BT" | jq -r '.[].name'; } | sort -u)
 EACH=$(lsblk -J -b -o NAME,TYPE,TRAN,ROTA,SIZE,MODEL,SERIAL,UUID 2>/dev/null | jq -c --argjson smart "$DISKS" --argjson pools "$PJ" --argjson bt "$BT" --argjson free "$FREE" -f "$HERE/mrb-disks.jq")
 [ -n "$EACH" ] || EACH='{"all":[],"groups":[]}'
-status_set '.readiness.disks={checked:$t,smart:$d,pools:$p,all:$e.all,groups:$e.groups}' --arg t "$(date -Is)" --argjson d "$DISKS" --argjson p "$POOLS" --argjson e "$EACH"
-log "disks checked: $(echo "$DISKS" | jq -c 'map(select(.ok|not))|length') with problems of $(echo "$DISKS" | jq length); pools: $(echo "$POOLS" | jq -c 'map(.mount+" "+.data_profile)|join(", ")')"
+# "checked" is when the disks were last asked how they are, which the live look does not do
+status_set '.readiness.disks={checked:(if $live=="1" then .readiness.disks.checked else $t end),smart:$d,pools:$p,all:$e.all,groups:$e.groups}' --arg t "$(date -Is)" --arg live "$([ "$MODE" = live ] && echo 1)" --argjson d "$DISKS" --argjson p "$POOLS" --argjson e "$EACH"
+[ -z "$QUICK" ] && log "disks checked: $(echo "$DISKS" | jq -c 'map(select(.ok|not))|length') with problems of $(echo "$DISKS" | jq length); pools: $(echo "$POOLS" | jq -c 'map(.mount+" "+.data_profile)|join(", ")')"

@@ -53,5 +53,13 @@ t "and raises an alert" true "$(st '.alerts.health_disk.message|startswith("A di
 t "a UPS on battery" '["OB DISCHRG",64,900]' "$(st '.health.ups|[.status,.charge,.runtime_s]')"
 echo PASSED > "$T/health"; run
 t "the alert clears" null "$(st '.alerts.health_disk // null')"
+H() { PATH=$T/bin:$PATH MRB_HOME=$ENG MRB_DEFAULTS=$ENG/settings.default.json MRB_SETTINGS=$T/settings.json MRB_POOLS_JSON=$T/none MRB_SMARTCTL=$T/bin/smartctl MRB_HWMON=$T/hw MRB_NET=$T/net MRB_HEALTH_WAIT=0 bash "$ENG/mrb-health.sh" "$1" >"$T/out" 2>&1; }
+before=$(st .readiness.disks.checked); : > "$T/smart.calls"; echo FAILED > "$T/health"; echo 61000 > "$T/hw/hwmon0/temp1_input"; sleep 1; H live
+t "the quick look reads the temperature" 61 "$(st .health.cpu_c)"
+t "without asking the disks anything" 0 "$(wc -l < "$T/smart.calls")"
+t "keeping their last answers" ok "$(st '.readiness.disks.all[0].level')"
+t "and when they were last asked" "$before" "$(st .readiness.disks.checked)"
+t "and the cloud figures" 4 "$(st '.health.cloud|length')"
+H disks; t "the 10-minute look asks the disks" bad "$(st '.readiness.disks.all[0].level')"
 [ $fail = 0 ] && echo "ALL HEALTH TESTS PASSED" || { echo "SOME HEALTH TESTS FAILED"; cat "$T/out"; }
 exit $fail

@@ -4,7 +4,7 @@
       <div class="top" :class="{ many: size !== 'full' || groups.length > 2 }">
         <!-- the NAS itself: one upright tray per disk, grouped by pool, coloured by how that disk is -->
         <section class="nasbox" aria-label="Your NAS">
-          <header class="hd"><v-icon size="20">mdi-nas</v-icon><strong class="flex-grow-1">Your NAS</strong><span v-if="checked" class="sub" :title="'Disks are checked once a day'">disks checked {{ checked }}</span></header>
+          <header class="hd"><v-icon size="20">mdi-nas</v-icon><strong class="flex-grow-1">Your NAS</strong><span v-if="checked" class="sub" :title="'What each disk reports is read every 10 minutes'">disks checked {{ checked }}</span></header>
           <div class="enclosure">
             <div v-for="g in groups" :key="g.key" class="pool" :class="g.level" :data-test="'map-pool-' + g.key">
               <div class="trays">

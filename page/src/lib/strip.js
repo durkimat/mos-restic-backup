@@ -123,7 +123,7 @@ export function buildStrip(s, extra = {}) {
   const n = h.net; const speed = n && n.speed_mbps > 0 ? (n.speed_mbps >= 1000 ? `${n.speed_mbps / 1000} Gb/s` : `${n.speed_mbps} Mb/s`) : '';
   const netBad = !n ? null : !n.up ? 'bad' : (n.speed_mbps > 0 && n.speed_mbps < 1000) || n.errors > 100 ? 'warn' : 'ok';
   add({ id: 'network', label: 'Network', icon: 'mdi-lan', use: !!n, badge: netBad, sum: !n ? '' : !n.up ? 'Link down' : speed || 'Connected',
-    lines: n ? [`${n.iface || 'No default route'}: ${n.up ? `connected${speed ? ` at ${speed}` : ''}` : 'link down'}.`, ...(n.errors ? [`${n.errors} transmission errors since the NAS started.`] : [])] : ['The network is checked every hour; no result yet.'] });
+    lines: n ? [`${n.iface || 'No default route'}: ${n.up ? `connected${speed ? ` at ${speed}` : ''}` : 'link down'}.`, ...(n.errors ? [`${n.errors} transmission errors since the NAS started.`] : [])] : ['The network is checked every 30 seconds; no result yet.'] });
   // 14 UPS
   const u = h.ups; const onBatt = u && u.present && /\bOB\b/.test(u.status); const lowBatt = u && u.present && /\bLB\b/.test(u.status);
   add({ id: 'ups', label: 'UPS', icon: 'mdi-battery-charging-outline', use: !!(u && u.present), badge: u && u.present ? (lowBatt ? 'bad' : onBatt ? 'warn' : 'ok') : null, offText: h.ups ? 'No UPS' : 'Not checked',
