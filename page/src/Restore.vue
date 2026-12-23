@@ -83,8 +83,10 @@
         <li v-for="c in checks" :key="c.text"><v-icon size="small" :color="c.ok ? 'success' : 'warning'" class="mr-1">{{ c.ok ? 'mdi-check-circle-outline' : 'mdi-alert-outline' }}</v-icon>{{ c.text }}</li>
       </ul>
       <p class="text-body-2 mb-3" data-test="summary">{{ summary }}</p>
-      <v-btn variant="outlined" class="mr-2" :disabled="!ready || !!running" :loading="running === 'dry'" @click="go(true)">Preview (changes nothing)</v-btn>
-      <v-btn color="primary" :disabled="!ready || !!running || !confirmOk" :loading="running === 'real'" @click="go(false)">Restore</v-btn>
+      <div class="d-flex flex-wrap" style="gap: 8px">
+        <v-btn variant="outlined" :disabled="!ready || !!running" :loading="running === 'dry'" @click="go(true)">Preview (changes nothing)</v-btn>
+        <v-btn color="primary" :disabled="!ready || !!running || !confirmOk" :loading="running === 'real'" @click="go(false)">Restore</v-btn>
+      </div>
       <v-alert v-if="result" :type="result.state === 'ok' ? 'success' : 'error'" variant="tonal" class="mt-3" data-test="result">{{ result.message }}</v-alert>
     </v-card>
 

@@ -219,5 +219,5 @@ function go(l) { sheet.value = null; emit('go', l); }
 @media (prefers-reduced-motion: reduce) { .line.run { animation: none; } }
 .bd-ok { fill: rgb(var(--v-theme-success)); } .bd-run { fill: rgb(var(--v-theme-primary)); }
 .bd-note { fill: rgb(var(--v-theme-info)); } .bd-warn { fill: rgb(var(--v-theme-warning)); }
-.bd-bad { fill: rgb(var(--v-theme-error)); } .bd-wait, .bd-you { fill: rgba(var(--v-border-color), 1); }
+.bd-bad { fill: rgb(var(--v-theme-error)); } .bd-wait, .bd-you { fill: #757575; }
 </style>

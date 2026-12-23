@@ -30,7 +30,7 @@
       <v-expansion-panel id="mrb-this-nas" value="nas" eager>
         <v-expansion-panel-title><b>Boot flash and Docker settings</b></v-expansion-panel-title>
         <v-expansion-panel-text>
-          <InfoButton label="About the NAS settings"><div class="mb-2"><b>Boot flash and MOS settings:</b> Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div><div><b>Docker state:</b> Which containers belong to which stack.</div></InfoButton>
+          <div class="d-flex align-center mb-1" style="gap: 4px"><span class="text-caption">What these two contain</span><InfoButton label="About the NAS settings"><div class="mb-2"><b>Boot flash and MOS settings:</b> Your MOS settings, plugins, scripts and Docker stack definitions. Needed to rebuild.</div><div><b>Docker state:</b> Which containers belong to which stack.</div></InfoButton></div>
     <v-row dense>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_boot" density="compact" hide-details :label="`Boot flash and MOS settings (${fmt(sz('boot'))})`" /></v-col>
       <v-col cols="12" md="6"><v-checkbox v-model="s.sources.include_docker_state" density="compact" hide-details :label="`MOS Docker state (${fmt(sz('docker_state'))})`" /></v-col>
@@ -40,8 +40,7 @@
       <v-expansion-panel id="mrb-appdata" value="appdata" eager>
         <v-expansion-panel-title><b>App data, and which apps to stop</b></v-expansion-panel-title>
         <v-expansion-panel-text>
-          <InfoButton label="About stopping apps">Tick &quot;Stop it while copying&quot; for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. With &quot;Back up from an undo point&quot; on (Settings, Undo points) they are only paused for about a second.</InfoButton>
-    <div class="text-caption mb-1 path">Folder: {{ appdata || 'not found' }}</div>
+    <div class="d-flex align-center mb-1" style="gap: 4px"><span class="text-caption path">Folder: {{ appdata || 'not found' }}</span><InfoButton label="About stopping apps">Tick &quot;Stop it while copying&quot; for apps that keep a database (Jellyfin, Prowlarr…) so the copy is consistent. They are stopped for a few minutes while the local copy is taken. With &quot;Back up from an undo point&quot; on (Settings, Undo points) they are only paused for about a second.</InfoButton></div>
     <!-- one row per folder: a grid on wide screens, stacked lines on narrow ones (container query, so it follows the width of this page, not the screen) -->
     <div class="app-list" data-test="app-list">
       <div class="app-row app-head" aria-hidden="true"><span>Folder</span><span>Size</span><span>Used by</span><span>Stop the app while copying?</span></div>
@@ -59,7 +58,7 @@
       <v-expansion-panel value="left" eager>
         <v-expansion-panel-title><b>Left out on purpose<span v-if="excludedTotal" class="ml-1 text-caption">about {{ fmt(excludedTotal) }}</span></b></v-expansion-panel-title>
         <v-expansion-panel-text>
-          <InfoButton label="About leaving things out">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</InfoButton>
+          <div class="d-flex align-center mb-1" style="gap: 4px"><span class="text-caption">Ticked groups are skipped</span><InfoButton label="About leaving things out">Some things are not worth backing up because the program makes them again. Tick the groups you want to skip.</InfoButton></div>
     <div v-for="g in groups" :key="g.id" class="mb-1">
       <v-checkbox :model-value="groupState(g)" :indeterminate="groupState(g) === null" density="compact" hide-details
                   :label="`${g.title}: ${g.count ? fmt(g.bytes) + ' in ' + g.count + ' folder(s)' : 'none found'}`" @update:model-value="toggleGroup(g, $event)" />

@@ -126,6 +126,11 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 .mrb-shell .v-chip.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }
 .mrb-shell .v-chip.text-info.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-info)) 60%, #000) !important; }
 
+/* warning text outside chips too: plain orange on white cannot be read */
+.v-theme--light .mrb-shell .text-warning:not(.v-chip), .mrb-shell .text-warning.v-theme--light:not(.v-chip), .v-overlay-container .v-btn--variant-text.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }
+/* a full-screen pop-up is a column: without this one field takes all the spare height */
+.v-dialog--fullscreen > .v-overlay__content > .v-card > .v-input, .v-dialog--fullscreen > .v-overlay__content > .v-card > .v-alert { flex: 0 0 auto; }
+
 .mrb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mrb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .mrb-tile { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(var(--v-border-color), 0.2); background: rgba(var(--v-theme-on-surface), 0.04); min-width: 0; }

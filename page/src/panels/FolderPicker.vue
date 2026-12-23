@@ -1,7 +1,7 @@
 <template>
   <v-dialog :model-value="modelValue" max-width="560" @update:model-value="$emit('update:modelValue', $event)">
     <v-card>
-      <v-card-title>{{ title }}</v-card-title>
+      <v-card-title class="text-wrap">{{ title }}</v-card-title>
       <v-card-text>
         <div class="text-body-2 mb-2">Current folder: <code>{{ path }}</code></div>
         <v-alert v-if="error" type="warning" variant="tonal" density="compact" class="mb-2">{{ error }}</v-alert>

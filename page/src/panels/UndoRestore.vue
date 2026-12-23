@@ -35,16 +35,18 @@
               <v-checkbox v-model="rd.stop" density="compact" hide-details label="Stop the apps that use this folder while restoring (recommended)" data-test="stop-apps" />
               <v-text-field v-model="rd.confirm" density="compact" hide-details label="Type RESTORE to confirm" style="max-width: 240px" data-test="restore-confirm" />
             </div>
-            <div class="mt-2">
-              <v-btn variant="outlined" class="mr-2" :loading="rd.running === 'dry'" :disabled="!!rd.running" @click="runRestore(true)">Preview (changes nothing)</v-btn>
+            <div class="d-flex flex-wrap mt-2" style="gap: 8px">
+              <v-btn variant="outlined" :loading="rd.running === 'dry'" :disabled="!!rd.running" @click="runRestore(true)">Preview (changes nothing)</v-btn>
               <v-btn color="primary" :loading="rd.running === 'real'" :disabled="!!rd.running || (rd.mode === 'original' && rd.confirm !== 'RESTORE') || (rd.mode === 'custom' && !rd.target.startsWith('/'))" data-test="restore-go" @click="runRestore(false)">Restore</v-btn>
             </div>
           </div>
           <div v-else>
-            <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
-              The whole folder goes back to how it was at <b>{{ when(rd.snap.epoch) }}</b>. Everything changed since then is undone. Apps that use it are stopped and started again.
-              To undo this, an undo point of the folder as it is now is taken first: it appears in this list, marked "by hand", and you can roll back to it. The folder itself is also kept (hidden) until you remove it.
-            </v-alert>
+            <v-alert type="warning" variant="tonal" density="compact" class="mb-2">Everything changed since <b>{{ when(rd.snap.epoch) }}</b> is undone.</v-alert>
+            <ul class="text-body-2 pl-4 mb-3">
+              <li>Apps that use the folder are restarted.</li>
+              <li>An undo point is taken first ("by hand"), so you can roll back to now.</li>
+              <li>The folder as it is now is also kept (hidden) until you remove it.</li>
+            </ul>
             <v-text-field v-model="rd.confirm" density="compact" hide-details label="Type ROLLBACK to confirm" style="max-width: 260px" data-test="rollback-confirm" />
             <v-btn class="mt-2" color="error" :disabled="rd.confirm !== 'ROLLBACK' || !!rd.running" :loading="rd.running === 'roll'" data-test="rollback-go" @click="runRollback">Roll back</v-btn>
           </div>

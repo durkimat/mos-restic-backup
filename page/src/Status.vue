@@ -111,7 +111,7 @@ const proof = computed(() => {
   return `${items.filter((i) => i.state === 'ok').length} of ${items.length} ways back proven`;
 });
 const jobsState = useJobs();
-const homeJobs = computed(() => listJobs(status.value).filter((j) => j.page === 'home'));
+const homeJobs = computed(() => listJobs(status.value).filter((j) => j.page !== 'media'));   // media has its own page; a restore belongs here too
 const rows = computed(() => destinationRows(status.value));
 const next = computed(() => nextBackup(status.value));
 const newest = computed(() => rows.value.map((r) => r.lastOk).filter(Boolean).sort().pop());
