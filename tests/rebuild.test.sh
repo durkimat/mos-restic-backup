@@ -4,7 +4,7 @@
 set -u
 HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
 RB=${RESTIC_BIN:-/boot/optional/bin/restic}; [ -x "$RB" ] || [ -r "$RB" ] || { echo "SKIP: no restic at $RB"; exit 0; }
-T=$(mktemp -d); trap 'losetup -D >/dev/null 2>&1; rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'for l in "${L1:-}" "${L2:-}" "${L3:-}"; do [ -n "$l" ] && losetup -d "$l" >/dev/null 2>&1; done; rm -rf "$T"' EXIT   # only our own: never losetup -D, which detaches every loop device on the machine
 cp "$RB" "$T/restic"; chmod +x "$T/restic"; echo test-password-123456 > "$T/pw"
 mkdir -p "$T/boot/config/mos-restic-backup" "$T/boot/grub" "$T/log" "$T/off/flash" "$T/data"
 echo '{"a":1}' > "$T/boot/config/app.json"; echo sys > "$T/boot/config/system.json"; head -c 300000 /dev/urandom > "$T/boot/rootfs"; echo k > "$T/boot/image"; echo menu > "$T/boot/grub/grub.cfg"

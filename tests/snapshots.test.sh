@@ -7,7 +7,7 @@ HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
 RB=${RESTIC_BIN:-/boot/optional/bin/restic}
 [ "$(id -u)" = 0 ] && command -v mkfs.btrfs >/dev/null && command -v unshare >/dev/null && [ -r "$RB" ] || { echo "SKIP: needs root, btrfs-progs, unshare and restic"; exit 0; }
 T=$(mktemp -d); M=$T/pool
-cleanup() { umount "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
+cleanup() { umount "$M" 2>/dev/null || umount -l "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
 truncate -s 600M "$T/pool.img" && mkfs.btrfs -q -f "$T/pool.img" && mkdir "$M" && mount -o loop "$T/pool.img" "$M" || { echo "SKIP: cannot mount a loop btrfs here"; exit 0; }
 cp "$RB" "$T/restic"; chmod +x "$T/restic"; echo test-password-123456 > "$T/pw"; mkdir -p "$T/log" "$T/bin"
 
@@ -109,6 +109,7 @@ mkdir -p "$AD/plain/sub"; echo h > "$AD/plain/.hidden"; echo i > "$AD/plain/sub/
 : > "$DK_LOG"
 OUT=$(SV convert "$AD/plain" --policy); case "$OUT" in OK:*) ok "convert finished";; *) bad "convert finished: $OUT";; esac
 . "$ENG/mrb-lib.sh" >/dev/null 2>&1; . "$ENG/mrb-snap.sh"
+mrb_atexit cleanup   # the library replaces the EXIT trap, which left the disk image mounted
 snap_is_subvol "$AD/plain" && ok "folder is now a subvolume" || bad "folder is now a subvolume"
 [ "$(cat "$AD/plain/p.txt")" = pl ] && [ "$(cat "$AD/plain/.hidden")" = h ] && ok "content and hidden files kept" || bad "content and hidden files kept"
 [ "$(stat -c %i "$AD/plain/i2")" = "$(stat -c %i "$AD/plain/sub/i")" ] && ok "hardlinks inside the folder kept" || bad "hardlinks inside the folder kept"

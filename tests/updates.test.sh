@@ -5,7 +5,7 @@ set -u
 HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
 [ "$(id -u)" = 0 ] && command -v mkfs.btrfs >/dev/null || { echo "SKIP: needs root and btrfs-progs"; exit 0; }
 T=$(mktemp -d); M=$T/pool
-cleanup() { umount "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
+cleanup() { umount "$M" 2>/dev/null || umount -l "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
 truncate -s 400M "$T/pool.img" && mkfs.btrfs -q -f "$T/pool.img" && mkdir "$M" && mount -o loop "$T/pool.img" "$M" || { echo "SKIP: cannot mount a loop btrfs here"; exit 0; }
 mkdir -p "$T/log" "$T/bin" "$T/dk"
 AD=$M/appdata; mkdir -p "$AD/plain"; btrfs subvolume create "$AD/app1" >/dev/null; echo one > "$AD/app1/a.txt"; echo pl > "$AD/plain/p.txt"

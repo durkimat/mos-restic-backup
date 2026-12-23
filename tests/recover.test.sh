@@ -6,7 +6,7 @@ HERE=$(dirname "$(readlink -f "$0")"); ENG=$HERE/../engine
 RB=${RESTIC_BIN:-/boot/optional/bin/restic}
 [ "$(id -u)" = 0 ] && command -v mkfs.btrfs >/dev/null && [ -r "$RB" ] || { echo "SKIP: needs root, btrfs-progs and restic"; exit 0; }
 T=$(mktemp -d); M=$T/pool
-cleanup() { umount "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
+cleanup() { umount "$M" 2>/dev/null || umount -l "$M" 2>/dev/null; rm -rf "$T"; }; trap cleanup EXIT
 truncate -s 600M "$T/pool.img" && mkfs.btrfs -q -f "$T/pool.img" && mkdir "$M" && mount -o loop "$T/pool.img" "$M" || { echo "SKIP: cannot mount a loop btrfs here"; exit 0; }
 cp "$RB" "$T/restic"; chmod +x "$T/restic"; echo test-password-123456 > "$T/pw"; mkdir -p "$T/log" "$T/bin" "$T/dk"
 AD=$M/appdata; mkdir -p "$AD"
