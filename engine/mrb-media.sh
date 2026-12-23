@@ -153,6 +153,12 @@ do_status() {
   need_cfg || exit 1
   local was; was=$(jq -r '.media.health.cloud.ok' "$STATUS_FILE" 2>/dev/null)
   facts; watch "$was"
+  clear_stale_running
+}
+# a record left behind by a run that was killed, or by a reboot: nothing holds the job lock, so nothing is running
+clear_stale_running() {
+  [ -n "$(jq -r '.media.running // empty' "$STATUS_FILE" 2>/dev/null)" ] || return 0
+  ( exec 8>"${MRB_MEDIA_LOCK:-/tmp/media-mover.lock}"; flock -n 8 && status_set 'del(.media.running)' )
 }
 do_ack() {
   : > "$STATE_DIR/media-gone.tsv"
@@ -243,6 +249,7 @@ do_sync() {
       if [ $rc -eq 0 ]; then cp "$cur" "$mf"; elif [ "$full" = true ]; then log "$d: no manifest written, the next run will compare again"; fi
     fi
   done
+  status_set 'del(.media.running)'   # a folder with nothing new skips watch_stop, which would leave "listing" behind
   [ "$MODE" = cloud_only ] && watch_deletes rebase
   # what was sent: count from the log of this run
   files=$(tail -n +$((L0 + 1)) "$MRB_LOG" | grep -c ": Copied (new)")
