@@ -13,15 +13,18 @@
       <v-card v-for="d in places" :key="d.id" class="pa-4 mb-3" data-test="place">
         <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 8px"><v-icon>{{ d.role === 'local' ? 'mdi-database-outline' : 'mdi-cloud-outline' }}</v-icon><strong class="flex-grow-1">{{ d.name }}</strong>
           <v-chip size="x-small" variant="tonal" :color="CHIP[d.state].color">{{ CHIP[d.state].text }}</v-chip></div>
-        <div class="text-body-2">{{ d.lastOk ? `Last good backup ${ago(d.lastOk, status.now)}.` : 'No backup has finished here yet.' }}<span v-if="d.stats && d.stats.snapshots"> {{ d.stats.snapshots }} restore points kept<span v-if="d.stats.size_bytes">, {{ fmtBytes(d.stats.size_bytes) }}</span>.</span></div>
+        <div class="text-body-2">{{ d.lastOk ? `Last good backup ${ago(d.lastOk, status.now)}.` : 'No backup has finished here yet.' }}<span v-if="d.stats && d.stats.snapshots">{{ ' ' }}{{ d.stats.snapshots }} restore points kept<span v-if="d.stats.size_bytes">, {{ fmtBytes(d.stats.size_bytes) }}</span>.</span></div>
         <div v-if="d.why" class="text-body-2 text-warning mt-1">{{ d.why }}</div>
         <div class="text-caption mt-1">{{ d.check && d.check.finished ? `Integrity check ${d.check.result === 'ok' ? 'passed' : 'FAILED'} ${ago(d.check.finished, status.now)}${d.check.read_percent ? ` (read ${d.check.read_percent}% of the data)` : ''}.` : 'Not checked for damage yet.' }}</div>
         <div class="d-flex flex-wrap mt-3" style="gap: 6px">
-          <v-btn size="small" variant="tonal" :loading="busy === 'q' + d.id" prepend-icon="mdi-shield-search" :data-test="'quick-' + d.id" @click="maint(d, { type: 'check', read_percent: 0 }, 'Quick check')">Quick check</v-btn>
+          <v-btn size="small" variant="tonal" prepend-icon="mdi-backup-restore" :data-test="'restore-from-' + d.id" @click="go('restore/files', d.id)">Restore files</v-btn>
+          <v-btn size="small" variant="text" :loading="busy === 'q' + d.id" prepend-icon="mdi-shield-search" :data-test="'quick-' + d.id" @click="maint(d, { type: 'check', read_percent: 0 }, 'Quick check')">Quick check</v-btn>
+          <v-btn size="small" variant="text" :append-icon="more[d.id] ? 'mdi-chevron-up' : 'mdi-chevron-down'" :aria-expanded="!!more[d.id]" :data-test="'maint-' + d.id" @click="more[d.id] = !more[d.id]">More upkeep</v-btn>
+        </div>
+        <div v-if="more[d.id]" class="d-flex flex-wrap mt-1" style="gap: 6px">
           <v-btn size="small" variant="text" :loading="busy === 'd' + d.id" @click="maint(d, { type: 'check', read_percent: 5 }, 'Deep check')">Deep check (reads 5%)</v-btn>
           <v-btn size="small" variant="text" @click="maint(d, { type: 'unlock' }, 'Unlocking')">Remove stale locks</v-btn>
           <v-btn size="small" variant="text" @click="maint(d, { type: 'refresh_stats' }, 'Refreshing')">Refresh size and count</v-btn>
-          <v-btn size="small" variant="text" prepend-icon="mdi-backup-restore" :data-test="'restore-from-' + d.id" @click="go('restore/files', d.id)">Restore files</v-btn>
         </div>
       </v-card>
       <div class="d-flex flex-wrap" style="gap: 8px"><v-btn color="primary" variant="flat" :loading="busy === 'run_backup'" prepend-icon="mdi-cloud-upload-outline" data-test="backup-now" @click="run('run_backup', 'Back up now')">Back up now</v-btn><v-btn variant="outlined" :loading="busy === 'run_backup_local'" @click="run('run_backup_local', 'Local copy only')">Local copy only</v-btn></div>
@@ -33,7 +36,7 @@
       <v-card v-for="p in pools" :key="p.key" class="pa-4 mb-3" data-test="pool">
         <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 8px"><v-icon>mdi-harddisk</v-icon><strong class="flex-grow-1">{{ p.name || p.label }}</strong>
           <v-chip size="x-small" variant="tonal" :color="DCHIP[p.level]">{{ p.chip }}</v-chip></div>
-        <div v-if="p.name" class="text-body-2">{{ p.fitted }} of {{ p.total }} disks present, data kept as <b>{{ p.profile || p.type }}</b>.<span v-if="p.free != null"> {{ p.free }}% free.</span></div>
+        <div v-if="p.name" class="text-body-2">{{ p.fitted }} of {{ p.total }} disks present, data kept as <b>{{ p.profile || p.type }}</b>.<span v-if="p.free != null">{{ ' ' }}{{ p.free }}% free.</span></div>
         <div v-for="d in p.disks" :key="d.dev" class="text-body-2 d-flex align-center mt-1" style="gap: 8px" data-test="disk-row"><v-icon size="small" :color="ROW[d.level || 'unknown'][1]" :aria-label="LEVEL[d.level || 'unknown']">{{ ROW[d.level || 'unknown'][0] }}</v-icon><span class="flex-grow-1">{{ d.dev.split('/').pop() }}<span class="text-caption d-block">{{ diskFacts(d) }}{{ d.role === 'parity' ? ' · parity' : '' }}</span></span><span class="text-caption text-right">{{ d.problem || LEVEL[d.level || 'unknown'] }}</span></div>
         <template v-if="p.name">
           <div class="text-caption mt-2">{{ p.errorsText }}</div>
@@ -87,7 +90,7 @@
 
 <script setup>
 import { diskGroups, diskFacts, LEVEL } from './lib/disks.js';
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { fetchStatus, fetchSettings, runAction, doAction, destinationRows, scrubInfo, ago, fmtBytes } from './status.js';
 import { placeState } from './lib/strip.js';
 import { bootTestNote, watchBootTest } from './lib/health.js';
@@ -99,6 +102,7 @@ const TITLE = { places: 'Backups', disks: 'Disks and pools', flash: 'Boot flash'
 const CHIP = { ok: { text: 'Working', color: 'success' }, run: { text: 'Running now', color: 'primary' }, wait: { text: 'First run waiting', color: undefined }, note: { text: 'Note', color: 'info' }, warn: { text: 'Needs attention', color: 'warning' }, bad: { text: 'Problem', color: 'error' } };
 const status = ref({}); const bootNote = computed(() => bootTestNote(status.value)); const error = ref(''); const busy = ref(''); const note = ref(null); const bootAsk = ref(false);
 const flash = computed(() => status.value.flash || {}); const features = computed(() => status.value.features || {});
+const more = reactive({});
 const places = computed(() => destinationRows(status.value).map((d) => { const p = placeState(status.value, d.role); return { ...d, state: p && p.row.id === d.id ? p.state : (d.rec && d.rec.result === 'ok' ? 'ok' : 'wait'), why: p && p.row.id === d.id ? p.why : '' }; }));
 const DCHIP = { ok: 'success', warn: 'warning', bad: 'error' };
 const ROW = { ok: ['mdi-check-circle', 'success'], warn: ['mdi-alert', 'warning'], bad: ['mdi-close-octagon', 'error'], unknown: ['mdi-help-circle-outline', undefined] };

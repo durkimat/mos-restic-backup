@@ -43,10 +43,7 @@
         <v-icon size="small">{{ p.icon }}</v-icon><span class="flex-grow-1">{{ p.label }}</span><span class="text-caption text-right">{{ p.value }}</span><v-icon size="small" :color="p.color" :aria-label="p.state">{{ p.mark }}</v-icon>
       </button>
     </v-card>
-    <template v-else-if="view === 'map'">
-      <SystemMap :tiles="tiles" :status="status" :apps="u.model.value.apps" :compact="xs" class="mb-4" @go="$emit('go', $event)" @app="$emit('go', { tab: 'apps', path: 'apps/' + encodeURIComponent($event) })" @hide="hideTile" />
-      <StatusStrip :tiles="tiles" :summary="stripLine" class="mb-2" @go="$emit('go', $event)" @hide="hideTile" />
-    </template>
+    <SystemMap v-else-if="view === 'map'" :tiles="tiles" :status="status" :apps="u.model.value.apps" :compact="xs" class="mb-4" @go="$emit('go', $event)" @app="$emit('go', { tab: 'apps', path: 'apps/' + encodeURIComponent($event) })" @hide="hideTile" />
     <StatusStrip v-else :tiles="tiles" :summary="stripLine" class="mb-3" @go="$emit('go', $event)" @hide="hideTile" />
 
     <v-card class="pa-3 mb-2 d-flex align-center" style="gap: 10px; cursor: pointer" tabindex="0" role="button" data-test="could-recover" @click="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.enter="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.space.prevent="$emit('go', { tab: 'restore', path: 'restore/recovery' })">

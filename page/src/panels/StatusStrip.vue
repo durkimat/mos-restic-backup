@@ -58,7 +58,7 @@ function go(l) { open.value = null; emit('go', l); }
 .bd-warn { background: rgb(var(--v-theme-warning)); border-radius: 4px; }
 .bd-bad { background: rgb(var(--v-theme-error)); border-radius: 4px; }
 .bd-wait, .bd-you { background: transparent; color: rgb(var(--v-theme-on-surface)); border: 1.5px solid rgba(var(--v-border-color), 0.6); }
-.pill { position: absolute; top: 4px; left: 8px; min-width: 18px; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; color: #fff; background: rgb(var(--v-theme-info)); }
+.pill { position: absolute; top: 4px; left: 8px; min-width: 18px; padding: 0 5px; height: 18px; border-radius: 9px; font-size: 11px; line-height: 18px; text-align: center; color: #fff; background: #1565c0; }
 .lbl { font-size: 12px; line-height: 1.2; text-align: center; }
 .sub { font-size: 10px; opacity: 0.8; }
 .legend { display: grid; gap: 6px; font-size: 13px; padding: 10px; border-radius: 8px; background: rgba(var(--v-theme-on-surface), 0.05); margin-top: 6px; }

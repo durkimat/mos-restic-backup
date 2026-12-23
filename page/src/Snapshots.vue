@@ -12,7 +12,7 @@
     <!-- folders with undo points -->
     <h3 class="text-subtitle-1 mb-2">Folders with undo points</h3>
     <v-expansion-panels v-if="policies.length" variant="accordion" multiple>
-      <v-expansion-panel v-for="p in policies" :key="p.id" eager data-test="policy">
+      <v-expansion-panel v-for="p in shownPolicies" :key="p.id" eager data-test="policy">
         <v-expansion-panel-title>
           <v-icon :color="levelColor[p.level]" size="small" class="mr-3" :aria-label="p.level">mdi-circle</v-icon>
           <span class="flex-grow-1" style="min-width: 0"><strong class="path">{{ p.name }}</strong><span class="d-block text-caption">{{ p.text }}{{ p.enabled === false ? ' (paused)' : '' }}</span></span>
@@ -32,7 +32,8 @@
         </v-expansion-panel-text>
       </v-expansion-panel>
     </v-expansion-panels>
-    <v-alert v-else type="info" variant="tonal">No folder has scheduled undo points yet. Convert an app folder below, or add a folder.</v-alert>
+    <v-btn v-if="quiet.length > 4" variant="text" size="small" class="mt-1" :append-icon="allFolders ? 'mdi-chevron-up' : 'mdi-chevron-down'" :aria-expanded="allFolders" data-test="all-folders" @click="allFolders = !allFolders">{{ allFolders ? 'Show fewer' : `Show the ${quiet.length} folders that are up to date` }}</v-btn>
+    <v-alert v-if="!policies.length" type="info" variant="tonal">No folder has scheduled undo points yet. Convert an app folder below, or add a folder.</v-alert>
 
     <!-- not yet protected -->
     <h3 class="text-subtitle-1 mt-4 mb-2">App folders without undo points</h3>
@@ -53,9 +54,10 @@
     <template v-if="list && list.old_folders.length">
       <h3 class="text-subtitle-1 mt-6 mb-2">Left over from a conversion or rollback</h3>
       <v-alert type="info" variant="tonal" density="compact" class="mb-2">These are the folders as they were before. Keep them until you have checked that your apps work, then remove them to free the space.</v-alert>
-      <v-card class="pa-2">
+      <v-btn v-if="list.old_folders.length > 3" variant="outlined" size="small" class="mb-2" :append-icon="allOld ? 'mdi-chevron-up' : 'mdi-chevron-down'" :aria-expanded="allOld" data-test="all-old" @click="allOld = !allOld">{{ allOld ? 'Hide them' : `Show the ${list.old_folders.length} old folders` }}</v-btn>
+      <v-card v-if="allOld || list.old_folders.length <= 3" class="pa-2">
         <div v-for="o in list.old_folders" :key="o" class="row-item" data-test="old-folder">
-          <div class="row-text text-body-2 path">{{ o }}</div>
+          <div class="row-text text-body-2 path" :title="o"><strong>{{ oldName(o).name }}</strong><span v-if="oldName(o).when" class="d-block text-caption">kept {{ oldName(o).when }}</span><span class="d-block text-caption">{{ o }}</span></div>
           <v-btn size="small" color="error" variant="text" @click="oldDlg = { path: o, ok: false, result: null }">Remove...</v-btn>
         </div>
       </v-card>
@@ -158,6 +160,11 @@ const agoE = (e) => ago(new Date(e * 1000).toISOString());
 const keepText = (k) => [['hourly', 'hourly'], ['daily', 'daily'], ['weekly', 'weekly'], ['monthly', 'monthly']].filter(([key]) => k && k[key] > 0).map(([key, w]) => `${k[key]} ${w}`).join(', ') || 'nothing automatically';
 const fullPools = computed(() => ((list.value && list.value.pools) || []).filter((p) => p.free_percent != null && p.free_percent < 10));
 
+const allFolders = ref(false); const allOld = ref(false);
+// with many folders, only those that need a look are listed until asked
+const quiet = computed(() => policies.value.filter((p) => p.level === 'ok'));
+const shownPolicies = computed(() => (allFolders.value || quiet.value.length <= 4 ? policies.value : policies.value.filter((p) => p.level !== 'ok')));
+const oldName = (p) => { const m = String(p).split('/').pop().match(/^\.mrb-old-(.+)-(\d{4})(\d\d)(\d\d)T/); return m ? { name: m[1], when: new Date(+m[2], +m[3] - 1, +m[4]).toLocaleDateString([], { day: 'numeric', month: 'short' }) } : { name: String(p).split('/').pop(), when: '' }; };
 const policies = computed(() => ((list.value && list.value.policies) || []).map((p) => {
   const age = p.newest_epoch ? (Date.now() / 1000 - p.newest_epoch) / 3600 : null; let level = 'ok'; let text;
   if (!p.is_subvolume) { level = 'warn'; text = 'This folder is not a subvolume yet, so it cannot be snapshotted.'; }

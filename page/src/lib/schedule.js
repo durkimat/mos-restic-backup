@@ -43,7 +43,14 @@ export function describe(s) {
     case 'weekdays': return `Every ${(s.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => dn[d]).join(', ') || '(choose days)'} at ${t}`;
     case 'monthly': return `On day ${s.dom || 1} of every month at ${t}`;
     case 'hours': return `Every ${s.every || 6} hours, at ${pad(s.minute ?? 0)} minutes past`;
-    default: return s.cron === '@reboot' ? 'Every time the NAS starts' : 'Custom schedule';
+    default: {
+      if (s.cron === '@reboot') return 'Every time the NAS starts';
+      const c = String(s.cron || '');
+      let m = c.match(/^\*\/(\d+) \* \* \* \*$/); if (m) return `Every ${m[1]} minutes`;
+      if (c === '* * * * *') return 'Every minute';
+      m = c.match(/^(\d+) \* \* \* \*$/); if (m) return `Every hour, at ${pad(m[1])} minutes past`;
+      return 'Custom schedule';
+    }
   }
 }
 

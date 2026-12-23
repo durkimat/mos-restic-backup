@@ -8,7 +8,7 @@
     <JobsSheet v-model="jobsOpen" :rows="jobs.rows.value" :quiet-sec="jobs.quietSec.value" :now-iso="jobs.nowIso.value" @go="go" />
     <!-- computer: top tabs with icon and label (MOS already has its own left menu) -->
     <v-tabs v-if="!xs" :model-value="tab" class="mb-4" density="comfortable" data-test="tabs" @update:model-value="go($event)">
-      <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning" inline class="ml-1" data-test="apps-badge" /><v-icon v-if="t.id === 'media' && mediaDot" size="small" class="ml-1" :class="{ spin: mediaDot === 'run' }" :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot">{{ mediaDot === 'run' ? 'mdi-sync' : 'mdi-alert-circle' }}</v-icon></v-tab>
+      <v-tab v-for="t in TABS" :key="t.id" :value="t.id" :prepend-icon="t.icon">{{ t.label }}<v-badge v-if="t.id === 'apps' && ready" :content="ready" color="#1565C0" inline class="ml-1" data-test="apps-badge" /><v-icon v-if="t.id === 'media' && mediaDot" size="small" class="ml-1" :class="{ spin: mediaDot === 'run' }" :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot">{{ mediaDot === 'run' ? 'mdi-sync' : 'mdi-alert-circle' }}</v-icon></v-tab>
     </v-tabs>
 
     <MediaPage v-if="tab === 'media'" />
@@ -23,7 +23,7 @@
     <!-- phone: a bar at the bottom of the plugin (thumbs reach it; four items never get cut off) -->
     <nav v-if="xs" class="bottomnav" data-test="bottomnav" aria-label="Sections">
       <button v-for="t in TABS" :key="t.id" type="button" class="bn-item" :class="{ on: tab === t.id }" :aria-current="tab === t.id ? 'page' : undefined" @click="go(t.id)">
-        <v-badge v-if="t.id === 'apps' && ready" :content="ready" color="warning"><v-icon>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-badge v-else-if="t.id === 'media' && mediaDot" dot :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot"><v-icon :class="{ spin: mediaDot === 'run' }">{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-icon v-else>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon><span>{{ t.label }}</span>
+        <v-badge v-if="t.id === 'apps' && ready" :content="ready" color="#1565C0"><v-icon>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-badge v-else-if="t.id === 'media' && mediaDot" dot :color="mediaDot === 'run' ? 'primary' : 'warning'" data-test="media-dot"><v-icon :class="{ spin: mediaDot === 'run' }">{{ tab === t.id ? t.iconOn : t.icon }}</v-icon></v-badge><v-icon v-else>{{ tab === t.id ? t.iconOn : t.icon }}</v-icon><span>{{ t.label }}</span>
       </button>
     </nav>
   </div>

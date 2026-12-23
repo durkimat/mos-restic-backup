@@ -143,7 +143,7 @@ describe('Home view', () => {
     expect(q('[data-test=protected]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull(); expect(q('[data-test=strip]')).toBeNull();
     expect(q('[data-test=row-local]').textContent).toContain('Local copy');
     await click(q('[data-test=view-map]')); await flushPromises();
-    expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('map');
+    expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeNull(); expect(window.localStorage.getItem('mrb.homeView')).toBe('map');
     document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises();
     expect(q('[data-test=system-map]')).toBeTruthy();
     await click(q('[data-test=view-tiles]')); expect(q('[data-test=strip]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull(); expect(q('[data-test=protected]')).toBeNull();

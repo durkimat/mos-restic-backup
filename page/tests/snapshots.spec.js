@@ -106,8 +106,8 @@ describe('snapshot health (status model)', () => {
 });
 
 describe('status page and widget', () => {
-  it('Home counts undo points on the map view', async () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'map', setItem: () => {} });
+  it('Home counts undo points on the tiles view', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'tiles', setItem: () => {} });
     mountIt(Status); await flushPromises(); await flushPromises();
     expect(document.querySelector('[data-test=tile-undo]')).toBeTruthy(); vi.unstubAllGlobals();
   });
@@ -118,6 +118,15 @@ describe('status page and widget', () => {
 });
 
 describe('Snapshots tab', () => {
+  it('folds up a long list of healthy folders and old folders', async () => {
+    const one = snapList.policies[0]; snapList.policies = Array.from({ length: 7 }, (_, i) => ({ ...one, id: `p${i}`, path: `/mnt/fast/appdata/app${i}` }));
+    snapList.old_folders = Array.from({ length: 5 }, (_, i) => `/mnt/fast/appdata/.mrb-old-app${i}-20261216T100000`);
+    mountIt(Snapshots); await flushPromises(); await flushPromises();
+    const n = () => document.querySelectorAll('[data-test="policy"]').length; const old = () => document.querySelectorAll('[data-test="old-folder"]').length;
+    expect(n()).toBeLessThan(7); expect(old()).toBe(0);
+    document.querySelector('[data-test=all-folders]').click(); document.querySelector('[data-test=all-old]').click(); await flushPromises();
+    expect(n()).toBe(7); expect(old()).toBe(5); expect(text()).toContain('app3');
+  });
   it('lists folders with their latest snapshot, unconverted folders and leftovers', async () => {
     await open();
         expect(document.querySelectorAll('[data-test="policy"]').length).toBe(1);

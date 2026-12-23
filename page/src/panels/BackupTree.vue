@@ -163,4 +163,5 @@ onMounted(() => { const first = (ctx.pools || []).find((p) => !/^(fuse|nfs|cifs|
 .struck { text-decoration: line-through; opacity: 0.8; }
 .st-managed, .st-managed-off { opacity: 0.8; }
 .is-root { font-weight: 500; }
+.tree-link { color: rgb(var(--v-theme-primary)); }
 </style>

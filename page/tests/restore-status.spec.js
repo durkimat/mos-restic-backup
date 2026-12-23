@@ -129,8 +129,8 @@ describe('Status page', () => {
     document.querySelector('[data-test=turn-off-yes]').click(); await flushPromises(); await flushPromises();
     expect(posts.filter((p) => p.body && p.body.rehearsal && p.body.rehearsal.enabled === false).length).toBe(1);
   });
-  it('the map view has a strip of twelve tiles, the unused one greyed out, and a tap explains it', async () => {
-    status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'map');
+  it('the tiles view has twelve tiles, the unused one greyed out, and a tap explains it', async () => {
+    status.features.cpu = true; status.rehearsal = { local: { result: 'ok', finished: hrs(2) } }; window.localStorage.setItem('mrb.homeView', 'tiles');
     mountIt(Status); await flushPromises(); await flushPromises();
     const tiles = document.querySelectorAll('[data-test=strip] .tile'); expect(tiles.length).toBe(12);
     expect(document.querySelector('[data-test=tile-boot]').className).toContain('off'); expect(document.querySelector('[data-test=tile-boot] .badge')).toBeNull();
@@ -141,7 +141,7 @@ describe('Status page', () => {
     expect(document.querySelector('[data-test=legend]').textContent).toContain('Greyed out');
   });
   it('"Don\'t show this" on a feature that is not in use hides it, and Settings can show it again', async () => {
-    window.localStorage.setItem('mrb.homeView', 'map');
+    window.localStorage.setItem('mrb.homeView', 'tiles');
     mountIt(Status); await flushPromises(); await flushPromises();
     document.querySelector('[data-test=tile-boot]').click(); await flushPromises();
     document.querySelector('[data-test=tile-hide]').click(); await flushPromises(); await flushPromises();

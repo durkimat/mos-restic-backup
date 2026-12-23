@@ -116,7 +116,7 @@ const GROUPS = [
     { id: 'places', label: 'Where backups are kept', icon: 'mdi-database-outline', value: () => (s.value.destinations || []).filter((d) => d.enabled !== false).map((d) => d.name).join(' and ') || 'Nowhere yet' },
     { id: 'password', label: 'Encryption password', icon: 'mdi-key-outline', value: () => (!ctx.password ? 'Checking' : ctx.password.exists ? 'Set' : 'Not set') },
     { id: 'sources', label: 'What to back up', icon: 'mdi-folder-multiple-outline', value: () => [s.value.sources.include_boot && 'boot flash', s.value.sources.include_docker_state && 'Docker settings', 'app data'].filter(Boolean).join(', ') },
-    { id: 'schedule', label: 'When', icon: 'mdi-calendar-clock', value: () => (s.value.enabled ? when(s.value.schedule.backup) : 'Automatic backups are off') },
+    { id: 'schedule', label: 'Backup time', icon: 'mdi-calendar-clock', value: () => (s.value.enabled ? when(s.value.schedule.backup) : 'Automatic backups are off') },
   ] },
   { title: 'Apps', items: [
     { id: 'apps', label: 'Updates', icon: 'mdi-apps', value: () => (s.value.updates.enabled ? 'Checked every day' : 'Not checked automatically') },

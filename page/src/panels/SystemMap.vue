@@ -223,7 +223,7 @@ button { font: inherit; color: inherit; background: none; text-align: left; curs
 .app { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid rgba(var(--v-theme-on-surface), 0.2); border-radius: 8px; font-size: 13.5px; }
 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; }
-.bd-note { background: rgb(var(--v-theme-info)); } .bd-warn { background: rgb(var(--v-theme-warning)); color: #000; }
+.bd-note { background: #1565c0; } .bd-warn { background: rgb(var(--v-theme-warning)); color: #000; }
 
 /* five columns: place, arrow, place, arrow, place. Rows line up because it is one grid. */
 .flows { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr) 84px minmax(0, 1fr); row-gap: 12px; align-items: stretch; }
@@ -283,7 +283,7 @@ button { font: inherit; color: inherit; background: none; text-align: left; curs
 .phone .flows { display: flex; flex-direction: column; gap: 14px; }
 .phone .lane { display: flex; flex-direction: column; }
 .lane-h { margin: 0 0 6px; }
-.phone .line { min-height: 26px; }
+.phone .line { min-height: 32px; }
 .phone .line::before { left: 23px; right: auto; top: 2px; bottom: 8px; border-top: 0; border-left: 2.5px solid currentColor; }
 .phone .line::after { left: 18.5px; right: auto; top: auto; bottom: 1px; margin: 0; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; }
 .phone .line span { left: 40px; right: 0; bottom: auto; top: 50%; transform: translateY(-50%); text-align: left; }
