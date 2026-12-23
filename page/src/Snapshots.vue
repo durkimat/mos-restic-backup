@@ -7,6 +7,8 @@
 
     <v-alert v-for="p in fullPools" :key="p.mount" type="warning" variant="tonal" density="compact" class="mb-3">{{ p.mount }} has only {{ p.free_percent }}% free, so new undo points are paused.</v-alert>
 
+    <div v-if="!list && !error" class="text-body-2">Reading the undo points…</div>
+    <template v-if="list">
     <!-- folders with undo points -->
     <h3 class="text-subtitle-1 mb-2">Folders with undo points</h3>
     <v-expansion-panels v-if="policies.length" variant="accordion" multiple>
@@ -30,7 +32,7 @@
         </v-expansion-panel-text>
       </v-expansion-panel>
     </v-expansion-panels>
-    <v-alert v-else-if="list" type="info" variant="tonal">No folder has scheduled undo points yet. Convert an app folder below, or add a folder.</v-alert>
+    <v-alert v-else type="info" variant="tonal">No folder has scheduled undo points yet. Convert an app folder below, or add a folder.</v-alert>
 
     <!-- not yet protected -->
     <h3 class="text-subtitle-1 mt-4 mb-2">App folders without undo points</h3>
@@ -45,6 +47,7 @@
       <div v-else class="pa-3 text-body-2">Every folder in your app data folder already has undo points.</div>
     </v-card>
     <v-btn size="small" variant="outlined" prepend-icon="mdi-folder-plus-outline" @click="addPicker = true">Add another folder...</v-btn>
+    </template>
 
     <!-- leftovers -->
     <template v-if="list && list.old_folders.length">

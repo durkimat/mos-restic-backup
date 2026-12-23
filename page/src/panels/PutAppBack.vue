@@ -6,7 +6,7 @@
     <v-list v-if="choices.length" density="compact" border class="mb-3" data-test="put-list">
       <v-list-item v-for="a in choices" :key="a.name" :active="pick === a.name" color="primary" :data-test="'put-' + a.name" @click="select(a.name)">
         <v-list-item-title>{{ a.name }}</v-list-item-title>
-        <v-list-item-subtitle>{{ a.folders.map((f) => f.split('/').pop()).join(', ') }}</v-list-item-subtitle>
+        <v-list-item-subtitle v-if="otherFolders(a)">Data folder: {{ otherFolders(a) }}</v-list-item-subtitle>
       </v-list-item>
     </v-list>
     <v-card v-if="app" class="pa-4" data-test="put-card">
@@ -52,6 +52,8 @@ const when = computed(() => {
   const row = role ? rows.find((d) => d.role === role) : rows.find((d) => d.role === 'local') || rows[0];
   return row ? `Backup from ${fmtTime(row.lastOk)} (${ago(row.lastOk, st.now)}), ${row.name}.` : 'No finished backup found there yet.';
 });
+// a folder named like its app says nothing
+const otherFolders = (a) => { const n = a.folders.map((f) => f.split('/').pop()); return n.length === 1 && n[0] === a.name ? '' : n.join(', '); };
 function select(n) { pick.value = n; note.value = null; }
 async function send(type, label, extra) {
   const r = await doAction(await fetchSettings(), { type, container: pick.value, source: source.value, ...extra }, label, 3600000);

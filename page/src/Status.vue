@@ -44,7 +44,7 @@
     </template>
     <v-btn variant="text" size="small" class="mb-3" :prepend-icon="view === 'map' ? 'mdi-format-list-bulleted' : 'mdi-map-outline'" :data-test="view === 'map' ? 'view-tiles' : 'view-map'" @click="setView(view === 'map' ? 'tiles' : 'map')">{{ view === 'map' ? 'Show as a list' : 'Show as a map' }}</v-btn>
 
-    <v-card class="pa-3 mb-2 d-flex align-center" style="gap: 10px; cursor: pointer" tabindex="0" role="button" data-test="could-recover" @click="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.enter="$emit('go', { tab: 'restore', path: 'restore/recovery' })">
+    <v-card class="pa-3 mb-2 d-flex align-center" style="gap: 10px; cursor: pointer" tabindex="0" role="button" data-test="could-recover" @click="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.enter="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.space.prevent="$emit('go', { tab: 'restore', path: 'restore/recovery' })">
       <v-icon>mdi-check-decagram-outline</v-icon>
       <div class="flex-grow-1"><strong>Could you recover?</strong><div class="text-caption">{{ proof }}</div></div>
       <v-icon size="small">mdi-chevron-right</v-icon>

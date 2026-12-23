@@ -4,12 +4,16 @@
 const TOKEN = () => { try { return localStorage.getItem('authToken'); } catch (e) { return null; } };
 
 async function post(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN()}` },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN()}` },
+      body: JSON.stringify(body),
+    });
+  } catch (e) { throw new Error('The NAS cannot be reached. Check the connection, then try again.'); }
+  if (res.status === 401 || res.status === 403) throw new Error('Your MOS sign-in has expired. Reload the page and sign in again.');
+  if (!res.ok) throw new Error(`The NAS answered with an error (HTTP ${res.status}). Try again in a moment.`);
   return res.json();
 }
 
@@ -70,6 +74,8 @@ export async function saveSettings(settings) {
 
 // Actions that need arguments (passwords, devices) cannot travel on a command line: they go into the settings
 // mailbox as "_action", which the plugin removes immediately and performs. Resolves with the action's outcome.
+const SLOW = ['restore', 'snapshot_restore', 'snapshot_rollback', 'recover_app', 'check'];   // listed under Running jobs
+const MAX_MISSES = 60;   // about two minutes without an answer
 export async function doAction(settings, action, label, timeoutMs = 600000) {
   const started = Date.now();
   const payload = JSON.parse(JSON.stringify(settings));
@@ -77,13 +83,19 @@ export async function doAction(settings, action, label, timeoutMs = 600000) {
   await post('/api/v1/mos/plugins/settings/mos-restic-backup', payload);
   await runAction('run_action', label || action.type);
   await new Promise((r) => setTimeout(r, 1500));
+  let misses = 0;
   while (Date.now() - started < timeoutMs) {
-    const st = await fetchStatus();
+    let st;
+    try { st = await fetchStatus(); misses = 0; } catch (e) {
+      // one missed check says nothing about the action, which carries on by itself on the NAS
+      misses += 1;
+      if (misses >= MAX_MISSES) return { state: 'failed', message: `${e.message || e} The result is not known and it may still be running on the NAS: ${SLOW.includes(action.type) ? 'check Running jobs' : 'give it time'} before starting it again.` };
+    }
     const a = st && st.actions && st.actions[action.type];
     if (a && a.finished && new Date(a.finished).getTime() >= started - 2000 && a.state !== 'running') return a;
     await new Promise((r) => setTimeout(r, 2000));
   }
-  return { state: 'failed', message: 'Timed out waiting for the result. Check the log on the NAS.' };
+  return { state: 'failed', message: 'Gave up waiting for the result. It may still be running on the NAS: check the log there before starting it again.' };
 }
 
 import { nextRuns, describe, fromCron } from './lib/schedule.js';

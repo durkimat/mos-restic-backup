@@ -26,4 +26,11 @@ out=$(bash -c ". '$ENG/mrb-lib.sh'; mrb_log_init x; status_set '.backup.running=
 printf '%s\n' '{\"message_type\":\"status\",\"percent_done\":0.25,\"files_done\":5,\"total_files\":20,\"bytes_done\":100,\"total_bytes\":400,\"seconds_remaining\":30}' '{\"message_type\":\"summary\",\"snapshot_id\":\"abc\"}' | bk_progress")
 t "the lines are passed on untouched" 2 "$(echo "$out" | wc -l)"
 t "the percentage and counters are published" '{"percent":25,"files_done":5,"total_files":20,"bytes_done":100,"total_bytes":400,"eta":30}' "$(jq -c '.backup.running.progress' "$S")"
+# a slow action asked for by the page is listed while it runs, and removed when it ends
+echo '{"_action":{"type":"check","dest":"none"}}' > "$T/mb.json"
+bash -x "$ENG/mrb-action.sh" "$T/mb.json" >/dev/null 2>"$T/trace"
+grep -q "mrb_job check 'Backup check'" "$T/trace" && ok "a backup check is registered as a running job" || bad "a backup check is registered as a running job"
+t "and is gone from the list once it has ended" null "$(jq -c '.jobs.check' "$S")"
+t "with its outcome recorded" '"failed"' "$(jq -c '.actions.check.state' "$S")"
+
 [ $fail = 0 ] && echo "ALL JOBS TESTS PASSED"; exit $fail

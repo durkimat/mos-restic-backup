@@ -256,7 +256,7 @@ describe('plugin shell and settings file', () => {
     w.unmount(); document.body.innerHTML = '';
     window.location.hash = '#/snapshots';
     w = mountIt(Plugin); await flushPromises(); await flushPromises();
-    expect(text()).toContain('Folders with undo points');
+    expect(text()).toContain('Could not read the undo points');
     w.unmount(); document.body.innerHTML = '';
     window.location.hash = '#/settings';
     w = mountIt(Plugin); await flushPromises(); await flushPromises();

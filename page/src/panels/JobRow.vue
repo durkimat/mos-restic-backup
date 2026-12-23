@@ -13,8 +13,8 @@
       <span v-for="c in job.counters" :key="c" class="text-caption">{{ c }}</span>
     </div>
     <div v-for="f in job.files || []" :key="f" class="text-caption path" data-test="job-file"><v-icon size="x-small">mdi-file-video-outline</v-icon> {{ f }}</div>
-    <div v-if="stuck" class="text-caption text-warning mt-1" data-test="job-quiet"><v-icon size="x-small">mdi-alert-outline</v-icon> {{ qtext }}. It may be waiting on the cloud; large cloud listings can stay quiet for a while.</div>
-    <v-btn v-if="link" size="x-small" variant="text" class="mt-1" data-test="job-open" @click="$emit('open', job.page)">Open {{ job.page === 'media' ? 'Media' : 'Home' }}</v-btn>
+    <div v-if="stuck" class="text-caption text-warning mt-1" data-test="job-quiet"><v-icon size="x-small">mdi-alert-outline</v-icon> {{ qtext }}. A large restore or a cloud listing can stay quiet for a while.</div>
+    <v-btn v-if="link" size="x-small" variant="text" class="mt-1" data-test="job-open" @click="$emit('open', job.page)">Open {{ { media: 'Media', restore: 'Restore' }[job.page] || 'Home' }}</v-btn>
   </div>
 </template>
 

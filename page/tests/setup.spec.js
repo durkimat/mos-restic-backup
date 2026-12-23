@@ -95,7 +95,7 @@ describe('Setup page', () => {
     });
     const w = mountIt(Setup); await flushPromises(); await flushPromises(); await go(w, 'password');
     expect(document.body.textContent).not.toContain('No password is set');
-    expect(document.querySelector('[data-test=password-unknown]').textContent).toContain('timed out');
+    expect(document.querySelector('[data-test=password-unknown]').textContent).toContain('cannot be reached');
     broken = false; document.querySelector('[data-test=password-retry]').click(); await flushPromises(); await flushPromises();
     expect(document.body.textContent).toContain('A password is set');
     w.unmount();

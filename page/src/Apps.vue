@@ -13,12 +13,12 @@
           <InfoButton label="What the icons mean" data-test="legend">
             <div v-for="l in LEGEND" :key="l.text" class="d-flex align-center py-1" style="gap: 10px"><v-icon size="small" :color="l.color">{{ l.icon }}</v-icon>{{ l.text }}</div>
           </InfoButton>
-          <span class="text-caption ml-auto" data-test="checked">{{ u.data.value && u.data.value.checked ? `Checked ${ago(u.data.value.checked)}` : 'Not checked yet' }}</span>
+          <span v-if="u.data.value" class="text-caption ml-auto" data-test="checked">{{ u.data.value && u.data.value.checked ? `Checked ${ago(u.data.value.checked)}` : 'Not checked yet' }}</span>
           <v-btn icon="mdi-refresh" variant="outlined" size="small" :loading="u.checking.value" aria-label="Check for updates" data-test="check" @click="u.check()" />
           <v-btn v-if="updatable > 1" variant="flat" color="primary" :disabled="!!u.running.value || u.queue.active" data-test="update-all" @click="u.requestAll()">Update all ({{ updatable }})</v-btn>
         </div>
         <v-alert v-if="u.note.value" :type="u.note.value.ok ? 'success' : 'error'" variant="tonal" class="mb-3" closable data-test="note" @click:close="u.note.value = null">{{ u.note.value.text }}</v-alert>
-        <div class="mb-3" data-test="filters">
+        <div v-if="u.data.value" class="mb-3" data-test="filters">
           <v-chip-group :model-value="filter" mandatory selected-class="text-primary" @update:model-value="filter = $event">
             <v-chip value="all" filter>All {{ model.apps.length }}</v-chip>
             <v-chip value="updates" filter data-test="filter-updates">Updates {{ model.ready }}</v-chip>
@@ -28,7 +28,7 @@
         <UpdateRun v-if="!selectedApp || wide" :u="u" />
 
         <div class="apps-grid">
-          <div v-for="a in shown" :key="a.name" class="mrb-tile app-tile" :class="{ sel: selectedApp && selectedApp.name === a.name, 'lv-warn': a.attention }" data-test="container" tabindex="0" role="button" @click="$emit('open', a.name)" @keydown.enter="$emit('open', a.name)">
+          <div v-for="a in shown" :key="a.name" class="mrb-tile app-tile" :class="{ sel: selectedApp && selectedApp.name === a.name, 'lv-warn': a.attention }" data-test="container" tabindex="0" role="button" @click="$emit('open', a.name)" @keydown.enter="$emit('open', a.name)" @keydown.space.prevent="$emit('open', a.name)">
             <div class="d-flex align-center" style="gap: 6px">
               <strong class="app-name flex-grow-1" :title="a.name">{{ a.name }}</strong>
               <span :data-test="'chip-' + a.name" :title="chip(a).text"><v-icon size="small" :color="chip(a).color" aria-hidden="true">{{ chip(a).icon }}</v-icon><span class="mrb-sr">{{ chip(a).text }}</span></span>
@@ -51,7 +51,7 @@
           <span class="flex-grow-1">{{ model.other.length }} other folder{{ model.other.length === 1 ? ' has' : 's have' }} undo points</span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </button>
 
-        <button type="button" class="auto-row mt-3" data-test="auto-settings" @click="$emit('go', { tab: 'settings', path: 'settings/apps' })">
+        <button v-if="u.cfg.value" type="button" class="auto-row mt-3" data-test="auto-settings" @click="$emit('go', { tab: 'settings', path: 'settings/apps' })">
           <span class="flex-grow-1" data-test="auto-note">{{ autoText }}</span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon>
         </button>
         <div v-if="u.data.value && u.data.value.history && u.data.value.history.length" class="text-caption mt-2" data-test="last-run">Recent: {{ u.data.value.history.slice(0, 3).map(change).join(', ') }}</div>

@@ -39,6 +39,15 @@ ok()   { log "$TYPE: $1"; state ok "$1"; exit 0; }
 fail() { log "$TYPE FAILED: $1"; state failed "$1"; exit 1; }
 state running "started"
 log "action $TYPE requested${DRY:+ (dry run)}"
+# the slow ones are listed under Running jobs, so they can be seen after the page is closed or reloaded
+P=; [ "$(arg dry_run)" = true ] && P=" preview"
+case "$TYPE" in
+restore)           mrb_job restore "Restore$P" ;;
+snapshot_restore)  mrb_job snapshot_restore "Restore from an undo point$P" ;;
+snapshot_rollback) mrb_job snapshot_rollback "Folder rollback" ;;
+recover_app)       mrb_job recover_app "Putting $(arg container) back" ;;
+check)             mrb_job check "Backup check" ;;
+esac
 
 # find a USB disk by serial -> DEV; refuse the boot device, mounted disks, and wrong confirmations
 find_usb() {

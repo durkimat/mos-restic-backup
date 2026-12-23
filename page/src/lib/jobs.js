@@ -32,11 +32,12 @@ function mediaRow(r) {
 }
 const JOB_ICON = { 'flash-sync': 'mdi-usb-flash-drive-outline', 'flash-bundle': 'mdi-usb-flash-drive-outline', 'bundle-check': 'mdi-usb-flash-drive-outline', 'flash-compare': 'mdi-usb-flash-drive-outline', 'restore-verify': 'mdi-file-restore-outline', 'rebuild-plan': 'mdi-hammer-wrench', snapshots: 'mdi-camera-timer', sizes: 'mdi-chart-box-outline' };
 
+export const RESTORES = ['restore', 'snapshot_restore', 'snapshot_rollback', 'recover_app'];
 export function listJobs(s) {
   const out = []; if (!s) return out;
   if (s.backup && s.backup.running) out.push(backupRow(s.backup.running, s.backup.running.mode));
   if (s.media && s.media.running) out.push(mediaRow(s.media.running));
-  Object.entries(s.jobs || {}).forEach(([id, j]) => out.push({ id, name: j.name || id, icon: JOB_ICON[id] || (/^rehearse/.test(id) ? 'mdi-test-tube' : 'mdi-cog-sync-outline'), step: j.step || 'Starting', n: j.step_n || 0, of: j.step_of || 0, pct: null, counters: [], started: j.started, page: 'home', sig: JSON.stringify([j.step, j.updated]) }));
+  Object.entries(s.jobs || {}).forEach(([id, j]) => out.push({ id, name: j.name || id, icon: JOB_ICON[id] || (/^rehearse/.test(id) ? 'mdi-test-tube' : 'mdi-cog-sync-outline'), step: j.step || 'Starting', n: j.step_n || 0, of: j.step_of || 0, pct: null, counters: [], started: j.started, page: RESTORES.includes(id) ? 'restore' : 'home', sig: JSON.stringify([j.step, j.updated]) }));
   return out;
 }
 

@@ -42,7 +42,7 @@
         <strong class="mb-1 d-block">Disk health</strong>
         <div v-for="d in smart" :key="d.dev" class="text-body-2 d-flex align-center" style="gap: 8px"><v-icon size="small" :color="d.ok ? 'success' : 'warning'">{{ d.ok ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon><span class="flex-grow-1">{{ d.model || d.dev }}</span><span class="text-caption">{{ d.ok ? 'healthy' : d.problem }}{{ d.temp_c != null ? ` · ${d.temp_c} °C` : '' }}{{ d.wear_percent != null ? ` · ${d.wear_percent}% worn` : '' }}</span></div>
       </v-card>
-      <v-btn variant="outlined" prepend-icon="mdi-lifebuoy" data-test="to-recovery" @click="go('restore/recovery')">What replacing a disk or pool would take</v-btn>
+      <v-btn variant="outlined" prepend-icon="mdi-lifebuoy" data-test="to-recovery" @click="go('restore/recovery')">What a replacement would take</v-btn>
     </template>
 
     <!-- boot flashes -->

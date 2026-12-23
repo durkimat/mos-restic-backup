@@ -12,8 +12,8 @@
       <v-alert v-if="check.errors.length" type="warning" variant="tonal" class="mb-3" title="To fix before saving">
         <ul class="pl-4"><li v-for="e in check.errors" :key="e">{{ e }}</li></ul>
       </v-alert>
-      <v-alert v-if="check.warnings.length" type="info" variant="tonal" class="mb-3" title="Worth knowing">
-        <ul class="pl-4"><li v-for="w in check.warnings" :key="w">{{ w }}</li></ul>
+      <v-alert v-if="warnings.length" type="info" variant="tonal" class="mb-3" title="Worth knowing">
+        <ul class="pl-4"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
       </v-alert>
 
       <v-card v-if="todo.length && (mdAndUp || !current)" variant="outlined" color="warning" class="pa-3 mb-3 d-flex align-center" style="gap: 10px" data-test="finish">
@@ -166,6 +166,9 @@ function applyImport(obj) {   // fill the form in place so every panel keeps its
   if (!s.value.version) s.value.version = 2;
 }
 const check = computed(() => runCheck(s.value, { passwordExists: ctx.password ? ctx.password.exists : undefined }));
+// a warning shows on the section it is about, and on the list of sections
+const WARNING_HOME = [[/^Media library/, 'media'], [/(local|off-site) copy/, 'places']];
+const warnings = computed(() => check.value.warnings.filter((w) => { const at = (WARNING_HOME.find(([re]) => re.test(w)) || [])[1]; return !current.value || !at || at === current.value; }));
 const dirty = computed(() => s.value && JSON.stringify(s.value) !== original.value);
 
 function shape(v) {

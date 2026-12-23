@@ -7,7 +7,9 @@
     <v-alert v-if="error" type="error" variant="tonal" class="mb-3">{{ error }}</v-alert>
     <v-alert v-if="note" :type="note.ok ? 'success' : 'error'" variant="tonal" density="compact" class="mb-3" closable @click:close="note = null">{{ note.text }}</v-alert>
 
-    <v-card v-if="!enabled" class="pa-4 mb-3" data-test="media-off">
+    <div v-if="!loaded" class="text-body-2" data-test="media-loading">{{ error ? 'Nothing is shown until the status can be read.' : 'Reading the status…' }}</div>
+
+    <v-card v-else-if="!enabled" class="pa-4 mb-3" data-test="media-off">
       <h4 class="mb-1">Let this plugin look after your media library</h4>
       <p class="text-body-2 mb-3">Your media is kept in a local folder on your disks and in the cloud, and joined into one library for Jellyfin. This plugin keeps the two in step, watches that every part is working, and shows you what is where.</p>
       <v-btn color="primary" variant="flat" :loading="busy === 'enable'" data-test="media-enable" @click="enable">Switch it on</v-btn>
@@ -137,9 +139,9 @@
       <div class="d-flex align-center mb-1" style="gap: 8px"><h4 class="flex-grow-1">Set-up checklist</h4><v-chip size="x-small" variant="tonal" :color="setup.ready ? 'success' : 'warning'">{{ setup.ready ? 'All in place' : 'Something is missing' }}</v-chip></div>
       <div v-for="st in setup.steps" :key="st.id" class="srow" :class="{ done: st.state === 'ok' }" :data-test="'step-' + st.id">
         <v-icon size="small" :color="st.state === 'ok' ? 'success' : 'warning'">{{ st.state === 'ok' ? 'mdi-check-circle' : 'mdi-alert-circle-outline' }}</v-icon>
-        <div class="flex-grow-1"><b>{{ st.title }}</b><template v-if="st.state !== 'ok'"><div class="text-caption">{{ st.detail }}</div><div v-if="st.how" class="text-caption text-primary">{{ st.how }}</div></template></div>
-        <v-btn v-if="st.state !== 'ok' && st.id === 'staging' && /Create the folders/.test(st.how)" size="x-small" variant="tonal" :loading="busy === 'mkdirs'" data-test="do-mkdirs" @click="doSetup('media_mkdirs', 'mkdirs')">Create the folders</v-btn>
-        <v-btn v-if="st.state !== 'ok' && st.id === 'mover'" size="x-small" variant="tonal" :loading="busy === 'retire'" data-test="do-retire" @click="doSetup('media_retire_legacy', 'retire')">Switch off the old mover</v-btn>
+        <div class="flex-grow-1" style="min-width: 0"><b>{{ st.title }}</b><template v-if="st.state !== 'ok'"><div class="text-caption">{{ st.detail }}</div><div v-if="st.how" class="text-caption text-primary">{{ st.how }}</div>
+          <v-btn v-if="st.id === 'staging' && /Create the folders/.test(st.how)" size="small" variant="tonal" class="mt-1" :loading="busy === 'mkdirs'" data-test="do-mkdirs" @click="doSetup('media_mkdirs', 'mkdirs')">Create the folders</v-btn>
+          <v-btn v-if="st.id === 'mover'" size="small" variant="tonal" class="mt-1" :loading="busy === 'retire'" data-test="do-retire" @click="doSetup('media_retire_legacy', 'retire')">Switch off the old mover</v-btn></template></div>
       </div>
       <v-btn size="small" variant="text" class="mt-2" :loading="busy === 'run_media_plan'" data-test="plan-again" @click="run('run_media_plan', 'Media set-up check')">Check again</v-btn>
     </v-card>
@@ -170,7 +172,7 @@ import { fetchStatus, fetchSettings, saveSettings, runAction, doAction, ago } fr
 import { MODES, moverState, fmtMediaBytes, watchRows, bigDelete, isPlayer } from './lib/media.js';
 import { nextRuns } from './lib/schedule.js';
 
-const status = ref({}); const error = ref(''); const note = ref(null); const busy = ref(''); const pullAsk = ref(false);
+const status = ref({}); const loaded = ref(false); const error = ref(''); const note = ref(null); const busy = ref(''); const pullAsk = ref(false);
 const fmt = fmtMediaBytes;
 const enabled = computed(() => !!(status.value.features && status.value.features.media));
 const mode = computed(() => (status.value.media && status.value.media.mode) || (status.value.features && status.value.features.media_mode) || 'keep_both');
@@ -256,7 +258,7 @@ const factRows = computed(() => {
   if (nextWhen.value) rows.push({ id: 'next', label: 'Next', when: nextWhen.value });
   return rows;
 });
-async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
+async function load() { try { status.value = (await fetchStatus()) || {}; loaded.value = true; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function run(fn, label) { busy.value = fn; try { await runAction(fn, label); note.value = { ok: true, text: `${label} started. Progress appears here.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(() => { busy.value = ''; load(); }, 3000); }
 async function changeSettings(fn) { const s = await fetchSettings(); s.media = s.media || {}; fn(s.media); await saveSettings(s); }
 async function enable() { busy.value = 'enable'; try { await changeSettings((m) => { m.enabled = true; }); note.value = { ok: true, text: 'Switched on. The status fills in within a few minutes.' }; await runAction('run_media_plan', 'Media set-up check'); } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } busy.value = ''; setTimeout(load, 3000); }
