@@ -67,7 +67,7 @@
       </div>
       <div v-if="mode === 'original'" class="ml-8 mb-2">
         <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
-          This writes over the live files. Apps that use these files are stopped while it runs and started again afterwards. If you are not sure, restore into a separate folder first.
+          This writes over the live files. {{ stopApps ? 'Apps that use these files are stopped while it runs and started again afterwards.' : 'Apps that use these files stay running, so they may overwrite or damage what is restored.' }} If you are not sure, restore into a separate folder first.
         </v-alert>
         <v-select v-model="overwrite" :items="overwriteItems" density="compact" hide-details label="If a file already exists" style="max-width: 460px" class="mb-2" />
         <v-checkbox v-model="stopApps" density="compact" hide-details label="Stop the apps that use these files while restoring (recommended)" data-test="stop-apps" />
@@ -165,6 +165,7 @@ async function go(dry) {
 }
 let t;
 watch(target, (v) => { clearTimeout(t); targetCheck.value = null; if (!v.startsWith('/')) return; t = setTimeout(async () => { try { targetCheck.value = await testFolder(v.replace(/\/+$/, '')); } catch (e) { targetCheck.value = null; } }, 600); });
+watch([selected, mode, target, overwrite, stopApps], () => { if (!running.value) result.value = null; });
 watch(mode, (m) => { overwrite.value = m === 'original' ? 'always' : 'never'; });
 onMounted(async () => {
   try {

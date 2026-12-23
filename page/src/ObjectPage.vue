@@ -59,7 +59,7 @@
           <div class="text-caption">{{ flash.compare && flash.compare.finished ? `Compared file by file ${ago(flash.compare.finished, status.now)}: ${flash.compare.result === 'ok' ? `identical (${flash.compare.files} files)` : (flash.compare.problems || [])[0] || 'a difference was found'}.` : 'Not compared yet.' }}</div>
           <div class="d-flex flex-wrap mt-3" style="gap: 6px"><v-btn size="small" variant="tonal" :loading="busy === 'run_flash_sync'" @click="run('run_flash_sync', 'Boot flash sync')">Update it now</v-btn><v-btn size="small" variant="text" :loading="busy === 'run_flash_compare'" data-test="compare-now" @click="run('run_flash_compare', 'Spare flash check')">Compare it now</v-btn></div>
         </template>
-        <div v-else class="text-body-2">A spare keeps the NAS startable if the main flash dies. Set one up under Settings, Boot flash protection.</div>
+        <div v-else class="text-body-2">A spare keeps the NAS startable if the main flash dies. Set one up under Settings, Boot flash.</div>
       </v-card>
       <v-card class="pa-4 mb-3" data-test="flash-copy">
         <div class="d-flex align-center mb-1" style="gap: 8px"><v-icon>mdi-cloud-lock-outline</v-icon><strong class="flex-grow-1">Off-site copy of the boot flash</strong><v-chip size="x-small" variant="tonal" :color="features.flash_bundle ? 'success' : undefined">{{ features.flash_bundle ? 'In use' : 'Not set up' }}</v-chip></div>
@@ -68,7 +68,7 @@
           <div class="text-caption">{{ status.bundle_check && status.bundle_check.finished ? `Downloaded and unpacked as a test ${ago(status.bundle_check.finished, status.now)}: ${status.bundle_check.result === 'ok' ? 'it matched this NAS' : status.bundle_check.message}.` : 'Not downloaded and unpacked as a test yet.' }}</div>
           <div class="d-flex flex-wrap mt-3" style="gap: 6px"><v-btn size="small" variant="tonal" :loading="busy === 'run_flash_bundle'" @click="run('run_flash_bundle', 'Flash copy')">Make a copy now</v-btn><v-btn size="small" variant="text" :loading="busy === 'run_bundle_check'" data-test="bundle-check" @click="run('run_bundle_check', 'Flash copy check')">Test the copy now</v-btn></div>
         </template>
-        <div v-else class="text-body-2">Not being kept. Turn it on under Settings, Boot flash protection.</div>
+        <div v-else class="text-body-2">Not being kept. Turn it on under Settings, Boot flash.</div>
       </v-card>
       <v-card class="pa-4" data-test="flash-boot-test">
         <div class="d-flex align-center mb-1" style="gap: 8px"><v-icon>mdi-restart</v-icon><strong class="flex-grow-1">Weekly boot test</strong><v-chip size="x-small" variant="tonal" :color="features.boot_test ? 'success' : undefined">{{ features.boot_test ? 'In use' : 'Not in use' }}</v-chip></div>

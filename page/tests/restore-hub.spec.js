@@ -82,6 +82,7 @@ describe('Restore hub', () => {
     mountIt(RestoreHub, { section: 'app' }); await flushPromises(); await flushPromises();
     expect(q('[data-test=put-holyarrs]')).toBeTruthy(); expect(q('[data-test=put-tool]')).toBeNull();     // an app with no data is not offered
     await click(q('[data-test=put-holyarrs]'));
+    expect(q('[data-test=put-when]').textContent).toMatch(/Backup from|No finished backup/);
     await click(q('[data-test=put-plan]'));
     await vi.waitFor(() => expect(actions().length).toBe(1), { timeout: 8000 });
     expect(actions()[0]).toMatchObject({ type: 'recover_plan', container: 'holyarrs', source: 'auto' });
@@ -102,7 +103,7 @@ describe('Restore hub', () => {
     URL.createObjectURL = orig;
   });
   it('the guided recovery builds its steps from the rebuild plan and shows what has been proven', async () => {
-    statusExtra = { top: { features: { rehearsal: true }, rehearsal: { pool: { result: 'ok', finished: hrs(30) } }, rebuild: { plan: { at: new Date().toISOString(), blank_disks: [], pools: [{ name: 'NVME_raid1', type: 'btrfs', raid_level: 'raid1', devices: 2, min_disk_bytes: 1e12, present: false }], steps: ['Create the pool "NVME_raid1" in the MOS web page.'] } } } };
+    statusExtra = { top: { features: { rehearsal: true }, rehearsal: { pool: { result: 'ok', finished: hrs(30) } }, rebuild: { plan: { at: new Date().toISOString(), blank_disks: [], missing: ['NVME_raid1'], pools: [{ name: 'NVME_raid1', type: 'btrfs', raid_level: 'raid1', devices: 2, min_disk_bytes: 1e12, present: false }], steps: ['Create the pool "NVME_raid1" in the MOS web page.'] } } } };
     mountIt(RestoreHub, { section: 'worst' }); await flushPromises(); await flushPromises();
     expect(q('[data-test=steps-all]')).toBeNull();                        // nothing until a choice is made
     await click(q('[data-test=what-all]'));
@@ -110,6 +111,13 @@ describe('Restore hub', () => {
     expect(t).toContain('Create the pool "NVME_raid1"'); expect(t).toContain('NVME_raid1 (raid1, 2 disks of at least 1000 GB)');
     expect(t).toContain('Tested: new pool test'); expect(t).toContain('Not tested yet');
     await click(q('[data-test=what-app]')); expect(q('[data-test=to-put-back]')).toBeTruthy();
+  });
+  it('describes the disks needed even while every pool is still there', async () => {
+    statusExtra = { top: { rebuild: { plan: { at: new Date().toISOString(), blank_disks: [], missing: [], pools: [{ name: 'NVME_raid1', type: 'btrfs', raid_level: 'raid1', devices: 2, present: true, min_disk_bytes: 1e12 }], steps: ['Every storage pool MOS knows about is present. Nothing is needed from you.'] } } } };
+    mountIt(RestoreHub, { section: 'worst' }); await flushPromises(); await flushPromises();
+    await click(q('[data-test=what-pool]'));
+    const t = q('[data-test=steps-pool]').textContent;
+    expect(t).not.toContain('Nothing is needed'); expect(t).toContain('Empty disks to replace');
   });
   it('shows what was last restored', async () => {
     statusExtra = { top: { last_restore: { files: 12, target: '/mnt/x/restore', finished: hrs(3) }, recover: { last: { app: 'holyarrs', snapshot: 'abc12345', repo: 'Local copy', finished: hrs(1), healthy: true } } } };

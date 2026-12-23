@@ -54,37 +54,40 @@ function proof(...ids) {
   const l = ids.map((i) => T.value[i]).filter(Boolean);
   if (!l.length) return null;
   const bad = l.find((t) => t.state === 'failed');
-  if (bad) return { icon: 'mdi-alert', color: 'warning', text: `${bad.title} failed. Run it again from Home.` };
+  if (bad) return { icon: 'mdi-alert', color: 'warning', text: `${bad.title} failed. Run it again from Restore, Could you recover?.` };
   const ok = l.filter((t) => t.state === 'passed' || t.state === 'old');
   if (ok.length === l.length) return { icon: 'mdi-check-decagram', color: 'success', text: `Tested: ${ok.map((t) => `${t.title.toLowerCase()} ${ago(t.finished, s.value.now)}`).join(', ')}` };
   if (ok.length) return { icon: 'mdi-progress-check', text: `Partly tested: ${ok.map((t) => t.title.toLowerCase()).join(', ')} passed; ${l.filter((t) => !ok.includes(t)).map((t) => t.title.toLowerCase()).join(', ')} not yet.` };
   return { icon: 'mdi-decagram-outline', text: `Not tested yet: ${l.map((t) => t.title.toLowerCase()).join(', ')}.` };
 }
-const planText = computed(() => (plan.value ? plan.value.steps.join(' ') : 'The rebuild plan has not been worked out yet. Open Home and choose "Work it out now".'));
 const poolNames = computed(() => (plan.value ? plan.value.pools.map((p) => `${p.name} (${p.raid_level || p.type}, ${p.devices} disks${p.min_disk_bytes ? ` of at least ${Math.round(p.min_disk_bytes / 1e9)} GB` : ''})`).join('; ') : 'the pools this NAS had'));
+// what to buy or find. With a pool really missing the plan's own steps say it best; while everything is present they would
+// say "nothing is needed", which is wrong for someone reading about a disaster, so then describe the pools as they are
+const lost = computed(() => !!plan.value && ((plan.value.missing || []).length > 0 || plan.value.pools.some((p) => p.present === false)));
+const disks = computed(() => (lost.value ? plan.value.steps.join(' ') : plan.value ? `Empty disks to replace the ones you lost. This NAS had: ${poolNames.value}.` : 'The rebuild plan has not been worked out yet. Do it now, while the NAS is healthy: Restore, Could you recover?, If you had to rebuild, "Work it out now".'));
 const steps = computed(() => {
   if (what.value === 'disk') return [
     { title: 'Do not panic', text: 'A pool that keeps two copies carries on with the other disk. Do not remove anything else.', tested: proof('disks') },
-    { title: 'Find out which disk', text: 'Open Home: the tile for Mirrored disks and the banner name the pool with a missing disk.' },
+    { title: 'Find out which disk', text: 'Open Home and tap "Disks and pools": it shows which pool has a disk missing.' },
     { title: 'Fit a new disk', text: 'It must be at least as big as the one it replaces. Fit it empty.', tested: proof('pool') },
     { title: 'Replace it in MOS', text: 'In MOS, open Storage, choose the pool, and replace the missing disk with the new one. MOS copies the data across; it takes hours but the NAS stays usable. We cannot do this step for you because it erases disks.' },
   ];
   if (what.value === 'pool') return [
-    { title: 'Check your backups are intact', text: 'Your copies are in the places listed under Settings, Backup locations. Do not reformat anything.' },
-    { title: 'Get the disks', text: planText.value, tested: proof('pool') },
-    { title: 'Make the pool in MOS', text: `Create ${poolNames.value} in the MOS web page. MOS does this step because it erases disks.`, tested: proof('pool') },
+    { title: 'Check your backups are intact', text: 'Your copies are in the places listed under Settings, Where backups are kept. Do not reformat anything.' },
+    { title: 'Get the disks', text: disks.value, tested: proof('pool') },
+    { title: 'Make the pool in MOS', text: `In the MOS web page, create the pool you lost again, with the same name: ${poolNames.value}. MOS does this step because it erases disks.`, tested: proof('pool') },
     { title: 'Restore on start', text: `Create the file ${(s.value.auto_restore && s.value.auto_restore.flag_file) || '/boot/config/mos-restic-backup/RESTORE_ON_BOOT'} and restart. The NAS waits for the pool, restores the apps and their data from the backup, and starts them.`, tested: proof('apps', 'pool') },
     { title: 'Check your apps', text: 'Open Apps and check that each one is running.', tested: proof('apps') },
   ];
   if (what.value === 'boot') return [
     { title: 'Restart and open the boot menu', text: 'Choose the spare stick (MOS_BACKUP). The NAS starts as it was at the last sync.', tested: proof('compare', 'boot') },
     { title: 'No spare stick?', text: 'Build a new boot stick from the encrypted off-site copy of the boot flash. You will need your backup password.', tested: proof('bundle') },
-    { title: 'Make a new spare', text: 'When the NAS is running again, set up a new spare stick under Settings so the safety net is back.' },
+    { title: 'Make a new spare', text: 'When the NAS is running again, set up a new spare stick under Settings, Boot flash, so the safety net is back.' },
   ];
   if (what.value === 'all') return [
-    { title: 'Get the hardware', text: planText.value, tested: proof('pool') },
+    { title: 'Get the hardware', text: disks.value, tested: proof('pool') },
     { title: 'Make a boot stick', text: 'Use your spare stick if you still have it. Otherwise build one from the encrypted off-site copy of the boot flash.', tested: proof('compare', 'bundle') },
-    { title: 'Find your password', text: 'Everything off-site is encrypted. You need your backup password from your password manager. Check it works from Home, any time before you need it.', tested: proof('kit') },
+    { title: 'Find your password', text: 'Everything off-site is encrypted. You need your backup password from your password manager. Check it works any time before you need it: Restore, Could you recover?.', tested: proof('kit') },
     { title: 'Make the pools in MOS', text: `Create ${poolNames.value}. MOS does this step because it erases disks.`, tested: proof('pool') },
     { title: 'Restore on start', text: `Create the file ${(s.value.auto_restore && s.value.auto_restore.flag_file) || '/boot/config/mos-restic-backup/RESTORE_ON_BOOT'} and restart. The NAS waits for the pools, restores the apps and their data from the off-site copy, and starts them.`, tested: proof('offsite') },
     { title: 'Check your apps', text: 'Open Apps and check that each one is running.', tested: proof('apps') },

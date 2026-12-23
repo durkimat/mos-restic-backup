@@ -30,8 +30,8 @@
     </template>
     <template v-if="section === 'files'">
       <v-btn-toggle v-model="source" mandatory density="compact" divided class="mb-3" data-test="files-source">
-        <v-btn value="backup" prepend-icon="mdi-cloud-upload-outline" data-test="src-backup">From a backup</v-btn>
-        <v-btn value="undo" prepend-icon="mdi-history" data-test="src-undo">From an undo point (instant)</v-btn>
+        <v-btn value="backup" prepend-icon="mdi-cloud-upload-outline" data-test="src-backup">Backup</v-btn>
+        <v-btn value="undo" prepend-icon="mdi-history" data-test="src-undo">Undo point (instant)</v-btn>
       </v-btn-toggle>
       <Restore v-if="source === 'backup'" :initial-dest="initialDest" />
       <UndoPick v-else />

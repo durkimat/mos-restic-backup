@@ -4,7 +4,7 @@ const place = (d) => `${d.name || d.id} (${d.type === 'folder' ? d.path : `${Str
 // Built from the saved backup locations, so the list names your own places.
 export function emergency(destinations = []) {
   const on = destinations.filter((d) => d.enabled !== false);
-  const where = on.map(place).join(' and ') || 'the places listed under Settings, Backup locations';
+  const where = on.map(place).join(' and ') || 'the places listed under Settings, Where backups are kept';
   const off = on.filter((d) => d.role === 'offsite').map(place).join(' and ');
   return [
     ['Do not wipe or reformat anything.', `Your backups are in: ${where}.`],
@@ -12,7 +12,7 @@ export function emergency(destinations = []) {
     ['A disk is missing?', 'A pool that keeps two copies carries on working. Get a disk at least as big, then follow the steps on a computer.'],
     ['The NAS will not start?', 'If you made a spare boot stick (MOS_BACKUP), restart and choose it in the boot menu.'],
     ['Everything is gone?', `You need your backup password (from your password manager) and your off-site copy${off ? `: ${off}` : ''}.`],
-    ['A big recovery?', 'Use a computer: Restore, then If the worst happens.'],
+    ['A big recovery?', 'Use a computer: Restore, then Something broke badly.'],
   ];
 }
 export function emergencyText(destinations = [], nas = 'this NAS') {

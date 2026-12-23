@@ -5,7 +5,7 @@
         <v-list density="compact" border max-height="200" style="overflow-y: auto" class="mb-3">
           <v-list-item v-for="sn in rd.policy.snapshots" :key="sn.name" :active="rd.snap && rd.snap.name === sn.name" color="primary" data-test="snapshot" @click="pickSnap(sn)">
             <v-list-item-title>{{ when(sn.epoch) }} <span class="text-caption">({{ agoE(sn.epoch) }})</span> <v-chip v-if="sn.tag === 'manual'" size="x-small" class="ml-1">by hand</v-chip></v-list-item-title>
-            <template #append><v-btn size="x-small" variant="text" color="error" title="Delete this undo point" icon="mdi-delete-outline" @click.stop="delSnap(sn)" /></template>
+            <template #append><v-btn size="x-small" variant="text" color="error" title="Delete this undo point" icon="mdi-delete-outline" data-test="snap-delete" @click.stop="doomed = sn" /></template>
           </v-list-item>
           <v-list-item v-if="!rd.policy.snapshots.length" title="No undo points yet" />
         </v-list>
@@ -43,12 +43,19 @@
           <div v-else>
             <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
               The whole folder goes back to how it was at <b>{{ when(rd.snap.epoch) }}</b>. Everything changed since then is undone. Apps that use it are stopped and started again.
-              The folder as it is now is kept (hidden) until you remove it, so you can undo the rollback.
+              To undo this, an undo point of the folder as it is now is taken first: it appears in this list, marked "by hand", and you can roll back to it. The folder itself is also kept (hidden) until you remove it.
             </v-alert>
             <v-text-field v-model="rd.confirm" density="compact" hide-details label="Type ROLLBACK to confirm" style="max-width: 260px" data-test="rollback-confirm" />
             <v-btn class="mt-2" color="error" :disabled="rd.confirm !== 'ROLLBACK' || !!rd.running" :loading="rd.running === 'roll'" data-test="rollback-go" @click="runRollback">Roll back</v-btn>
           </div>
         </template>
+        <v-dialog :model-value="!!doomed" max-width="420" @update:model-value="doomed = null">
+          <v-card v-if="doomed" class="pa-4" data-test="delete-ask">
+            <h3 class="text-subtitle-1 mb-2">Delete this undo point?</h3>
+            <div class="text-body-2">{{ when(doomed.epoch) }}. It cannot be got back, and you will no longer be able to restore the folder as it was then.</div>
+            <v-card-actions><v-spacer /><v-btn @click="doomed = null">Keep it</v-btn><v-btn color="error" variant="flat" data-test="delete-go" @click="delSnap(doomed)">Delete</v-btn></v-card-actions>
+          </v-card>
+        </v-dialog>
         <v-alert v-if="rd.result" :type="rd.result.state === 'ok' ? 'success' : 'error'" variant="tonal" class="mt-3" data-test="restore-result">{{ rd.result.message }}</v-alert>
         <div class="d-flex mt-3"><v-spacer /><v-btn variant="text" :disabled="!!rd.running" @click="$emit('close')">Close</v-btn></div>
       </v-card>
@@ -57,12 +64,13 @@
 <script setup>
 // Getting files back from an undo point (a snapshot): pick the point in time, tick what you need or take the whole
 // folder back. Used in the Restore tab, and from the undo-points page in Settings.
-import { reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { snapLs, fetchSettings, doAction, ago, fmtBytes } from '../status.js';
 
 const props = defineProps({ policy: Object });
 defineEmits(['close']);
 const bytes = fmtBytes;
+const doomed = ref(null);
 const when = (e) => new Date(e * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const agoE = (e) => ago(new Date(e * 1000).toISOString());
 const act = async (action, label, timeout) => doAction(await fetchSettings(), action, label, timeout || 600000);
@@ -77,6 +85,7 @@ const crumbs = computed(() => {
 const relOf = (it) => `${rd.path.replace(/^\/|\/$/g, '')}${rd.path === '/' ? '' : '/'}${it.name}`;
 function tick(it, on) { const r = relOf(it); rd.selected = on ? [...new Set([...rd.selected, r])] : rd.selected.filter((x) => x !== r); }
 function stamp() { return new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})/, '$1-'); }
+watch(() => [rd.tab, rd.mode, rd.target, rd.overwrite, rd.stop, rd.selected], () => { if (!rd.running) rd.result = null; });
 async function pickSnap(sn) { rd.snap = sn; rd.selected = []; rd.result = null; await browse('/'); }
 async function browse(path) {
   rd.loading = true;
@@ -93,11 +102,15 @@ async function runRestore(dry) {
 }
 async function runRollback() {
   const d = rd; d.running = 'roll'; d.result = null;
-  try { d.result = await act({ type: 'snapshot_rollback', policy: d.policy.id, snapshot: d.snap.name, confirm: d.confirm }, 'Folder rollback', 6 * 3600000); } catch (e) { d.result = { state: 'failed', message: String(e.message || e) }; }
+  try {
+    const before = await act({ type: 'snapshot_create', policy: d.policy.id }, 'Undo point before rolling back');
+    if (before.state !== 'ok') { d.result = { state: 'failed', message: `Nothing was changed: the undo point of the folder as it is now could not be taken. ${before.message || ''}` }; d.running = ''; return; }
+    d.result = await act({ type: 'snapshot_rollback', policy: d.policy.id, snapshot: d.snap.name, confirm: d.confirm }, 'Folder rollback', 6 * 3600000);
+  } catch (e) { d.result = { state: 'failed', message: String(e.message || e) }; }
   d.running = '';
 }
 async function delSnap(sn) {
-  const d = rd;
+  const d = rd; doomed.value = null;
   try {
     const r = await act({ type: 'snapshot_delete', policy: d.policy.id, snapshot: sn.name }, 'Delete undo point');
     if (r.state === 'ok') { d.policy.snapshots = d.policy.snapshots.filter((x) => x.name !== sn.name); if (d.snap && d.snap.name === sn.name) { d.snap = null; d.items = []; } } else d.result = r;

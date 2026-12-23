@@ -181,8 +181,18 @@ describe('Snapshots tab', () => {
     expect(text()).toContain('kept (hidden) until you remove it');
     expect(document.querySelector('[data-test="rollback-go"]').disabled).toBe(true);
     await typeInto(document.querySelector('[data-test="rollback-confirm"] input'), 'ROLLBACK');
-    await click(document.querySelector('[data-test="rollback-go"]')); await waitAction();
+    await click(document.querySelector('[data-test="rollback-go"]')); await waitAction(); await waitAction();
+    // an undo point of the folder as it is now comes first, so the rollback can itself be undone
+    expect(actionPosts().map((x) => x.type)).toEqual(['snapshot_create', 'snapshot_rollback']);
     expect(actionPosts().find((x) => x.type === 'snapshot_rollback')).toMatchObject({ policy: 'appdata__jelly', snapshot: '20261215T120000_manual', confirm: 'ROLLBACK' });
+  });
+  it('deleting an undo point asks first', async () => {
+    await open(); await click(document.querySelector('[data-test="open-restore"]')); await flushPromises();
+    await click(document.querySelectorAll('[data-test="snap-delete"]')[0]); await flushPromises();
+    expect(document.querySelector('[data-test="delete-ask"]').textContent).toContain('cannot be got back');
+    expect(actionPosts().length).toBe(0);
+    await click(document.querySelector('[data-test="delete-go"]')); await waitAction();
+    expect(actionPosts()).toEqual([expect.objectContaining({ type: 'snapshot_delete', snapshot: '20261216T120000_auto' })]);
   });
   it('the schedule dialog saves the new keep counts', async () => {
     await open(); await click(document.querySelector('[data-test="open-policy"]')); await flushPromises();
