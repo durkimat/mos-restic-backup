@@ -187,7 +187,7 @@ restore)
     out=$(dest_restic "$k" "${ARGS[@]}" 2>>"$MRB_LOG" | tail -50) ; rc=$?
     sum=$(echo "$out" | grep '"message_type":"summary"' | tail -1)
     n=$(echo "$sum" | jq -r '.total_files // .files_restored // 0'); b=$(echo "$sum" | jq -r '.total_bytes // .bytes_restored // 0')
-    ok "dry run: would restore $n items ($((b/1000000)) MB) into ${TARGET:-/} and overwrite: $OW. Nothing was written."
+    ok "Preview: would restore $n items ($(mrb_size "$b")) into ${TARGET:-/} and overwrite: $OW. Nothing was written."
   fi
   # apps that use the files being replaced are stopped during an in-place restore and restarted afterwards
   STOPPED=(); restart_all() { local c; for c in "${STOPPED[@]}"; do docker start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
@@ -208,7 +208,7 @@ restore)
   n=$(echo "$sum" | jq -r '.files_restored // .total_files // 0'); b=$(echo "$sum" | jq -r '.bytes_restored // .total_bytes // 0')
   [ $rc -eq 0 ] || fail "restic could not finish the restore (exit $rc, see the log). Some files may have been restored."
   status_set ".last_restore={\"snapshot\":\"$SNAP\",\"target\":\"${TARGET:-/}\",\"files\":${n:-0},\"finished\":\"$(date -Is)\"}"
-  ok "restored $n items ($((b/1000000)) MB) into ${TARGET:-/}, and verified them against the backup${STOPPED:+; apps restarted}"
+  ok "Restored $n items ($(mrb_size "$b")) into ${TARGET:-/}, and verified them against the backup${STOPPED:+; apps restarted}"
   ;;
 check)
   mrb_restic_prep || fail "backup settings are incomplete (see the log)"

@@ -163,8 +163,8 @@ restore_files() {   # restore_files <policy> <snapshot> <mode> <target> <overwri
     if [ -d "$src" ]; then mkdir -p "$dst" && "${cp[@]}" "$src"/. "$dst"/ 2>>"$MRB_LOG" || die "copy failed for $rel"
     else "${cp[@]}" "$src" "$dst" 2>>"$MRB_LOG" || die "copy failed for $rel"; fi
   done
-  [ "$dry" = 1 ] && { echo "OK: dry run: would restore $n item(s) ($((bytes/1000000)) MB) into $base. Nothing was written."; return 0; }
-  log "restored $n item(s) from $sn into $base"; echo "OK: restored $n item(s) ($((bytes/1000000)) MB) from $sn into $base"
+  [ "$dry" = 1 ] && { echo "OK: Preview: would restore $n item(s) ($(mrb_size "$bytes")) into $base. Nothing was written."; return 0; }
+  log "restored $n item(s) from $sn into $base"; echo "OK: Restored $n item(s) ($(mrb_size "$bytes")) from $sn into $base"
 }
 
 rollback() {   # rollback <policy> <snapshot>

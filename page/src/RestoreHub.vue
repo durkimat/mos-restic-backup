@@ -96,7 +96,7 @@ const undoText = computed(() => {
 const latest = computed(() => {
   const s = status.value; if (!s) return null;
   const now = new Date(s.now || Date.now()).getTime();
-  const [type, a] = Object.entries(s.actions || {}).filter(([k, v]) => RESTORES.includes(k) && v && !String(v.message).startsWith('dry run'))
+  const [type, a] = Object.entries(s.actions || {}).filter(([k, v]) => RESTORES.includes(k) && v && !/^(preview|dry run)/i.test(String(v.message)))
     .sort((x, y) => new Date(y[1].finished) - new Date(x[1].finished))[0] || [];
   if (!a) return null;
   if (a.state === 'running') return s.jobs && s.jobs[type] ? { type: 'info', title: 'A restore is running.', text: 'Follow it under Running jobs.' } : null;

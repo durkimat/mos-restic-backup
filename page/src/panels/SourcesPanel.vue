@@ -2,7 +2,7 @@
   <div class="sources">
     <v-alert type="info" variant="tonal" density="compact" class="mb-3">
       <b>About {{ fmt(total) }}</b> will be backed up<span v-if="excludedTotal"> and about {{ fmt(excludedTotal) }} is left out on purpose</span>.
-      <span v-if="measuredAt" class="text-caption"> Sizes measured {{ new Date(measuredAt).toLocaleString() }}.</span>
+      <span v-if="measuredAt" class="text-caption"> Sizes measured {{ fmtTime(measuredAt) }}.</span>
       <v-btn size="x-small" class="ml-2 mt-1" :loading="measuring" @click="measure">{{ measuredAt ? 'Measure again' : 'Measure sizes' }}</v-btn>
     </v-alert>
 
@@ -106,7 +106,7 @@ import InfoButton from './InfoButton.vue';
 import { ref, computed, inject } from 'vue';
 import FolderPicker from './FolderPicker.vue';
 import BackupTree from './BackupTree.vue';
-import { runAction, fetchSizes } from '../status.js';
+import { runAction, fetchSizes, fmtTime } from '../status.js';
 import { fmtBytes } from '../lib/format.js';
 import { normaliseExcludes } from '../lib/model.js';
 

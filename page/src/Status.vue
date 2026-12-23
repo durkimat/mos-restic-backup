@@ -139,7 +139,7 @@ const nextText = computed(() => {
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())) / 864e5);
   return days === 0 ? `today at ${t}` : days === 1 ? `tomorrow at ${t}` : `${d.toLocaleDateString([], { weekday: 'long' })} at ${t}`;
 });
-const time = fmtTime;
+const time = (iso) => fmtTime(iso);
 let timer;
 async function load() { try { status.value = await fetchStatus(); error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function act(fn, label) {

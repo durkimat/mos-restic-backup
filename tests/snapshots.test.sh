@@ -172,7 +172,7 @@ echo changed > "$AD/app1/a.txt"; echo extra > "$AD/app1/extra.txt"
 t "browse lists the files at the time of the snapshot" "a.txt docs nested" "$(SN ls app1 "$NEW" / | jq -r '[.items[].name]|sort|join(" ")')"
 t "browse rejects ../" "FAILED: bad path" "$(SN ls app1 "$NEW" ../.. | tail -1)"
 t "browse rejects a bad snapshot name" "FAILED: bad snapshot name" "$(SN ls app1 '../x' / | tail -1)"
-D=$(SN restore app1 "$NEW" custom "$T/rout" always 1 -- a.txt | tail -1); case "$D" in "OK: dry run"*) ok "restore dry run";; *) bad "restore dry run: $D";; esac
+D=$(SN restore app1 "$NEW" custom "$T/rout" always 1 -- a.txt | tail -1); case "$D" in "OK: Preview"*) ok "restore dry run";; *) bad "restore dry run: $D";; esac
 [ ! -e "$T/rout" ] && ok "dry run wrote nothing" || bad "dry run wrote nothing"
 SN restore app1 "$NEW" custom "$T/rout" always 0 -- a.txt docs >/dev/null
 [ "$(cat "$T/rout$AD/app1/a.txt")" = one ] && [ "$(cat "$T/rout$AD/app1/docs/d.txt")" = doc ] && ok "files restored to a staging folder (files and a folder)" || bad "files restored to a staging folder"

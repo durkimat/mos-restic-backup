@@ -46,6 +46,7 @@ log() { echo "$(date '+%F %T') $*" | tee -a "${MRB_LOG:-$LOG_DIR/mrb.log}"; [ -n
 
 # ---- status.json (read by the plugin page and the dashboard widget) -----------------------
 # status_set '<jq filter>' [jq options such as --arg name value]  e.g. status_set '.backup.result="ok"'
+mrb_size() { awk -v b="${1:-0}" 'BEGIN{ if (b>=1e9) printf "%.1f GB", b/1e9; else if (b>=1e6) printf "%.1f MB", b/1e6; else if (b>=1e3) printf "%.0f kB", b/1e3; else printf "%d bytes", b }'; }
 status_set() {
   local flt=$1; shift
   (

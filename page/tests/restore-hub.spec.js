@@ -64,6 +64,12 @@ describe('Restore hub', () => {
     expect(qa('[data-test^=sec-]').map((b) => b.getAttribute('data-test'))).toEqual(['sec-files', 'sec-app', 'sec-worst', 'sec-undo', 'sec-recovery', 'sec-last']);
     expect(qa('[data-test^=proof-]').map((b) => b.getAttribute('data-test'))).toEqual(['proof-app', 'proof-pool', 'proof-boot', 'proof-all']);
   });
+  it('reports a finished restore, but not a preview', async () => {
+    const done = (message) => ({ top: { actions: { restore: { state: 'ok', message, finished: new Date().toISOString() } } } });
+    statusExtra = done('Restored 3 items (12 kB) into /mnt/fast/restore'); mountIt(RestoreHub, {}); await flushPromises(); await flushPromises(); expect(text()).toContain('Restore finished');
+    document.body.innerHTML = '';
+    statusExtra = done('Preview: would restore 3 items (12 kB). Nothing was written.'); mountIt(RestoreHub, {}); await flushPromises(); await flushPromises(); expect(text()).not.toContain('Restore finished');
+  });
   it('opens one of them at a time, with a way back', async () => {
     mountIt(RestoreHub, { section: 'files' }); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point'); expect(q('[data-test=sec-back]')).toBeTruthy(); expect(q('[data-test=sec-app]')).toBeNull();

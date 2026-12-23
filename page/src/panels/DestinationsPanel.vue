@@ -6,7 +6,6 @@
         <v-chip :color="d.role === 'local' ? 'primary' : 'secondary'" size="small" style="flex: 0 0 auto">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
         <h4 class="flex-grow-1" style="min-width: 8rem; overflow-wrap: anywhere">{{ d.name || 'Unnamed' }}</h4>
         <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="nowrap-label" style="flex: 0 0 auto" />
-        <v-btn size="small" variant="text" color="error" style="flex: 0 0 auto" @click="remove(i)">Remove</v-btn>
       </div>
       <v-row dense>
         <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" /></v-col>
@@ -62,6 +61,7 @@
         <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly copies" /></v-col>
       </v-row>
       <div v-else class="text-caption">{{ d.retention.daily }} daily, {{ d.retention.weekly }} weekly and {{ d.retention.monthly }} monthly copies.</div>
+      <div class="d-flex justify-end mt-3"><v-btn size="small" variant="text" color="error" :data-test="'remove-' + d.id" @click="remove(i)">Remove this copy</v-btn></div>
     </v-card>
 
     <v-btn size="small" class="mr-2" @click="add('local')">Add a local copy</v-btn>
@@ -89,8 +89,8 @@ import { fmtBytes } from '../lib/format.js';
 const props = defineProps({ settings: Object });
 const s = props.settings;
 const ctx = inject('ctx');
-const roles = [{ v: 'local', t: 'A local copy: on a disk I own (fast to restore)' }, { v: 'offsite', t: 'An off-site copy: stored somewhere else' }];
-const types = [{ v: 'folder', t: 'A folder (a disk, a USB drive, a network share, another NAS)' }, { v: 'rclone', t: 'A cloud or remote service (through the MOS rclone plugin)' }];
+const roles = [{ v: 'local', t: 'Local copy, on my own disk' }, { v: 'offsite', t: 'Off-site copy, somewhere else' }];
+const types = [{ v: 'folder', t: 'Folder: disk, USB or network' }, { v: 'rclone', t: 'Cloud or remote (rclone)' }];
 const rates = RATE_LIMITS; const presetItems = [...RETENTION_PRESETS, { id: 'custom', t: 'Custom' }];
 const ownNumbers = ref({});   // "Custom" was picked, though the numbers may still match a preset
 const isCustom = (d) => !!ownNumbers.value[d.id] || presetOf(d.retention) === 'custom';

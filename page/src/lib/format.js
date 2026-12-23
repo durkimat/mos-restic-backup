@@ -7,4 +7,10 @@ export function fmtBytes(n) {
   if (n >= 1e3) return `${Math.round(n / 1e3)} kB`;
   return `${n} B`;
 }
-export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString() : 'never');
+// "today 22:11", "Wed 16 Dec, 22:11", and the year only when it is not this one
+export const fmtTime = (iso, now = new Date()) => {
+  if (!iso) return 'never';
+  const d = new Date(iso); const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date(now).toDateString()) return `today ${t}`;
+  return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}, ${t}`;
+};

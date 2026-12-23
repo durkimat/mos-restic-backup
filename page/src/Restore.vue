@@ -59,11 +59,11 @@
         <v-radio value="original" label="Back where they were (replaces the live files)" />
       </v-radio-group>
       <div v-if="mode === 'custom'" class="ml-8 mb-3">
-        <div class="d-flex align-center" style="gap: 8px; max-width: 640px">
-          <v-text-field v-model="target" density="compact" hide-details label="Restore into this folder" />
+        <div class="d-flex flex-wrap align-center" style="gap: 8px; max-width: 640px">
+          <v-textarea v-model="target" rows="1" auto-grow density="compact" hide-details label="Restore into this folder" style="flex: 1 1 100%" data-test="target" @keydown.enter.prevent />
           <v-btn size="small" variant="outlined" @click="pickerOpen = true">Choose...</v-btn>
         </div>
-        <div class="text-caption mt-1">Each item is rebuilt inside this folder under its original path, for example <code>{{ target || '/mnt/pool/restore' }}/mnt/pool/appdata/jellyfin</code>. Nothing existing is touched.</div>
+        <div class="text-caption mt-1">Each item is rebuilt inside this folder under its original path, for example <code>{{ target || '/mnt/pool/restore' }}{{ selected[0] || (picked.paths && picked.paths[0]) || '/mnt/pool/appdata/jellyfin' }}</code>. Nothing existing is touched.</div>
       </div>
       <div v-if="mode === 'original'" class="ml-8 mb-2">
         <v-alert type="warning" variant="tonal" density="compact" class="mb-2">
@@ -107,11 +107,11 @@ const mode = ref('custom'); const target = ref(''); const overwrite = ref('alway
 const pickerOpen = ref(false); const running = ref(''); const result = ref(null); const targetCheck = ref(null);
 const overwriteItems = [
   { value: 'always', title: 'Replace it with the backup version' },
-  { value: 'if-changed', title: 'Replace it only if the content is different' },
-  { value: 'if-newer', title: 'Replace it only if the backup version is newer' },
-  { value: 'never', title: 'Keep what is there, restore only what is missing' },
+  { value: 'if-changed', title: 'Replace it if the content differs' },
+  { value: 'if-newer', title: 'Replace it if the backup is newer' },
+  { value: 'never', title: 'Keep it, only restore what is missing' },
 ];
-const bytes = fmtBytes; const ago = (iso) => agoFn(iso); const when = fmtTime;
+const bytes = fmtBytes; const ago = (iso) => agoFn(iso); const when = (iso) => fmtTime(iso);
 const startFolder = computed(() => (target.value && target.value.startsWith('/') ? target.value.replace(/\/[^/]*$/, '') || '/mnt' : '/mnt'));
 const crumbs = computed(() => {
   const parts = path.value.split('/').filter(Boolean); const out = [{ title: 'Top', path: '/' }];
@@ -184,4 +184,5 @@ watch(() => props.initialDest, (v) => { if (v && v !== dest.value) { dest.value 
 
 <style scoped>
 .step { display: inline-flex; width: 1.5em; height: 1.5em; border-radius: 50%; background: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-on-primary)); align-items: center; justify-content: center; font-size: 0.8em; margin-right: 6px; }
+a { color: rgb(var(--v-theme-primary)); }
 </style>
