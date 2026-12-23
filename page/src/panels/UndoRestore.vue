@@ -2,7 +2,7 @@
       <v-card class="pa-4" data-test="restore-dialog">
         <h3 class="mb-2">Get files back: {{ rd.policy.name }}</h3>
         <div class="text-caption mb-1">1. Choose an undo point</div>
-        <v-list density="compact" border max-height="200" style="overflow-y: auto" class="mb-3">
+        <v-list density="compact" border max-height="200" style="overflow-y: auto; flex: 0 0 auto" class="mb-3">
           <v-list-item v-for="sn in rd.policy.snapshots" :key="sn.name" :active="rd.snap && rd.snap.name === sn.name" color="primary" data-test="snapshot" @click="pickSnap(sn)">
             <v-list-item-title>{{ when(sn.epoch) }} <span class="text-caption">({{ agoE(sn.epoch) }})</span> <v-chip v-if="sn.tag === 'manual'" size="x-small" class="ml-1">by hand</v-chip></v-list-item-title>
             <template #append><v-btn size="x-small" variant="text" color="error" title="Delete this undo point" icon="mdi-delete-outline" data-test="snap-delete" @click.stop="doomed = sn" /></template>

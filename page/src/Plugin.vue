@@ -107,6 +107,9 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 .mrb-shell .v-chip.v-chip--size-x-small { --v-chip-height: 26px; font-size: 13px; }
 .mrb-shell .v-chip.v-chip--size-small { --v-chip-height: 28px; font-size: 13.5px; }
 .mrb-shell .v-btn.v-btn--size-small, .mrb-shell .v-btn.v-btn--size-x-small { font-size: 13px; }
+/* small text buttons and links still need to be easy to tap */
+.mrb-shell .v-btn.v-btn--size-x-small:not(.v-btn--icon) { min-height: 32px; }
+.mrb-shell .tree-link { display: inline-block; padding: 6px 4px; }
 /* tonal colours are the theme's own; on a dark page a dark green or blue text is lost, so lift it towards white */
 .v-theme--dark .mrb-shell .text-success, .mrb-shell .text-success.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-success)) 45%, #fff) !important; }
 .v-theme--dark .mrb-shell .text-warning, .mrb-shell .text-warning.v-theme--dark { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 45%, #fff) !important; }
@@ -128,6 +131,9 @@ onUnmounted(() => { jobs.stop(); window.removeEventListener('hashchange', read);
 
 /* warning text outside chips too: plain orange on white cannot be read */
 .v-theme--light .mrb-shell .text-warning:not(.v-chip), .mrb-shell .text-warning.v-theme--light:not(.v-chip), .v-overlay-container .v-btn--variant-text.text-warning.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-warning)) 55%, #000) !important; }
+/* notices on a light page: the theme's blue and green are too pale to read on their own tint */
+.v-theme--light .mrb-shell .v-alert.text-info, .mrb-shell .v-alert.text-info.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-info)) 55%, #000) !important; }
+.v-theme--light .mrb-shell .v-alert.text-success, .mrb-shell .v-alert.text-success.v-theme--light { color: color-mix(in srgb, rgb(var(--v-theme-success)) 55%, #000) !important; }
 /* a full-screen pop-up is a column: without this one field takes all the spare height */
 .v-dialog--fullscreen > .v-overlay__content > .v-card > .v-input, .v-dialog--fullscreen > .v-overlay__content > .v-card > .v-alert { flex: 0 0 auto; }
 

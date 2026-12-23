@@ -7,10 +7,10 @@
     <template v-if="s.media.enabled">
       <p class="text-body-2">New files and cloud outages: chosen on the Media tab.</p>
       <h4 class="mt-4 mb-1">Where things are</h4>
-      <v-text-field v-model="s.media.remote" density="compact" label="Cloud remote (rclone name, with a colon)" hint="The name you gave it in rclone, for example gdrive: or onedrive:" data-test="media-remote" />
+      <v-text-field v-model="s.media.remote" density="compact" label="Cloud remote" hint="Its rclone name with a colon, for example gdrive: or onedrive:" persistent-hint data-test="media-remote" />
       <v-text-field v-model="s.media.staging" density="compact" label="Local staging folder" hint="On a disk pool. New files are written here first." class="mt-2" />
-      <v-text-field v-model="s.media.mount" density="compact" label="Cloud folder (where the remote is mounted)" hint="For example /mnt/remotes/cloud" class="mt-2" />
-      <v-text-field v-model="s.media.pool" density="compact" label="Combined library (the mergerfs folder your apps use)" class="mt-2" />
+      <v-text-field v-model="s.media.mount" density="compact" label="Cloud folder" hint="Where the remote is mounted, for example /mnt/remotes/cloud" persistent-hint class="mt-2" />
+      <v-text-field v-model="s.media.pool" density="compact" label="Combined library" hint="The mergerfs folder your apps use" persistent-hint class="mt-2" />
       <v-text-field :model-value="(s.media.dirs || []).join(', ')" density="compact" label="Media folders, separated by commas" hint="Only these are kept in step. Other folders in staging (such as downloads) stay local." class="mt-2" @update:model-value="setDirs" />
       <h4 class="mt-4 mb-1">Limits</h4>
       <v-text-field v-model="s.media.bandwidth_limit" density="compact" label="Upload speed limit" hint="For example 8M for 8 megabytes a second, or off" />

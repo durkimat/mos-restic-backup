@@ -30,10 +30,10 @@
     <v-alert v-if="fileMsg" :type="fileOk ? 'success' : 'error'" variant="tonal" density="compact" class="mt-2"><div>{{ fileMsg }}</div><ul v-if="fileNotes.length" class="pl-4"><li v-for="n in fileNotes" :key="n">{{ n }}</li></ul></v-alert>
 
     <h4 class="mt-4 mb-1">Other jobs</h4>
-    <v-text-field v-model="s.wait_for_lock.file" density="compact" label="Wait for another job to finish first (its lock file, optional)" />
+    <v-text-field v-model="s.wait_for_lock.file" density="compact" label="Lock file to wait for" hint="Optional: another job that must finish first" persistent-hint />
     <v-text-field v-model.number="s.wait_for_lock.seconds" type="number" min="0" density="compact" label="Longest wait (seconds)" />
     <v-select v-model="s.maintenance_weekday" :items="weekdays" item-title="t" item-value="v" density="compact" label="Weekly clean-up and integrity check on" />
-    <v-text-field v-model.number="s.local_check_percent" type="number" min="1" max="100" density="compact" label="Percent of the local backup data to re-check each week" />
+    <v-text-field v-model.number="s.local_check_percent" type="number" min="1" max="100" density="compact" label="Weekly re-check (%)" hint="How much of the local backup data is read again" persistent-hint />
   </div>
 </template>
 

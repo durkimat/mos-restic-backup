@@ -1,7 +1,7 @@
 <template>
   <div>
   <v-alert v-if="msg" type="info" variant="tonal" density="compact" closable class="mb-2" data-test="tree-msg" @click:close="msg = ''">
-    {{ msg }} <a v-if="msgLink" href="#" @click.prevent="$emit('jump', msgLink)">{{ linkText(msgLink) }}</a>
+    {{ msg }} <a v-if="msgLink" class="tree-link" href="#" @click.prevent="$emit('jump', msgLink)">{{ linkText(msgLink) }}</a>
   </v-alert>
   <div class="tree" data-test="tree">
     <div v-for="r in rows" :key="r.path" class="tree-row" :class="['st-' + r.c.state, { 'is-root': r.depth === 0 }]" data-test="tree-row" :data-state="r.c.state"
@@ -17,7 +17,7 @@
         <div class="tree-name"><span :class="{ struck: r.c.state === 'left-out' }">{{ r.name }}</span>
           <v-icon v-if="r.c.state === 'managed' || r.c.state === 'managed-off'" size="x-small" class="ml-1" title="Managed in another section">mdi-lock-outline</v-icon></div>
         <div v-if="note(r)" class="tree-note text-caption" data-test="tree-note">{{ note(r) }}
-          <a v-if="r.c.link" href="#" @click.prevent="$emit('jump', r.c.link)">{{ linkText(r.c.link) }}</a></div>
+          <a v-if="r.c.link" class="tree-link" href="#" @click.prevent="$emit('jump', r.c.link)">{{ linkText(r.c.link) }}</a></div>
       </div>
       <span class="tree-size" :class="{ dim: r.bytes == null }">{{ sizeText(r) }}</span>
     </div>
