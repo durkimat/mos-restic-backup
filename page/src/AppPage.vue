@@ -10,7 +10,7 @@
     <v-card class="pa-4 mb-3" data-test="app-update">
       <h3 class="text-subtitle-1 mb-1"><v-icon size="small" class="mr-1">mdi-update</v-icon>Update</h3>
       <div class="text-body-2"><span v-if="app.version">Version <b>{{ app.version }}</b>. </span><span v-if="app.created">Image from {{ day(app.created) }}.</span>
-        <a v-if="app.source && app.update.available" :href="app.source + '/releases'" target="_blank" rel="noopener" class="ml-1">What changed</a></div>
+        <a v-if="app.source && app.update.available" :href="app.source + '/releases'" target="_blank" rel="noopener" class="ml-1 d-inline-block py-1 text-primary">What changed</a></div>
       <div v-if="app.reason" class="text-caption mt-1">{{ app.reason }}</div>
       <div v-if="app.update.available && app.update.can" class="text-caption mt-1">An undo point of its data is taken first and the old version is kept, so a bad update undoes itself.<span v-if="app.dependants.length"> Also stopped for a moment: {{ app.dependants.join(', ') }}.</span></div>
       <div v-if="app.update.available && !app.update.can" class="text-caption text-warning mt-1" data-test="blocked">Cannot be updated here: {{ app.update.blocked }}.</div>

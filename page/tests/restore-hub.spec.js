@@ -70,6 +70,15 @@ describe('Restore hub', () => {
     document.body.innerHTML = '';
     statusExtra = done('Preview: would restore 3 items (12 kB). Nothing was written.'); mountIt(RestoreHub, {}); await flushPromises(); await flushPromises(); expect(text()).not.toContain('Restore finished');
   });
+  it('a restore result can be closed, stays closed, and is not repeated on other pages', async () => {
+    const kept = {}; vi.stubGlobal('localStorage', { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } });
+    statusExtra = { top: { actions: { restore: { state: 'ok', message: 'Restored 1 item', finished: new Date().toISOString() } } } };
+    const open = async (props) => { document.body.innerHTML = ''; mountIt(RestoreHub, props); await flushPromises(); await flushPromises(); return q('[data-test=latest-restore]'); };
+    expect(await open({ section: 'worst' })).toBeNull();
+    const a = await open({}); expect(a).toBeTruthy();
+    await click(a.querySelector('.v-alert__close button')); expect(await open({})).toBeNull();
+    vi.unstubAllGlobals();
+  });
   it('opens one of them at a time, with a way back', async () => {
     mountIt(RestoreHub, { section: 'files' }); await flushPromises(); await flushPromises();
     expect(text()).toContain('Choose a restore point'); expect(q('[data-test=sec-back]')).toBeTruthy(); expect(q('[data-test=sec-app]')).toBeNull();

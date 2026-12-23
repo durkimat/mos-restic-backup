@@ -3,7 +3,7 @@
 
     <v-card v-for="(d, i) in s.destinations" :key="d.id" variant="outlined" class="pa-4 mb-4">
       <div class="d-flex align-center flex-wrap mb-2" style="gap: 4px 8px">
-        <v-chip :color="d.role === 'local' ? 'primary' : 'secondary'" size="small" style="flex: 0 0 auto">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
+        <v-chip color="primary" size="small" style="flex: 0 0 auto">{{ d.role === 'local' ? 'Local copy' : 'Off-site copy' }}</v-chip>
         <h4 class="flex-grow-1" style="min-width: 8rem; overflow-wrap: anywhere">{{ d.name || 'Unnamed' }}</h4>
         <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="nowrap-label" style="flex: 0 0 auto" />
       </div>
@@ -56,9 +56,9 @@
       <div class="d-flex align-center mt-3 mb-1" style="gap: 4px"><h5>How long to keep old backups</h5><InfoButton label="About keeping old backups">Example: 14 daily, 8 weekly, 6 monthly keeps the last 14 days, then one per week for 8 weeks, then one per month for 6 months. Older copies are removed to save space.</InfoButton></div>
       <v-select :model-value="isCustom(d) ? 'custom' : presetOf(d.retention)" density="compact" label="Keep" :items="presetItems" item-title="t" item-value="id" @update:model-value="applyPreset(d, $event)" />
       <v-row v-if="isCustom(d)" dense>
-        <v-col cols="4"><v-text-field v-model.number="d.retention.daily" type="number" min="0" density="compact" label="Daily copies" /></v-col>
-        <v-col cols="4"><v-text-field v-model.number="d.retention.weekly" type="number" min="0" density="compact" label="Weekly copies" /></v-col>
-        <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly copies" /></v-col>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.daily" type="number" min="0" density="compact" label="Daily" /></v-col>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.weekly" type="number" min="0" density="compact" label="Weekly" /></v-col>
+        <v-col cols="4"><v-text-field v-model.number="d.retention.monthly" type="number" min="0" density="compact" label="Monthly" /></v-col>
       </v-row>
       <div v-else class="text-caption">{{ d.retention.daily }} daily, {{ d.retention.weekly }} weekly and {{ d.retention.monthly }} monthly copies.</div>
       <div class="d-flex justify-end mt-3"><v-btn size="small" variant="text" color="error" :data-test="'remove-' + d.id" @click="remove(i)">Remove this copy</v-btn></div>

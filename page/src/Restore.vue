@@ -7,7 +7,7 @@
     <v-alert v-if="loadError" type="error" variant="tonal" class="mb-3">{{ loadError }}</v-alert>
 
     <!-- 1. restore point -->
-    <v-card class="pa-4 mb-4" data-test="step-point">
+    <v-card v-if="!loadError" class="pa-4 mb-4" data-test="step-point">
       <h3 class="mb-2"><span class="step">1</span> Choose a restore point</h3>
       <v-select v-model="dest" :items="destItems" label="Restore from" density="compact" hide-details class="mb-2" style="max-width: 460px" @update:model-value="loadSnapshots" />
       <div class="text-caption mb-2">The local copy is the fastest. Use an off-site copy if the local one is damaged or gone.</div>

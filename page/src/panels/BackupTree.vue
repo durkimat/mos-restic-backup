@@ -157,11 +157,11 @@ onMounted(() => { const first = (ctx.pools || []).find((p) => !/^(fuse|nfs|cifs|
 .tree-main { flex: 1 1 auto; min-width: 0; padding-top: 5px; }
 .path { white-space: normal; word-break: break-all; }
 .tree-name { line-height: 1.3; }
-.tree-note { opacity: 0.75; }
+.tree-note { color: rgba(var(--v-theme-on-surface), 0.75); }
+span.tree-chev { cursor: default; }
 .tree-size { flex: 0 0 auto; padding-top: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .tree-size.dim { opacity: 0.55; font-size: 0.85em; }
 .struck { text-decoration: line-through; opacity: 0.8; }
-.st-managed, .st-managed-off { opacity: 0.8; }
 .is-root { font-weight: 500; }
 .tree-link { color: rgb(var(--v-theme-primary)); }
 </style>

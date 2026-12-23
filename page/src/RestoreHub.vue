@@ -5,7 +5,7 @@
       <h3 class="text-h6">{{ TITLES[section] }}</h3>
     </div>
     <v-alert v-if="statusError" type="error" variant="tonal" class="mb-3" data-test="hub-error">Could not read the backup status: {{ statusError }}</v-alert>
-    <v-alert v-if="latest" :type="latest.type" variant="tonal" density="compact" class="mb-3" data-test="latest-restore"><b>{{ latest.title }}</b> {{ latest.text }}</v-alert>
+    <v-alert v-if="latest && (!section || section === 'files') && seen !== latest.at" :type="latest.type" variant="tonal" density="compact" closable class="mb-3" data-test="latest-restore" @click:close="dismiss(latest.at)"><b>{{ latest.title }}</b> {{ latest.text }}</v-alert>
     <template v-if="!section">
       <h3 class="text-h6 mb-2">What do you need back?</h3>
       <template v-for="g in GROUPS" :key="g.title">
@@ -92,6 +92,9 @@ const undoText = computed(() => {
   const newest = Math.max(0, ...p.map((x) => x.newest_epoch || 0));
   return p.length ? `Browse ${p.length} folder${p.length === 1 ? '' : 's'}${newest ? ' · newest ' + ago(new Date(newest * 1000).toISOString(), status.value.now) : ''}` : 'Get files back, or change how often they are taken';
 });
+// once closed, the same result stays closed
+const seen = ref(''); try { seen.value = window.localStorage.getItem('mrb.seenRestore') || ''; } catch (e) { /* no storage */ }
+function dismiss(at) { seen.value = at; try { window.localStorage.setItem('mrb.seenRestore', at); } catch (e) { /* no storage */ } }
 // what became of the last restore, so that closing or reloading the page does not lose it
 const latest = computed(() => {
   const s = status.value; if (!s) return null;
@@ -101,7 +104,7 @@ const latest = computed(() => {
   if (!a) return null;
   if (a.state === 'running') return s.jobs && s.jobs[type] ? { type: 'info', title: 'A restore is running.', text: 'Follow it under Running jobs.' } : null;
   if (now - new Date(a.finished).getTime() > 24 * 3.6e6) return null;
-  return { type: a.state === 'ok' ? 'success' : 'error', title: `${a.state === 'ok' ? 'Restore finished' : 'Restore failed'} ${ago(a.finished, s.now)}.`, text: a.message };
+  return { at: a.finished, type: a.state === 'ok' ? 'success' : 'error', title: `${a.state === 'ok' ? 'Restore finished' : 'Restore failed'} ${ago(a.finished, s.now)}.`, text: a.message };
 });
 const lastText = computed(() => { if (!status.value) return unread.value; const l = status.value && status.value.last_restore; return l ? `${l.files} items, ${ago(l.finished, status.value.now)}` : 'Nothing restored yet'; });
 const GROUPS = computed(() => [

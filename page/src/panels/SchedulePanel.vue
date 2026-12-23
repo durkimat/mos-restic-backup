@@ -1,6 +1,6 @@
 <template>
   <div>
-    <v-expansion-panels v-if="jobs.length" multiple variant="accordion">
+    <v-expansion-panels v-if="jobs.length" v-model="opened" multiple variant="accordion">
       <v-expansion-panel v-for="j in jobs" :key="j.key" eager>
         <v-expansion-panel-title><span><b>{{ j.title }}</b><span class="d-block text-caption">{{ describe(spec(j.key)) }}</span></span></v-expansion-panel-title>
         <v-expansion-panel-text>
@@ -25,7 +25,7 @@
 
 <script setup>
 import InfoButton from './InfoButton.vue';
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 import { FREQUENCIES, WEEKDAYS, fromCron, toCron, describe, validCron, nextRuns } from '../lib/schedule.js';
 
 const props = defineProps({ settings: Object, keys: { type: Array, default: null } });
@@ -43,6 +43,8 @@ const all = computed(() => [
   ...(s.restore_verify && s.restore_verify.enabled ? [{ key: 'restore_verify', title: 'Restore test', help: 'Proves backups work by restoring a few files and comparing them.' }] : []),
 ]);
 const jobs = computed(() => (props.keys ? all.value.filter((j) => props.keys.includes(j.key)) : all.value));
+// with only one time to set there is nothing to choose between: show it open
+const opened = ref(jobs.value.length === 1 ? [0] : []);
 const doms = Array.from({ length: 28 }, (_, i) => i + 1);
 const everys = [1, 2, 3, 4, 6, 8, 12].map((v) => ({ v, t: `${v} hour${v > 1 ? 's' : ''}` }));
 const cache = {};

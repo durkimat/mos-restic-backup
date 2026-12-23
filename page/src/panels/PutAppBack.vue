@@ -7,6 +7,7 @@
       <v-list-item v-for="a in choices" :key="a.name" :active="pick === a.name" color="primary" :data-test="'put-' + a.name" @click="select(a.name)">
         <v-list-item-title>{{ a.name }}</v-list-item-title>
         <v-list-item-subtitle v-if="otherFolders(a)">Data folder: {{ otherFolders(a) }}</v-list-item-subtitle>
+        <template #append><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon></template>
       </v-list-item>
     </v-list>
     <v-card v-if="app" class="pa-4" data-test="put-card">

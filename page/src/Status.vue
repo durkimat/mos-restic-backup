@@ -61,7 +61,7 @@
         <v-card-actions><v-spacer /><v-btn @click="bootConfirm = false">Cancel</v-btn><v-btn color="warning" data-test="boot-go" @click="bootConfirm = false; act('run_boot_test', 'Spare flash boot test')">Start the test</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
-    <p class="text-caption mt-4">Status as of {{ time(status && status.now) }}.</p>
+    <p v-if="status && status.now" class="text-caption mt-4">Status as of {{ time(status && status.now) }}.</p>
   </div>
 </template>
 

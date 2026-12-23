@@ -46,7 +46,8 @@ function go(l) { open.value = null; emit('go', l); }
 .tile:hover, .tile:focus-visible { border-color: rgb(var(--v-theme-primary)); outline: none; }
 .tile.b-warn { background: rgba(var(--v-theme-warning), 0.1); border-color: rgb(var(--v-theme-warning)); }
 .tile.b-bad { background: rgba(var(--v-theme-error), 0.1); border: 2px solid rgb(var(--v-theme-error)); }
-.tile.off { opacity: 0.55; border-style: dashed; background: transparent; }
+.tile.off .sub { opacity: 1; }
+.tile.off { opacity: 0.75; border-style: dashed; background: transparent; }
 .sym { position: relative; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 50%; background: rgba(var(--v-theme-primary), 0.1); }
 .tile.off .sym { background: rgba(var(--v-border-color), 0.2); }
 .mark { position: absolute; right: -4px; bottom: -4px; background: rgb(var(--v-theme-surface)); border-radius: 50%; }

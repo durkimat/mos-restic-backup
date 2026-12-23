@@ -1,6 +1,7 @@
 <template>
   <div ref="root">
-    <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">{{ loadError }}</v-alert>
+    <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">{{ loadError }}
+      <div class="mt-2"><v-btn size="small" variant="outlined" data-test="retry" @click="load">Try again</v-btn></div></v-alert>
     <v-skeleton-loader v-if="!s && !loadError" type="card, card" />
     <template v-else-if="s">
       <div class="d-flex align-center mb-3" style="gap: 8px">
