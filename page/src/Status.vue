@@ -32,17 +32,22 @@
       <button type="button" class="set-row" data-test="need-boot" @click="$emit('go', { tab: 'settings', path: 'settings/flash' })"><v-icon size="small" color="warning">mdi-restart</v-icon><span class="flex-grow-1">Weekly boot test is not scheduled<span class="text-caption d-block">Opens Settings, Boot flash</span></span><v-icon size="small" aria-hidden="true">mdi-chevron-right</v-icon></button>
     </v-card>
 
-    <h3 class="text-subtitle-1 mb-2">What is protected</h3>
-    <v-card v-if="view !== 'map'" class="px-3 mb-2" data-test="protected">
+    <div class="d-flex align-center flex-wrap mb-2" style="gap: 8px">
+      <h3 class="text-subtitle-1 flex-grow-1">What is protected</h3>
+      <v-btn-toggle :model-value="view" mandatory density="compact" variant="outlined" divided aria-label="How to show what is protected" data-test="views" @update:model-value="setView">
+        <v-btn v-for="v in VIEWS" :key="v.id" :value="v.id" size="small" :prepend-icon="v.icon" :data-test="'view-' + v.id">{{ v.label }}</v-btn>
+      </v-btn-toggle>
+    </div>
+    <v-card v-if="view === 'list'" class="px-3 mb-2" data-test="protected">
       <button v-for="p in protectedRows" :key="p.id" type="button" class="set-row" :data-test="'row-' + p.id" @click="openRow(p)">
         <v-icon size="small">{{ p.icon }}</v-icon><span class="flex-grow-1">{{ p.label }}</span><span class="text-caption text-right">{{ p.value }}</span><v-icon size="small" :color="p.color" :aria-label="p.state">{{ p.mark }}</v-icon>
       </button>
     </v-card>
-    <template v-else>
+    <template v-else-if="view === 'map'">
       <SystemMap :tiles="tiles" :status="status" :apps="u.model.value.apps" :compact="xs" class="mb-4" @go="$emit('go', $event)" @app="$emit('go', { tab: 'apps', path: 'apps/' + encodeURIComponent($event) })" @hide="hideTile" />
       <StatusStrip :tiles="tiles" :summary="stripLine" class="mb-2" @go="$emit('go', $event)" @hide="hideTile" />
     </template>
-    <v-btn variant="text" size="small" class="mb-3" :prepend-icon="view === 'map' ? 'mdi-format-list-bulleted' : 'mdi-map-outline'" :data-test="view === 'map' ? 'view-tiles' : 'view-map'" @click="setView(view === 'map' ? 'tiles' : 'map')">{{ view === 'map' ? 'Show as a list' : 'Show as a map' }}</v-btn>
+    <StatusStrip v-else :tiles="tiles" :summary="stripLine" class="mb-3" @go="$emit('go', $event)" @hide="hideTile" />
 
     <v-card class="pa-3 mb-2 d-flex align-center" style="gap: 10px; cursor: pointer" tabindex="0" role="button" data-test="could-recover" @click="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.enter="$emit('go', { tab: 'restore', path: 'restore/recovery' })" @keydown.space.prevent="$emit('go', { tab: 'restore', path: 'restore/recovery' })">
       <v-icon>mdi-check-decagram-outline</v-icon>
@@ -81,8 +86,9 @@ const emit = defineEmits(['go']);
 const { xs } = useDisplay();
 // the list is the default; the picture is one tap away and the choice is remembered on this device
 const stored = (() => { try { return window.localStorage.getItem('mrb.homeView'); } catch (e) { return null; } })();
-const choice = ref(stored === 'map' || stored === 'tiles' ? stored : '');
-const view = computed(() => choice.value || 'tiles');
+const VIEWS = [{ id: 'map', label: 'Picture', icon: 'mdi-map-outline' }, { id: 'tiles', label: 'Tiles', icon: 'mdi-view-grid-outline' }, { id: 'list', label: 'List', icon: 'mdi-format-list-bulleted' }];
+const choice = ref(VIEWS.some((v) => v.id === stored) ? stored : '');
+const view = computed(() => choice.value || 'list');
 function setView(v) { choice.value = v; try { window.localStorage.setItem('mrb.homeView', v); } catch (e) { /* not remembered */ } }
 const u = useUpdates();
 const tiles = computed(() => buildStrip(status.value, { ready: u.model.value.ready, updatesOn: u.cfg.value ? !!(u.cfg.value.updates && u.cfg.value.updates.enabled) : true }));
@@ -94,7 +100,8 @@ const ROWS = { local: 'Local copy', offsite: 'Off-site copy', disks: 'Disks and 
 const MARK = { ok: ['mdi-check-circle', 'success', 'healthy'], run: ['mdi-sync', 'info', 'running'], note: ['mdi-information', 'info', 'note'], wait: ['mdi-clock-outline', 'grey', 'waiting'], warn: ['mdi-alert', 'warning', 'needs attention'], bad: ['mdi-alert-circle', 'error', 'problem'], off: ['mdi-minus-circle-outline', 'grey', 'not set up'] };
 const protectedRows = computed(() => Object.keys(ROWS).map((id) => tiles.value.find((t) => t.id === id)).filter(Boolean).map((t) => {
   const [mark, color, state] = MARK[t.use ? t.badge || 'ok' : 'off'] || MARK.ok;
-  const value = !t.use ? (t.id === 'disks' ? 'Not reported' : 'Not set up') : t.id === 'disks' ? (t.badge === 'ok' ? 'Healthy' : 'Check the disks') : t.sum;
+  const n = (t.groups || []).reduce((a, g) => a + g.total, 0);
+  const value = !t.use ? (t.id === 'disks' ? 'Not reported' : 'Not set up') : t.id === 'disks' ? (t.badge === 'ok' ? (n ? `${n} healthy` : 'Healthy') : t.count && n ? `${t.count} of ${n} need${t.count === 1 ? 's' : ''} a look` : 'Check the disks') : t.sum;
   return { id: t.id, icon: t.icon, label: ROWS[t.id], value, mark, color, state, use: t.use, link: t.link };
 }));
 const openRow = (p) => emit('go', !p.use && p.id !== 'disks' ? { tab: 'settings', path: 'settings/' + (p.id === 'spare' ? 'flash' : p.id === 'media' ? 'media' : 'places') } : p.link || { tab: 'home', path: p.id === 'disks' ? 'home/disks' : 'home/places' });

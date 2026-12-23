@@ -56,6 +56,12 @@ describe('object pages', () => {
     expect(q('[data-test=pool]').textContent).toContain('NVME_raid1'); expect(q('[data-test=pool]').textContent).toContain('Mirrored and complete'); expect(q('[data-test=pool]').textContent).toContain('2 of 2 disks present');
     expect(q('[data-test=smart]').textContent).toContain('WD Blue'); expect(q('[data-test=to-recovery]')).toBeTruthy();
   });
+  it('the disks page lists every disk under its pool with what is wrong', async () => {
+    status.readiness.disks.groups = [{ name: 'tank', type: 'btrfs', profile: 'RAID1', missing: 0 }]; status.readiness.disks.pools = [];
+    status.readiness.disks.all = [{ dev: '/dev/sdb', model: 'Toshiba', pool: 'tank', level: 'ok' }, { dev: '/dev/sdc', model: 'Toshiba', pool: 'tank', level: 'warn', problem: 'running hot (55 °C)' }];
+    mountIt(ObjectPage, { kind: 'disks' }); await flushPromises(); await flushPromises();
+    expect(qa('[data-test=disk-row]').length).toBe(2); expect(q('[data-test=pool]').textContent).toContain('running hot'); expect(q('[data-test=pool]').textContent).toContain('Check a disk'); expect(q('[data-test=smart]')).toBeNull();
+  });
   it('a missing disk shows as a problem on the disks page', async () => {
     status.readiness.disks.pools[0].present = 1; status.readiness.disks.pools[0].missing = 1;
     mountIt(ObjectPage, { kind: 'disks' }); await flushPromises(); await flushPromises();

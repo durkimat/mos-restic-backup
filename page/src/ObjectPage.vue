@@ -29,18 +29,22 @@
 
     <!-- disks and pools -->
     <template v-else-if="kind === 'disks'">
-      <p class="text-body-2 mb-3">Your data sits on mirrored pairs of disks: if one disk fails, the other still has everything.</p>
-      <v-card v-for="p in pools" :key="p.mount" class="pa-4 mb-3" data-test="pool">
-        <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 8px"><v-icon>mdi-harddisk</v-icon><strong class="flex-grow-1">{{ p.mount.split('/').pop() }}</strong>
-          <v-chip size="x-small" variant="tonal" :color="p.bad ? 'error' : 'success'">{{ p.bad ? 'Problem' : 'Mirrored and complete' }}</v-chip></div>
-        <div class="text-body-2">{{ p.present }} of {{ p.devices }} disks present, data kept as <b>{{ p.data_profile || 'unknown' }}</b>.<span v-if="p.free_percent != null"> {{ p.free_percent }}% free.</span></div>
-        <div class="text-caption mt-1">{{ p.errorsText }}</div>
-        <div class="text-caption">{{ p.scrubText }}</div>
-        <div v-if="p.scrubSchedule" class="text-caption" data-test="scrub-schedule">{{ p.scrubSchedule }}</div>
+      <p class="text-body-2 mb-3">Each disk is listed under the pool it belongs to. A mirrored pool keeps working if one of its disks fails.<span v-if="checked" class="text-caption d-block">Disks checked {{ checked }}; they are checked once a day.</span></p>
+      <v-card v-for="p in pools" :key="p.key" class="pa-4 mb-3" data-test="pool">
+        <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 8px"><v-icon>mdi-harddisk</v-icon><strong class="flex-grow-1">{{ p.name || p.label }}</strong>
+          <v-chip size="x-small" variant="tonal" :color="DCHIP[p.level]">{{ p.chip }}</v-chip></div>
+        <div v-if="p.name" class="text-body-2">{{ p.fitted }} of {{ p.total }} disks present, data kept as <b>{{ p.profile || p.type }}</b>.<span v-if="p.free != null"> {{ p.free }}% free.</span></div>
+        <div v-for="d in p.disks" :key="d.dev" class="text-body-2 d-flex align-center mt-1" style="gap: 8px" data-test="disk-row"><v-icon size="small" :color="ROW[d.level || 'unknown'][1]" :aria-label="LEVEL[d.level || 'unknown']">{{ ROW[d.level || 'unknown'][0] }}</v-icon><span class="flex-grow-1">{{ d.dev.split('/').pop() }}<span class="text-caption d-block">{{ diskFacts(d) }}{{ d.role === 'parity' ? ' · parity' : '' }}</span></span><span class="text-caption text-right">{{ d.problem || LEVEL[d.level || 'unknown'] }}</span></div>
+        <template v-if="p.name">
+          <div class="text-caption mt-2">{{ p.errorsText }}</div>
+          <div class="text-caption">{{ p.scrubText }}</div>
+          <div v-if="p.scrubSchedule" class="text-caption" data-test="scrub-schedule">{{ p.scrubSchedule }}</div>
+        </template>
       </v-card>
-      <v-card v-if="smart.length" class="pa-4 mb-3" data-test="smart">
+      <!-- until the first disk check of this version, the health results are not tied to a pool -->
+      <v-card v-if="loose.length" class="pa-4 mb-3" data-test="smart">
         <strong class="mb-1 d-block">Disk health</strong>
-        <div v-for="d in smart" :key="d.dev" class="text-body-2 d-flex align-center" style="gap: 8px"><v-icon size="small" :color="d.ok ? 'success' : 'warning'">{{ d.ok ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon><span class="flex-grow-1">{{ d.model || d.dev }}</span><span class="text-caption">{{ d.ok ? 'healthy' : d.problem }}{{ d.temp_c != null ? ` · ${d.temp_c} °C` : '' }}{{ d.wear_percent != null ? ` · ${d.wear_percent}% worn` : '' }}</span></div>
+        <div v-for="d in loose" :key="d.dev" class="text-body-2 d-flex align-center" style="gap: 8px"><v-icon size="small" :color="d.ok ? 'success' : 'warning'">{{ d.ok ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon><span class="flex-grow-1">{{ d.model || d.dev }}</span><span class="text-caption">{{ d.ok ? 'healthy' : d.problem }}{{ d.temp_c != null ? ` · ${d.temp_c} °C` : '' }}</span></div>
       </v-card>
       <v-btn variant="outlined" prepend-icon="mdi-lifebuoy" data-test="to-recovery" @click="go('restore/recovery')">What a replacement would take</v-btn>
     </template>
@@ -82,6 +86,7 @@
 </template>
 
 <script setup>
+import { diskGroups, diskFacts, LEVEL } from './lib/disks.js';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { fetchStatus, fetchSettings, runAction, doAction, destinationRows, scrubInfo, ago, fmtBytes } from './status.js';
 import { placeState } from './lib/strip.js';
@@ -95,13 +100,16 @@ const CHIP = { ok: { text: 'Working', color: 'success' }, run: { text: 'Running 
 const status = ref({}); const bootNote = computed(() => bootTestNote(status.value)); const error = ref(''); const busy = ref(''); const note = ref(null); const bootAsk = ref(false);
 const flash = computed(() => status.value.flash || {}); const features = computed(() => status.value.features || {});
 const places = computed(() => destinationRows(status.value).map((d) => { const p = placeState(status.value, d.role); return { ...d, state: p && p.row.id === d.id ? p.state : (d.rec && d.rec.result === 'ok' ? 'ok' : 'wait'), why: p && p.row.id === d.id ? p.why : '' }; }));
+const DCHIP = { ok: 'success', warn: 'warning', bad: 'error' };
+const ROW = { ok: ['mdi-check-circle', 'success'], warn: ['mdi-alert', 'warning'], bad: ['mdi-close-octagon', 'error'], unknown: ['mdi-help-circle-outline', undefined] };
 const pools = computed(() => {
-  const dp = (status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.pools) || [];
   const sp = (status.value.snapshots && status.value.snapshots.summary && status.value.snapshots.summary.pools) || [];
-  return dp.map((p) => { const x = sp.find((q) => q.mount === p.mount) || {}; const sc = x.scrub ? scrubInfo(x, status.value.now ? new Date(status.value.now).getTime() : Date.now()) : null;
-    return { ...p, free_percent: x.free_percent, bad: p.missing > 0 || p.present < p.devices || (x.device_errors || 0) > 0, errorsText: x.device_errors > 0 ? `The disks report errors (${x.device_errors} counters are not zero).` : 'No disk errors reported.', scrubSchedule: sc && sc.scheduleText ? `MOS checks it: ${sc.scheduleText}` : '', scrubText: sc ? sc.text : 'No disk check (scrub) information yet.' }; });
+  return diskGroups(status.value).map((p) => { const x = sp.find((q) => q.mount === p.path) || {}; const sc = x.scrub ? scrubInfo(x, status.value.now ? new Date(status.value.now).getTime() : Date.now()) : null;
+    const chip = p.level === 'ok' ? (p.word === 'mirrored' ? 'Mirrored and complete' : p.word.replace(/^./, (c) => c.toUpperCase()) || 'Healthy') : p.level === 'warn' ? 'Check a disk' : 'Problem';
+    return { ...p, chip, errorsText: x.device_errors > 0 ? `The disks report errors (${x.device_errors} counters are not zero).` : 'No disk errors reported.', scrubSchedule: sc && sc.scheduleText ? `MOS checks it: ${sc.scheduleText}` : '', scrubText: sc ? sc.text : 'No disk check (scrub) information yet.' }; });
 });
-const smart = computed(() => (status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.smart) || []);
+const loose = computed(() => { const r = (status.value.readiness && status.value.readiness.disks) || {}; return r.all ? [] : r.smart || []; });
+const checked = computed(() => { const t = status.value.readiness && status.value.readiness.disks && status.value.readiness.disks.checked; return t ? ago(t, status.value.now) : ''; });
 async function load() { try { status.value = (await fetchStatus()) || {}; error.value = ''; } catch (e) { error.value = String(e.message || e); } }
 async function run(fn, label) { busy.value = fn; try { await runAction(fn, label); note.value = { ok: true, text: `${label} started. The result appears here in a moment.` }; } catch (e) { note.value = { ok: false, text: String(e.message || e) }; } setTimeout(() => { busy.value = ''; load(); }, 3000); }
 async function maint(d, action, label) {

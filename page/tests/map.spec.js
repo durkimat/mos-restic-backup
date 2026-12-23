@@ -47,7 +47,8 @@ describe('system map', () => {
   });
   it('shows where the apps keep their data and where the backup copy lives, with its size', async () => {
     map(); await flushPromises();
-    const t = q('[data-test=map-local]').textContent; expect(t).toContain('Backup copy'); expect(t).toContain('17.0 GB'); expect(t).toContain('5 points');
+    const box = q('[data-test=map-local]'); expect(box.textContent).toContain('Backup copy'); expect(box.textContent).not.toContain('17.0 GB');   // the detail is not written on the drawing
+    expect(box.getAttribute('title')).toContain('17.0 GB'); await click(q('[data-test=map-local-info]')); expect(q('[data-test=tile-sheet]').textContent).toContain('5 points');
     expect(q('[data-test=map-svg]').textContent).toContain('Apps\' data');
   });
   it('shows the media library with its state, and the media line carries it', async () => {
@@ -67,16 +68,36 @@ describe('system map', () => {
   });
   it('no spare flash is drawn as an empty, greyed port; a feature not in use is greyed with no badge', async () => {
     status.features.second_flash = false; map(); await flushPromises();
-    expect(q('[data-test=map-flash-spare]')).toBeNull(); expect(q('[data-test=map-flash-spare-off]')).toBeTruthy(); expect(q('[data-test=map-boot-off]').textContent).toContain('not in use');
+    expect(q('[data-test=map-flash-spare]')).toBeNull(); expect(q('[data-test=map-flash-spare-off]')).toBeTruthy(); expect(q('[data-test=map-boot-off]').textContent).toContain('not scheduled');
   });
   it('a missing disk is drawn missing, and the pool is red', async () => {
     status.readiness.disks.pools[0].present = 1; status.readiness.disks.pools[0].missing = 1; map(); await flushPromises();
     expect(q('[data-test=map-pool-NVME_raid1]').textContent).toContain('missing'); expect(q('[data-test=map-pool-NVME_raid1] rect.pbad')).toBeTruthy();
   });
-  it('a tap or Enter on a part opens its explanation, and apps open their page', async () => {
+  it('a part opens the page where it is set up, its (i) button explains it, and apps open their page', async () => {
     const w = map(); await flushPromises();
-    await click(q('[data-test=map-flash-spare]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Spare boot flash');
+    for (const [id, path] of [['map-live', 'settings/sources'], ['map-local', 'settings/places'], ['map-offsite', 'settings/places'], ['map-media', 'media'], ['map-flash-main', 'home/flash'], ['map-flash-spare', 'settings/flash'], ['map-flashcopy', 'settings/flash'], ['line-offsite', 'settings/schedule'], ['map-poolname-HDD_raid1', 'home/disks']]) {
+      await click(q(`[data-test=${id}]`)); expect(w.emitted('go').at(-1)[0].path, id).toBe(path);
+    }
+    expect(q('[data-test=tile-sheet]')).toBeNull();
+    await click(q('[data-test=map-flash-spare-info]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Spare boot flash');
     await click(q('[data-test=map-app-gluetun]')); expect(w.emitted('app')[0]).toEqual(['gluetun']);
+  });
+  // n healthy disks in one pool, plus any given extras
+  const fit = (n, extra = [], groups) => { status.readiness.disks.groups = groups || [{ name: 'tank', type: 'btrfs', profile: 'RAID1', missing: 0, free_percent: 40 }];
+    status.readiness.disks.pools = []; status.readiness.disks.all = [...Array.from({ length: n }, (_, i) => ({ dev: `/dev/sd${i}`, model: 'Disk', size_bytes: 8e12, pool: 'tank', role: 'data', level: 'ok', temp_c: 35 })), ...extra]; };
+  it('draws one tray for every disk, coloured by how that disk is, and a tap explains it', async () => {
+    fit(5, [{ dev: '/dev/hot', model: 'Hot', pool: 'tank', level: 'warn', problem: 'running hot (55 °C)' }, { dev: '/dev/dud', model: 'Dud', pool: '', level: 'bad', problem: 'the disk reports itself as FAILED!' }]);
+    map(); await flushPromises(); expect(qa('[data-test^=disk-]').length).toBe(7);
+    expect(q('[data-test=disk-hot]').classList.contains('warn')).toBe(true); expect(q('[data-test=map-pool-tank]').classList.contains('warn')).toBe(true);
+    expect(q('[data-test=map-pool-none]').textContent).toContain('Not in a pool'); expect(q('[data-test=map-pool-none]').classList.contains('bad')).toBe(true);
+    await click(q('[data-test=disk-hot]')); expect(q('[data-test=tile-sheet]').textContent).toContain('running hot');
+  });
+  it('many disks get small slots, and very many are counted with only the troubled ones drawn', async () => {
+    fit(14); let w = map(); await flushPromises(); expect(qa('[data-test^=disk-].mini').length).toBe(14); w.unmount(); document.body.innerHTML = '';
+    status = makeStatus(); fit(59, [{ dev: '/dev/dud', pool: 'tank', level: 'bad', problem: 'x' }]); map(); await flushPromises();
+    expect(qa('[data-test^=disk-]').length).toBe(1); expect(q('[data-test=map-all-tank]').textContent).toContain('59 healthy, 1 failing');
+    await click(q('[data-test=map-all-tank]')); expect(qa('[data-test^=disk-]').length).toBe(60);
   });
   it('shows update and attention marks on apps', async () => {
     map(); await flushPromises();
@@ -84,26 +105,28 @@ describe('system map', () => {
   });
   it('has a text list of everything for screen readers and small screens', async () => {
     map(); await flushPromises(); await click(q('[data-test=map-list-btn]'));
-    expect(q('[data-test=map-list]').textContent).toContain('Off-site copy: Working'); expect(q('[data-test=map-list]').textContent).toContain('Weekly boot test: not in use');
+    expect(q('[data-test=map-list]').textContent).toContain('Off-site copy: Working'); expect(q('[data-test=map-list]').textContent).toContain('Weekly boot test: not scheduled');
   });
   it('on a phone the same picture is drawn tall, with the same parts, and nothing needs the wide drawing', async () => {
     map({ compact: true }); await flushPromises();
     expect(q('[data-test=map-svg]')).toBeNull(); expect(q('[data-test=map-svg-phone]')).toBeTruthy();
     ['map-flash-main', 'map-flash-spare', 'map-local', 'map-media', 'map-media-cloud', 'map-flashcopy', 'map-offsite', 'map-pool-NVME_raid1', 'map-pool-HDD_raid1', 'line-offsite', 'line-flash', 'line-local', 'line-media'].forEach((id) => expect(q(`[data-test=${id}]`), id).toBeTruthy());
-    await click(q('[data-test=map-offsite]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
+    await click(q('[data-test=map-offsite-info]')); expect(q('[data-test=tile-sheet]').textContent).toContain('Off-site copy');
   });
 });
 
 describe('Home view', () => {
-  it('lists what is protected, offers the map, and remembers the choice', async () => {
+  it('shows what is protected as a list, tiles or a picture, and remembers the choice', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
-    expect(q('[data-test=protected]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull();
+    expect(q('[data-test=protected]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull(); expect(q('[data-test=strip]')).toBeNull();
     expect(q('[data-test=row-local]').textContent).toContain('Local copy');
     await click(q('[data-test=view-map]')); await flushPromises();
     expect(q('[data-test=system-map]')).toBeTruthy(); expect(q('[data-test=strip]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('map');
     document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises();
     expect(q('[data-test=system-map]')).toBeTruthy();
-    await click(q('[data-test=view-tiles]')); expect(q('[data-test=protected]')).toBeTruthy();
+    await click(q('[data-test=view-tiles]')); expect(q('[data-test=strip]')).toBeTruthy(); expect(q('[data-test=system-map]')).toBeNull(); expect(q('[data-test=protected]')).toBeNull();
+    document.body.innerHTML = ''; mountIt(Status); await flushPromises(); await flushPromises(); expect(q('[data-test=strip]')).toBeTruthy();
+    await click(q('[data-test=view-list]')); expect(q('[data-test=protected]')).toBeTruthy(); expect(window.localStorage.getItem('mrb.homeView')).toBe('list');
   });
   it('draws the tall picture on a phone', async () => {
     const was = window.innerWidth; window.innerWidth = 360; window.dispatchEvent(new Event('resize')); window.localStorage.setItem('mrb.homeView', 'map');

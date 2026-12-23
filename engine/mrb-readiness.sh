@@ -1,7 +1,7 @@
 #!/bin/bash
 # mrb-readiness.sh - facts about the disks that the Status page's "Recovery readiness" list needs:
 # SMART health of every internal disk and whether each btrfs pool still has all its disks and its redundancy.
-# Writes status.json .readiness.disks. (Scrub results and error counters are read by the snapshot job already.)
+# Writes status.json .readiness.disks, including every disk with its pool and state for the picture on Home.
 HERE=$(dirname "$(readlink -f "$0")")
 . "$HERE/mrb-lib.sh" || exit 1
 mrb_log_init readiness
@@ -14,13 +14,13 @@ while read -r name tran; do
   model=$(echo "$out" | sed -n 's/^\(Device Model\|Model Number\|Product\): *//p' | head -1)
   health=$(echo "$out" | sed -n 's/^SMART overall-health self-assessment test result: *//p;s/^SMART Health Status: *//p' | head -1)
   [ -n "$health" ] || continue
-  ok=true; why=""
-  case "$health" in PASSED|OK) ;; *) ok=false; why="the disk reports itself as $health" ;; esac
+  ok=true; why=""; failed=false
+  case "$health" in PASSED|OK) ;; *) ok=false; failed=true; why="the disk reports itself as $health" ;; esac
   for a in 5 187 197 198; do v=$(echo "$out" | awk -v a=$a '$1==a{print $NF}' | head -1); [ -n "$v" ] && [ "$v" != 0 ] && { ok=false; why="${why:+$why; }SMART attribute $a is $v"; }; done
-  cw=$(echo "$out" | sed -n 's/^Critical Warning: *0x\(.*\)/\1/p' | head -1); [ -n "$cw" ] && [ "$cw" != 00 ] && { ok=false; why="${why:+$why; }the SSD raised a critical warning"; }
+  cw=$(echo "$out" | sed -n 's/^Critical Warning: *0x\(.*\)/\1/p' | head -1); [ -n "$cw" ] && [ "$cw" != 00 ] && { ok=false; failed=true; why="${why:+$why; }the SSD raised a critical warning"; }
   used=$(echo "$out" | sed -n 's/^Percentage Used: *\([0-9]*\)%.*/\1/p' | head -1)
   temp=$(echo "$out" | sed -n 's/^Temperature: *\([0-9]*\) Celsius.*/\1/p;s/^194 .* \([0-9]\+\)\( (.*\)\?$/\1/p' | head -1)
-  DISKS=$(echo "$DISKS" | jq -c --arg d "$dev" --arg m "$model" --argjson ok "$ok" --arg w "$why" --arg u "$used" --arg t "$temp" '. + [{dev:$d,model:$m,ok:$ok,problem:$w,wear_percent:(if $u=="" then null else ($u|tonumber) end),temp_c:(if $t=="" then null else ($t|tonumber) end)}]')
+  DISKS=$(echo "$DISKS" | jq -c --arg d "$dev" --arg m "$model" --argjson ok "$ok" --argjson f "$failed" --arg w "$why" --arg u "$used" --arg t "$temp" '. + [{dev:$d,model:$m,ok:$ok,failed:$f,problem:$w,wear_percent:(if $u=="" then null else ($u|tonumber) end),temp_c:(if $t=="" then null else ($t|tonumber) end)}]')
 done < <(lsblk -dn -o NAME,TRAN,TYPE 2>/dev/null | awk '$3=="disk"{print $1, $2}')
 POOLS='[]'
 while read -r mp; do
@@ -45,5 +45,21 @@ done < <(findmnt -rn -o TARGET -t btrfs | grep -E '^/mnt/[^/]+$')
 if [ "$(echo "$LAYOUT" | jq length)" -gt 0 ] && [ -d "$(dirname "$MRB_SETTINGS")" ]; then
   echo "$LAYOUT" | jq --arg t "$(date -Is)" '{written:$t,pools:.}' > "$(dirname "$MRB_SETTINGS")/layout.json.tmp" && mv "$(dirname "$MRB_SETTINGS")/layout.json.tmp" "$(dirname "$MRB_SETTINGS")/layout.json"
 fi
-status_set '.readiness.disks={checked:$t,smart:$d,pools:$p}' --arg t "$(date -Is)" --argjson d "$DISKS" --argjson p "$POOLS"
+# every disk, the pool it belongs to (MOS names each pool's disks by file system id) and its state
+BT='[]'
+while read -r mp; do
+  [ -n "$mp" ] && [ "$(findmnt -n -o FSTYPE "$mp" 2>/dev/null)" = btrfs ] || continue
+  errs=$(btrfs device stats "$mp" 2>/dev/null | sed -n 's/^\[\(.*\)\]\.[a-z_]* *\([0-9]*\)$/\1 \2/p' | awk '{n[$1]+=$2} END{for(p in n) print p, n[p]}' | jq -Rn '[inputs | split(" ") | {path:.[0], n:(.[1]|tonumber)}]')
+  BT=$(echo "$BT" | jq -c --arg n "$(basename "$mp")" --argjson e "${errs:-[]}" --argjson p "$POOLS" --arg m "$mp" '. + [{name:$n,errors:$e,profile:(first($p[]|select(.mount==$m).data_profile) // ""),missing:(first($p[]|select(.mount==$m).missing) // 0)}]')
+done < <(findmnt -rn -o TARGET -t btrfs | grep -E '^/mnt/[^/]+$')
+PJ=$(jq -c . "${MRB_POOLS_JSON:-/boot/config/pools.json}" 2>/dev/null); [ -n "$PJ" ] || PJ='[]'
+FREE='{}'
+while read -r n; do
+  [ -n "$n" ] && findmnt -n "/mnt/$n" >/dev/null 2>&1 || continue
+  used=$(df -P "/mnt/$n" 2>/dev/null | awk 'NR==2{sub("%","",$5); print $5}')
+  [[ "$used" =~ ^[0-9]+$ ]] && FREE=$(echo "$FREE" | jq -c --arg n "$n" --argjson f "$((100 - used))" '.[$n]=$f')
+done < <({ echo "$PJ" | jq -r '.[]?.name // empty'; echo "$BT" | jq -r '.[].name'; } | sort -u)
+EACH=$(lsblk -J -b -o NAME,TYPE,TRAN,ROTA,SIZE,MODEL,SERIAL,UUID 2>/dev/null | jq -c --argjson smart "$DISKS" --argjson pools "$PJ" --argjson bt "$BT" --argjson free "$FREE" -f "$HERE/mrb-disks.jq")
+[ -n "$EACH" ] || EACH='{"all":[],"groups":[]}'
+status_set '.readiness.disks={checked:$t,smart:$d,pools:$p,all:$e.all,groups:$e.groups}' --arg t "$(date -Is)" --argjson d "$DISKS" --argjson p "$POOLS" --argjson e "$EACH"
 log "disks checked: $(echo "$DISKS" | jq -c 'map(select(.ok|not))|length') with problems of $(echo "$DISKS" | jq length); pools: $(echo "$POOLS" | jq -c 'map(.mount+" "+.data_profile)|join(", ")')"

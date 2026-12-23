@@ -1,142 +1,100 @@
 <template>
   <div data-test="system-map">
-    <!-- a computer: the picture -->
-    <svg v-if="!compact" class="map" :viewBox="`0 0 1000 ${wideH}`" role="group" aria-label="A map of your NAS: its boot flashes, disks, backups and media library, your apps, and the off-site cloud" data-test="map-svg">
-      <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
+    <div class="map" :class="{ phone: compact }" role="group" aria-label="A map of your NAS: its disks and apps, and where each thing is copied to" :data-test="compact ? 'map-svg-phone' : 'map-svg'">
+      <div class="top" :class="{ many: size !== 'full' || groups.length > 2 }">
+        <!-- the NAS itself: one upright tray per disk, grouped by pool, coloured by how that disk is -->
+        <section class="nasbox" aria-label="Your NAS">
+          <header class="hd"><v-icon size="20">mdi-nas</v-icon><strong class="flex-grow-1">Your NAS</strong><span v-if="checked" class="sub" :title="'Disks are checked once a day'">disks checked {{ checked }}</span></header>
+          <div class="enclosure">
+            <div v-for="g in groups" :key="g.key" class="pool" :class="g.level" :data-test="'map-pool-' + g.key">
+              <div class="trays">
+                <DriveTray v-for="d in shown(g)" :key="d.dev" :disk="d" :size="trayOf(g)" @click="openDisk(d, g)" />
+                <DriveTray v-for="m in g.missing" :key="'m' + m" :size="trayOf(g)" />
+              </div>
+              <button v-if="size === 'summary' && g.fitted > shown(g).length" type="button" class="more item" :data-test="'map-all-' + g.key" @click="opened[g.key] = true">{{ counts(g) }} · show all</button>
+              <button type="button" class="pname item" :title="poolTitle(g)" :aria-label="g.label + ', ' + poolTitle(g)" :data-test="'map-poolname-' + g.key" @click="$emit('go', { tab: 'home', path: 'home/disks' })">
+                <strong>{{ g.label }}</strong>
+                <span class="health" :class="'is-' + g.level"><v-icon size="15">{{ g.level === 'ok' ? 'mdi-check-circle' : 'mdi-alert' }}</v-icon>{{ g.word }}<template v-if="g.free != null && g.level === 'ok'">{{ g.word ? ' · ' : '' }}{{ g.free }}% free</template></span>
+                <span class="mrb-sr">{{ g.fitted }}/{{ g.total }} disks</span>
+              </button>
+            </div>
+          </div>
+          <div class="feet" aria-hidden="true"><i /><i /></div>
+        </section>
 
-      <!-- apps -->
-      <g class="zone"><rect x="14" y="40" width="230" height="490" rx="14" /><text x="30" y="68" class="zt">Apps ({{ apps.length }})</text></g>
-      <g v-for="(a, i) in shownApps" :key="a.name" class="item" role="button" tabindex="0" :aria-label="a.name + (a.update.available ? ', update available' : '')" :data-test="'map-app-' + a.name" @click="$emit('app', a.name)" @keydown.enter="$emit('app', a.name)" @keydown.space.prevent="$emit('app', a.name)">
-        <rect :x="28" :y="82 + i * 36" width="202" height="30" rx="8" /><text :x="42" :y="102 + i * 36" class="t">{{ a.name }}</text>
-        <template v-if="a.update.available"><circle :cx="212" :cy="97 + i * 36" r="7" class="bd-note" /><text :x="212" :y="101 + i * 36" class="g">↑</text></template>
-        <template v-else-if="a.attention"><circle :cx="212" :cy="97 + i * 36" r="7" class="bd-warn" /><text :x="212" :y="101 + i * 36" class="g">!</text></template>
-      </g>
-      <g v-if="apps.length > shownApps.length" class="item" role="button" tabindex="0" data-test="map-apps-more" @click="$emit('go', { tab: 'apps' })" @keydown.enter="$emit('go', { tab: 'apps' })" @keydown.space.prevent="$emit('go', { tab: 'apps' })"><rect x="28" :y="82 + shownApps.length * 36" width="202" height="30" rx="8" /><text x="42" :y="102 + shownApps.length * 36" class="t sub">+ {{ apps.length - shownApps.length }} more</text></g>
+        <section class="appsbox" aria-label="Your apps">
+          <header class="hd"><v-icon size="20">mdi-apps</v-icon><strong class="flex-grow-1">Apps ({{ apps.length }})</strong><span class="sub">{{ upCount ? upCount + ' update' + (upCount === 1 ? '' : 's') + ' ready' : 'all up to date' }}</span></header>
+          <div class="apps">
+            <button v-for="a in shownApps" :key="a.name" type="button" class="app item" :aria-label="a.name + (a.update.available ? ', update available' : '')" :data-test="'map-app-' + a.name" @click="$emit('app', a.name)">
+              <span class="nm">{{ a.name }}</span><span v-if="a.update.available" class="dot bd-note" title="Update available">↑</span><span v-else-if="a.attention" class="dot bd-warn" title="Needs attention">!</span>
+            </button>
+            <button v-if="apps.length > shownApps.length" type="button" class="app item" data-test="map-apps-more" @click="$emit('go', { tab: 'apps' })"><span class="nm sub">+ {{ apps.length - shownApps.length }} more</span></button>
+          </div>
+        </section>
+      </div>
 
-      <!-- the NAS -->
-      <g class="zone"><rect x="268" y="14" width="482" :height="wideH - 28" rx="16" /><text x="318" y="40" class="zt">Your NAS</text><path :d="G.nas" transform="translate(286 20) scale(1.1)" class="glyph" /></g>
-      <rect x="288" y="56" width="360" height="140" rx="14" class="chassis" />
-      <g v-for="i in 4" :key="i"><rect :x="302 + (i - 1) * 82" y="70" width="72" height="96" rx="6" class="bay" /><rect :x="302 + (i - 1) * 82 + 20" y="152" width="32" height="6" rx="3" class="handle" /><circle :cx="302 + (i - 1) * 82 + 11" cy="81" r="3" class="led" /></g>
-      <path d="M302 182 H520" class="vent" /><path d="M302 187 H520" class="vent" /><circle cx="624" cy="180" r="9" class="pwr" /><path :d="G.power" transform="translate(616 172) scale(0.67)" class="pwrg" />
-
-      <!-- the boot flashes: real-looking sticks, plugged into the side -->
-      <g class="item stick" role="button" tabindex="0" aria-label="Main boot flash" data-test="map-flash-main" @click="open('spare')" @keydown.enter="open('spare')" @keydown.space.prevent="open('spare')"><rect x="648" y="80" width="18" height="12" class="conn" /><rect x="654" y="83" width="4" height="2" class="pin" /><rect x="654" y="87" width="4" height="2" class="pin" /><rect x="666" y="74" width="62" height="24" rx="6" class="sbody" /><circle cx="718" cy="86" r="2.6" class="hole" /><text x="692" y="90" class="t s c wh">MOS</text></g>
-      <g v-if="spare.use" class="item stick" role="button" tabindex="0" aria-label="Spare boot flash" data-test="map-flash-spare" @click="open('spare')" @keydown.enter="open('spare')" @keydown.space.prevent="open('spare')"><rect x="648" y="124" width="18" height="12" class="conn" /><rect x="654" y="127" width="4" height="2" class="pin" /><rect x="654" y="131" width="4" height="2" class="pin" /><rect x="666" y="118" width="62" height="24" rx="6" class="sbody" /><circle cx="718" cy="130" r="2.6" class="hole" /><text x="692" y="134" class="t s c wh">SPARE</text><circle cx="728" cy="118" r="8" :class="'bd-' + (spare.badge || 'ok')" /><text x="728" y="122" class="g">{{ GLYPH[spare.badge || 'ok'] }}</text></g>
-      <g v-else class="item stick off" data-test="map-flash-spare-off"><rect x="648" y="124" width="18" height="12" class="conn" /><rect x="666" y="118" width="62" height="24" rx="6" class="sbody" /><text x="697" y="134" class="t s c">no spare</text></g>
-      <path v-if="spare.use" d="M697 98 V116" class="line sync" marker-end="url(#arr)" />
-      <g v-if="boot.use" class="item" role="button" tabindex="0" aria-label="Weekly boot test" data-test="map-boot" @click="open('boot')" @keydown.enter="open('boot')" @keydown.space.prevent="open('boot')"><rect x="520" y="204" width="128" height="20" rx="6" /><text x="530" y="218" class="t s">Boot test</text><circle cx="634" cy="214" r="7" :class="'bd-' + (boot.badge || 'wait')" /><text x="634" y="218" class="g">{{ GLYPH[boot.badge || 'wait'] }}</text></g>
-      <g v-else class="item off" data-test="map-boot-off"><rect x="478" y="204" width="170" height="20" rx="6" /><text x="488" y="218" class="t s">Boot test: not in use</text></g>
-
-      <!-- the pools: mirrored disk pairs; the app data on one, the backup copy on the other -->
-      <g v-for="(p, i) in pools" :key="p.mount" class="item pool" role="button" tabindex="0" :aria-label="p.name + ', ' + p.state" :data-test="'map-pool-' + p.name" @click="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.enter="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.space.prevent="$emit('go', { tab: 'home', path: 'home/disks' })">
-        <rect :x="288 + i * 196" y="236" width="184" :height="cardH" rx="12" :class="p.bad ? 'pbad' : ''" />
-        <text :x="302 + i * 196" y="258" class="t b">{{ p.name }}</text><text :x="302 + i * 196" y="274" class="t s sub">{{ p.profile }} · {{ p.present }}/{{ p.devices }} disks</text>
-        <g v-for="d in p.devices" :key="d"><rect :x="302 + i * 196 + (d - 1) * 78" y="286" width="66" height="30" rx="5" :class="'disk' + (d > p.present ? ' gone' : '')" /><path :d="G.disk" :transform="`translate(${309 + i * 196 + (d - 1) * 78} 291) scale(0.8)`" class="glyph" /><text :x="342 + i * 196 + (d - 1) * 78" y="306" class="t s">{{ d > p.present ? 'missing' : '' }}</text></g>
-        <path v-if="p.devices > 1" :d="`M${335 + i * 196} 322 v8 h78 v-8`" class="mirror" /><text :x="374 + i * 196" y="346" class="t s c sub">mirrored</text>
-        <circle :cx="456 + i * 196" cy="248" r="9" :class="'bd-' + (p.bad ? 'bad' : 'ok')" /><text :x="456 + i * 196" y="252" class="g">{{ p.bad ? '!' : '✓' }}</text>
-      </g>
-      <!-- what lives on each pool: the apps' data, the backup copy, the local media -->
-      <template v-for="(list, i) in chips" :key="'c' + i"><template v-for="(kind, k) in list" :key="kind">
-        <g v-if="kind === 'apps'" class="chipb" aria-hidden="true"><rect :x="302 + i * 196" :y="360 + k * 64" width="156" height="56" rx="8" /><text :x="314 + i * 196" :y="380 + k * 64" class="t s b">Apps' data</text><text :x="314 + i * 196" :y="396 + k * 64" class="t s sub">and the NAS settings</text><text :x="314 + i * 196" :y="410 + k * 64" class="t s sub">live here</text></g>
-        <g v-else-if="kind === 'backup'" class="item" role="button" tabindex="0" aria-label="Backup copy of your apps and settings" data-test="map-local" @click="open('local')" @keydown.enter="open('local')" @keydown.space.prevent="open('local')"><rect :x="302 + i * 196" :y="360 + k * 64" width="156" height="56" rx="8" class="backup" /><text :x="314 + i * 196" :y="380 + k * 64" class="t s b">Backup copy</text><text :x="314 + i * 196" :y="396 + k * 64" class="t s sub">{{ short(local, 24) }}</text><text :x="314 + i * 196" :y="410 + k * 64" class="t s sub">{{ backupFacts }}</text><circle :cx="448 + i * 196" :cy="372 + k * 64" r="8" :class="'bd-' + local.badge" /><text :x="448 + i * 196" :y="376 + k * 64" class="g">{{ GLYPH[local.badge] }}</text></g>
-        <g v-else class="item" role="button" tabindex="0" aria-label="Media library, local copy" data-test="map-media" @click="open('media')" @keydown.enter="open('media')" @keydown.space.prevent="open('media')"><rect :x="302 + i * 196" :y="360 + k * 64" width="156" height="56" rx="8" class="mediac" /><path :d="G.movie" :transform="`translate(${310 + i * 196} ${366 + k * 64}) scale(0.9)`" class="glyph" /><text :x="334 + i * 196" :y="380 + k * 64" class="t s b">Media library</text><text :x="314 + i * 196" :y="396 + k * 64" class="t s sub">{{ short(media, 24) }}</text><text :x="314 + i * 196" :y="410 + k * 64" class="t s sub">{{ media.hereSum }}</text><circle :cx="448 + i * 196" :cy="372 + k * 64" r="8" :class="'bd-' + media.badge" /><text :x="448 + i * 196" :y="376 + k * 64" class="g">{{ GLYPH[media.badge] }}</text></g>
-      </template></template>
-      <path v-if="local.use && appsPool && backupPool && appsPool.i !== backupPool.i" :d="`M${458 + appsPool.i * 196} ${388 + chipK(appsPool.i, 'apps') * 64} H${302 + backupPool.i * 196 - 2}`" :class="'line ' + cls(local)" marker-end="url(#arr)" data-test="line-local" />
-      <g v-if="!media.use" class="item off" data-test="map-media-off"><rect x="288" :y="236 + cardH + 12" width="380" height="50" rx="12" /><path :d="G.movie" :transform="`translate(304 ${236 + cardH + 24}) scale(1.2)`" class="glyph" /><text x="344" :y="236 + cardH + 42" class="t s">Media library: not managed here yet</text></g>
-
-      <!-- the cloud -->
-      <g class="cloudg" aria-hidden="true"><rect x="788" y="64" width="200" height="226" rx="74" /><circle cx="842" cy="92" r="58" /><circle cx="920" cy="76" r="62" /><circle cx="962" cy="140" r="48" /></g>
-      <path :d="G.cloud" transform="translate(800 24) scale(1.1)" class="glyph" /><text x="832" y="42" class="zt">Cloud (off-site)</text>
-      <g v-if="flashcopy.use" class="item" role="button" tabindex="0" aria-label="Off-site copy of the boot flash" data-test="map-flashcopy" @click="open('flashcopy')" @keydown.enter="open('flashcopy')" @keydown.space.prevent="open('flashcopy')"><rect x="798" y="68" width="180" height="46" rx="8" /><text x="810" y="88" class="t s">Boot flash copy</text><text x="810" y="104" class="t s sub">{{ short(flashcopy, 24) }}</text><circle cx="962" cy="80" r="8" :class="'bd-' + flashcopy.badge" /><text x="962" y="84" class="g">{{ GLYPH[flashcopy.badge] }}</text></g>
-      <g v-if="offsite.use" class="item" role="button" tabindex="0" aria-label="Off-site backups" data-test="map-offsite" @click="open('offsite')" @keydown.enter="open('offsite')" @keydown.space.prevent="open('offsite')"><rect x="798" y="130" width="180" height="46" rx="8" /><text x="810" y="150" class="t s">Backups</text><text x="810" y="166" class="t s sub">{{ short(offsite, 24) }}</text><circle cx="962" cy="142" r="8" :class="'bd-' + offsite.badge" /><text x="962" y="146" class="g">{{ GLYPH[offsite.badge] }}</text></g>
-      <g v-if="media.use" class="item" role="button" tabindex="0" aria-label="Media in the cloud" data-test="map-media-cloud" @click="open('media')" @keydown.enter="open('media')" @keydown.space.prevent="open('media')"><rect x="798" y="192" width="180" height="46" rx="8" /><text x="810" y="212" class="t s">Media</text><text x="810" y="228" class="t s sub">{{ media.cloudSum || '' }}</text></g>
-
-      <!-- the lines: what is copied where -->
-      <path d="M244 300 H286" class="line data" marker-end="url(#arr)" data-test="line-data" />
-      <path v-if="flashcopy.use" :class="'line ' + cls(flashcopy)" d="M728 86 H770 V91 H796" marker-end="url(#arr)" data-test="line-flash" />
-      <path v-if="local.use && offsite.use && backupPool" :class="'line ' + cls(offsite)" :d="`M${458 + backupPool.i * 196} ${388 + chipK(backupPool.i, 'backup') * 64} H764 V153 H796`" marker-end="url(#arr)" data-test="line-offsite" />
-      <path v-if="media.use && mediaPool" :class="'line ' + cls(media)" :d="`M${458 + mediaPool.i * 196} ${388 + chipK(mediaPool.i, 'media') * 64} H778 V215 H796`" marker-end="url(#arr)" data-test="line-media" />
-    </svg>
-
-    <!-- a phone: the same picture, drawn tall -->
-    <svg v-else class="map phone" :viewBox="`0 0 360 ${phoneH}`" role="group" aria-label="A map of your NAS: its boot flashes, disks, backups and media library, your apps, and the off-site cloud" data-test="map-svg-phone">
-      <defs><marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
-      <g class="item" role="button" tabindex="0" :aria-label="'Apps, ' + apps.length" data-test="stack-apps" @click="$emit('go', { tab: 'apps' })" @keydown.enter="$emit('go', { tab: 'apps' })" @keydown.space.prevent="$emit('go', { tab: 'apps' })"><rect x="8" y="8" width="344" :height="42 + Math.ceil(Math.min(apps.length, 12) / 3) * 32 + 4" rx="12" /><text x="22" y="30" class="t b">Apps ({{ apps.length }})</text><text x="338" y="30" class="t s sub" text-anchor="end">{{ upCount ? upCount + ' update' + (upCount === 1 ? '' : 's') + ' ready' : 'all up to date' }}</text></g>
-      <g v-for="(a, i) in apps.slice(0, 12)" :key="a.name" class="item" role="button" tabindex="0" :aria-label="a.name" :data-test="'map-app-' + a.name" @click.stop="$emit('app', a.name)" @keydown.enter.stop="$emit('app', a.name)" @keydown.space.prevent.stop="$emit('app', a.name)">
-        <rect :x="18 + (i % 3) * 110" :y="40 + Math.floor(i / 3) * 32" width="104" height="26" rx="13" class="pill" /><text :x="30 + (i % 3) * 110" :y="57 + Math.floor(i / 3) * 32" class="t s">{{ a.name.length > 11 ? a.name.slice(0, 10) + '…' : a.name }}</text>
-        <circle v-if="a.update.available" :cx="94 + (i % 3) * 110" :cy="53 + Math.floor(i / 3) * 32" r="6" class="bd-note" /><circle v-else-if="a.attention" :cx="94 + (i % 3) * 110" :cy="53 + Math.floor(i / 3) * 32" r="6" class="bd-warn" />
-      </g>
-
-      <g :transform="`translate(0 ${shift})`">
-        <path d="M180 56 V84" class="line data" marker-end="url(#arr2)" data-test="line-data" />
-        <g class="zone"><rect x="24" y="88" width="306" :height="pcH + 212 + (media.use ? 0 : 52)" rx="14" /></g><text x="40" y="110" class="zt">Your NAS</text><path :d="G.nas" transform="translate(132 93) scale(0.8)" class="glyph" />
-        <rect x="38" y="120" width="278" height="86" rx="12" class="chassis" />
-        <g v-for="i in 4" :key="i"><rect :x="48 + (i - 1) * 66" y="130" width="58" height="52" rx="5" class="bay" /><rect :x="48 + (i - 1) * 66 + 16" y="170" width="26" height="5" rx="2.5" class="handle" /><circle :cx="48 + (i - 1) * 66 + 9" cy="139" r="2.5" class="led" /></g>
-        <circle cx="296" cy="194" r="6" class="pwr" /><path :d="G.power" transform="translate(290 188) scale(0.5)" class="pwrg" /><path d="M48 192 H140" class="vent" />
-        <!-- sticks plugged into the bottom edge -->
-        <g class="item stick" role="button" tabindex="0" aria-label="Main boot flash" data-test="map-flash-main" @click="open('spare')" @keydown.enter="open('spare')" @keydown.space.prevent="open('spare')"><rect x="62" y="206" width="14" height="10" class="conn" /><rect x="66" y="208" width="2" height="4" class="pin" /><rect x="70" y="208" width="2" height="4" class="pin" /><rect x="50" y="216" width="38" height="46" rx="6" class="sbody" /><circle cx="69" cy="253" r="2.6" class="hole" /><text x="69" y="236" class="t s c wh">MOS</text></g>
-        <g v-if="spare.use" class="item stick" role="button" tabindex="0" aria-label="Spare boot flash" data-test="map-flash-spare" @click="open('spare')" @keydown.enter="open('spare')" @keydown.space.prevent="open('spare')"><rect x="124" y="206" width="14" height="10" class="conn" /><rect x="128" y="208" width="2" height="4" class="pin" /><rect x="132" y="208" width="2" height="4" class="pin" /><rect x="108" y="216" width="46" height="46" rx="6" class="sbody" /><circle cx="131" cy="253" r="2.6" class="hole" /><text x="131" y="236" class="t s c wh">SPARE</text><circle cx="154" cy="216" r="8" :class="'bd-' + (spare.badge || 'ok')" /><text x="154" y="220" class="g">{{ GLYPH[spare.badge || 'ok'] }}</text></g>
-        <g v-else class="item stick off" data-test="map-flash-spare-off"><rect x="124" y="206" width="14" height="10" class="conn" /><rect x="108" y="216" width="46" height="46" rx="6" class="sbody" /><text x="131" y="243" class="t s c">none</text></g>
-        <path v-if="spare.use" d="M90 238 H106" class="line sync" marker-end="url(#arr2)" />
-        <g v-if="boot.use" class="item" role="button" tabindex="0" aria-label="Weekly boot test" data-test="map-boot" @click="open('boot')" @keydown.enter="open('boot')" @keydown.space.prevent="open('boot')"><rect x="186" y="226" width="124" height="22" rx="6" /><text x="196" y="241" class="t s">Boot test</text><circle cx="296" cy="237" r="7" :class="'bd-' + (boot.badge || 'wait')" /><text x="296" y="241" class="g">{{ GLYPH[boot.badge || 'wait'] }}</text></g>
-        <g v-else class="item off" data-test="map-boot-off"><rect x="186" y="226" width="124" height="22" rx="6" /><text x="196" y="241" class="t s">Boot test: off</text></g>
-        <g v-for="(p, i) in pools" :key="p.mount" class="item pool" role="button" tabindex="0" :aria-label="p.name + ', ' + p.state" :data-test="'map-pool-' + p.name" @click="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.enter="$emit('go', { tab: 'home', path: 'home/disks' })" @keydown.space.prevent="$emit('go', { tab: 'home', path: 'home/disks' })">
-          <rect :x="32 + i * 150" y="276" width="140" :height="pcH" rx="10" :class="p.bad ? 'pbad' : ''" />
-          <text :x="42 + i * 150" y="296" class="t b">{{ p.name.replace('_raid1', '') }}</text><text :x="42 + i * 150" y="312" class="t s sub">{{ p.profile }} · {{ p.present }}/{{ p.devices }} disks</text>
-          <g v-for="d in p.devices" :key="d"><rect :x="44 + i * 150 + (d - 1) * 62" y="322" width="54" height="26" rx="5" :class="'disk' + (d > p.present ? ' gone' : '')" /><path :d="G.disk" :transform="`translate(${49 + i * 150 + (d - 1) * 62} 325) scale(0.75)`" class="glyph" /><text :x="86 + i * 150 + (d - 1) * 62" y="339" class="t s c">{{ d > p.present ? '!' : '' }}</text></g>
-          <path v-if="p.devices > 1" :d="`M${71 + i * 150} 352 v8 h62 v-8`" class="mirror" /><text :x="102 + i * 150" y="376" class="t s c sub">mirrored</text>
-          <circle :cx="124 + i * 150" cy="288" r="8" :class="'bd-' + (p.bad ? 'bad' : 'ok')" /><text :x="124 + i * 150" y="292" class="g">{{ p.bad ? '!' : '✓' }}</text>
-        </g>
-        <template v-for="(list, i) in chips" :key="'c' + i"><template v-for="(kind, k) in list" :key="kind">
-          <g v-if="kind === 'apps'" class="chipb" aria-hidden="true"><rect :x="40 + i * 150" :y="390 + k * 68" width="124" height="60" rx="8" /><text :x="50 + i * 150" :y="410 + k * 68" class="t s b">Apps' data</text><text :x="50 + i * 150" :y="426 + k * 68" class="t s sub">and NAS</text><text :x="50 + i * 150" :y="440 + k * 68" class="t s sub">settings</text></g>
-          <g v-else-if="kind === 'backup'" class="item" role="button" tabindex="0" aria-label="Backup copy of your apps and settings" data-test="map-local" @click="open('local')" @keydown.enter="open('local')" @keydown.space.prevent="open('local')"><rect :x="40 + i * 150" :y="390 + k * 68" width="124" height="60" rx="8" class="backup" /><text :x="50 + i * 150" :y="410 + k * 68" class="t s b">Backup copy</text><text :x="50 + i * 150" :y="426 + k * 68" class="t s sub">{{ short(local, 19) }}</text><text :x="50 + i * 150" :y="440 + k * 68" class="t s sub">{{ backupFacts }}</text><circle :cx="154 + i * 150" :cy="400 + k * 68" r="7" :class="'bd-' + local.badge" /><text :x="154 + i * 150" :y="404 + k * 68" class="g">{{ GLYPH[local.badge] }}</text></g>
-          <g v-else class="item" role="button" tabindex="0" aria-label="Media library, local copy" data-test="map-media" @click="open('media')" @keydown.enter="open('media')" @keydown.space.prevent="open('media')"><rect :x="40 + i * 150" :y="390 + k * 68" width="124" height="60" rx="8" class="mediac" /><path :d="G.movie" :transform="`translate(${46 + i * 150} ${394 + k * 68}) scale(0.75)`" class="glyph" /><text :x="68 + i * 150" :y="408 + k * 68" class="t s b">Media</text><text :x="50 + i * 150" :y="426 + k * 68" class="t s sub">{{ short(media, 19) }}</text><text :x="50 + i * 150" :y="440 + k * 68" class="t s sub">{{ media.hereSum }}</text><circle :cx="154 + i * 150" :cy="400 + k * 68" r="7" :class="'bd-' + media.badge" /><text :x="154 + i * 150" :y="404 + k * 68" class="g">{{ GLYPH[media.badge] }}</text></g>
-        </template></template>
-        <path v-if="local.use && appsPool && backupPool && appsPool.i !== backupPool.i" :d="`M${164 + appsPool.i * 150} ${420 + chipK(appsPool.i, 'apps') * 68} H${38 + backupPool.i * 150}`" :class="'line ' + cls(local)" marker-end="url(#arr2)" data-test="line-local" />
-        <g v-if="!media.use" class="item off" data-test="map-media-off"><rect x="38" :y="276 + pcH + 10" width="278" height="40" rx="10" /><path :d="G.movie" :transform="`translate(50 ${276 + pcH + 18}) scale(1)`" class="glyph" /><text x="82" :y="276 + pcH + 35" class="t s">Media library: not managed here</text></g>
-
-        <g :transform="`translate(0 ${cloudDy})`">
-        <g class="cloudg" aria-hidden="true"><rect x="40" y="620" width="260" height="166" rx="60" /><circle cx="100" cy="624" r="48" /><circle cx="182" cy="610" r="58" /><circle cx="252" cy="630" r="44" /></g>
-        <path :d="G.cloud" transform="translate(70 566) scale(1)" class="glyph" /><text x="98" y="584" class="zt">Cloud (off-site)</text>
-        <g v-if="flashcopy.use" class="item" role="button" tabindex="0" aria-label="Off-site copy of the boot flash" data-test="map-flashcopy" @click="open('flashcopy')" @keydown.enter="open('flashcopy')" @keydown.space.prevent="open('flashcopy')"><rect x="52" y="598" width="236" height="44" rx="8" /><text x="64" y="618" class="t s">Boot flash copy</text><text x="64" y="634" class="t s sub">{{ short(flashcopy, 26) }}</text><circle cx="270" cy="610" r="8" :class="'bd-' + flashcopy.badge" /><text x="270" y="614" class="g">{{ GLYPH[flashcopy.badge] }}</text></g>
-        <g v-if="offsite.use" class="item" role="button" tabindex="0" aria-label="Off-site backups" data-test="map-offsite" @click="open('offsite')" @keydown.enter="open('offsite')" @keydown.space.prevent="open('offsite')"><rect x="52" y="650" width="236" height="44" rx="8" /><text x="64" y="670" class="t s">Backups</text><text x="64" y="686" class="t s sub">{{ short(offsite, 26) }}</text><circle cx="270" cy="662" r="8" :class="'bd-' + offsite.badge" /><text x="270" y="666" class="g">{{ GLYPH[offsite.badge] }}</text></g>
-        <g v-if="media.use" class="item" role="button" tabindex="0" aria-label="Media in the cloud" data-test="map-media-cloud" @click="open('media')" @keydown.enter="open('media')" @keydown.space.prevent="open('media')"><rect x="52" y="702" width="236" height="44" rx="8" /><text x="64" y="722" class="t s">Media</text><text x="64" y="738" class="t s sub">{{ media.cloudSum || '' }}</text></g>
-
-        </g>
-        <path v-if="flashcopy.use" :class="'line ' + cls(flashcopy)" :d="`M50 238 H14 V${620 + cloudDy} H50`" marker-end="url(#arr2)" data-test="line-flash" />
-        <path v-if="local.use && offsite.use && backupPool" :class="'line ' + cls(offsite)" :d="`M${164 + backupPool.i * 150} ${420 + chipK(backupPool.i, 'backup') * 68} H340 V${672 + cloudDy} H290`" marker-end="url(#arr2)" data-test="line-offsite" />
-        <path v-if="media.use && mediaPool" :class="'line ' + cls(media)" :d="`M${164 + mediaPool.i * 150} ${420 + chipK(mediaPool.i, 'media') * 68} H350 V${724 + cloudDy} H290`" marker-end="url(#arr2)" data-test="line-media" />
-      </g>
-    </svg>
+      <!-- where each thing is kept: live, a copy at home, a copy off-site -->
+      <div class="flows">
+        <template v-if="!compact"><div class="col-h">Live on the NAS</div><div /><div class="col-h">Copy at home</div><div /><div class="col-h"><v-icon size="18">mdi-cloud-outline</v-icon> Copy off-site, in the cloud</div></template>
+        <div v-for="lane in lanes" :key="lane.id" class="lane">
+          <h4 v-if="compact" class="lane-h">{{ lane.title }}</h4>
+          <template v-for="(n, k) in lane.nodes" :key="k">
+            <button v-if="n.line" type="button" class="line" :class="[n.cls, { span: n.span }]" :data-test="n.test" :title="'Change how often this runs'" @click="$emit('go', { tab: 'settings', path: 'settings/schedule' })"><span>{{ n.label }}</span></button>
+            <div v-else class="stack">
+              <div class="node" :class="[n.badge && 'b-' + n.badge, { off: n.off, cloud: n.cloud }]">
+                <button type="button" class="main" :title="n.hover" :data-test="n.test" @click="$emit('go', n.link)">
+                  <v-icon class="ic" size="24">{{ n.icon }}</v-icon>
+                  <span class="body"><strong>{{ n.title }}</strong><span v-if="n.state" class="state">{{ n.state }}</span></span>
+                </button>
+                <span class="side">
+                  <v-icon v-if="n.badge && n.badge !== 'note'" class="mk" size="18" :color="BADGE[n.badge].color" :title="BADGE[n.badge].text" :aria-label="BADGE[n.badge].text">{{ n.badge === 'ok' ? 'mdi-check-circle' : BADGE[n.badge].icon }}</v-icon>
+                  <button type="button" class="info" :aria-label="'About ' + n.title" :data-test="n.test + '-info'" @click="sheet = n.info"><v-icon size="18">mdi-information-outline</v-icon></button>
+                </span>
+              </div>
+              <button v-if="n.test2" type="button" class="extra item" :class="{ off: !boot.use }" :data-test="n.test2" @click="$emit('go', { tab: 'settings', path: 'settings/flash' })"><v-icon size="15">mdi-restart</v-icon>{{ bootText }}</button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
 
     <TileSheet :tile="sheet" @close="sheet = null" @go="go" @hide="$emit('hide', $event)" />
     <v-btn size="x-small" variant="text" class="mt-2" prepend-icon="mdi-format-list-bulleted" data-test="map-list-btn" @click="list = !list">{{ list ? 'Hide the list' : 'Show the map as a list' }}</v-btn>
-    <ul v-if="list" class="pl-5 text-body-2" data-test="map-list"><li v-for="t in tiles" :key="t.id">{{ t.label }}: {{ t.use ? BADGE[t.badge].text : 'not in use' }}</li><li v-for="p in pools" :key="p.mount">{{ p.name }}: {{ p.bad ? 'problem' : `${p.present} of ${p.devices} disks, ${p.profile}` }}</li></ul>
+    <ul v-if="list" class="pl-5 text-body-2" data-test="map-list"><li v-for="t in tiles" :key="t.id">{{ t.label }}: {{ t.use ? BADGE[t.badge].text : t.id === 'boot' ? 'not scheduled' : 'not in use' }}</li><li v-for="p in groups" :key="p.key">{{ p.label }}: {{ p.fitted }} of {{ p.total }} disks, {{ p.level === 'ok' ? p.word : 'problem: ' + p.word }}</li></ul>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, reactive, computed } from 'vue';
 import TileSheet from './TileSheet.vue';
+import DriveTray from './DriveTray.vue';
+import { diskGroups, scale, nice, diskFacts, LEVEL } from '../lib/disks.js';
 import { BADGE } from '../lib/badges.js';
-import { G } from '../lib/glyphs.js';
+import { ago } from '../status.js';
 import { fmtMediaBytes } from '../lib/media.js';
 
 const props = defineProps({ tiles: Array, status: Object, apps: { type: Array, default: () => [] }, compact: Boolean });
 const emit = defineEmits(['go', 'app', 'hide']);
 const sheet = ref(null); const list = ref(false);
-const GLYPH = { ok: '✓', run: '⟳', wait: '…', you: '☺', note: 'i', warn: '!', bad: '!' };
 const tile = (id) => (props.tiles || []).find((t) => t.id === id) || { use: false, badge: null, lines: [], tested: 'none', sum: '' };
 const spare = computed(() => tile('spare')); const boot = computed(() => tile('boot')); const local = computed(() => tile('local'));
 const offsite = computed(() => tile('offsite')); const flashcopy = computed(() => tile('flashcopy')); const media = computed(() => tile('media'));
 const shownApps = computed(() => props.apps.slice(0, 11));
 const upCount = computed(() => props.apps.filter((a) => a.update.available).length);
-const shift = computed(() => Math.ceil(Math.min(props.apps.length, 12) / 3) * 32 + 8);
-const pools = computed(() => {
-  const dp = (props.status && props.status.readiness && props.status.readiness.disks && props.status.readiness.disks.pools) || [];
-  const sp = (props.status && props.status.snapshots && props.status.snapshots.summary && props.status.snapshots.summary.pools) || [];
-  return dp.slice(0, 2).map((p) => { const x = sp.find((q) => q.mount === p.mount) || {}; return { mount: p.mount, name: p.mount.split('/').pop(), devices: Math.min(p.devices, 4), present: p.present, profile: p.data_profile || '', bad: p.missing > 0 || p.present < p.devices || (x.device_errors || 0) > 0 || /^(single|raid0)$/i.test(p.data_profile || ''), state: p.missing ? 'missing a disk' : 'ok' }; });
-});
+const groups = computed(() => diskGroups(props.status));
+const size = computed(() => scale(groups.value));
+const opened = reactive({});
+// in the summary only the disks that need looking at are drawn, until the pool is opened
+const shown = (g) => (size.value !== 'summary' || opened[g.key] ? g.disks : g.disks.filter((d) => d.level !== 'ok'));
+const trayOf = () => (size.value === 'full' ? 'full' : 'mini');
+const counts = (g) => ['ok', 'warn', 'bad', 'unknown'].map((l) => { const n = g.disks.filter((d) => d.level === l).length; return n ? `${n} ${{ ok: 'healthy', warn: 'to watch', bad: 'failing', unknown: 'unknown' }[l]}` : ''; }).filter(Boolean).join(', ');
+const poolTitle = (g) => [g.profile, `${g.fitted} of ${g.total} disks`, g.word, g.free != null ? `${g.free}% free` : ''].filter(Boolean).join(' · ');
+const checked = computed(() => { const t = props.status && props.status.readiness && props.status.readiness.disks && props.status.readiness.disks.checked; return t ? ago(t, props.status.now) : ''; });
+function openDisk(d, g) {
+  sheet.value = { id: 'disk', icon: 'mdi-harddisk', label: `${d.dev.split('/').pop()} in ${g.label}`, use: true, badge: { ok: 'ok', warn: 'warn', bad: 'bad' }[d.level] || null,
+    lines: [diskFacts(d), d.serial ? `Serial number ${d.serial}` : '', d.role === 'parity' ? 'A parity disk: it holds what is needed to rebuild a failed one.' : '', d.problem || LEVEL[d.level || 'unknown']].filter(Boolean), link: { tab: 'home', path: 'home/disks' } };
+}
+const pools = computed(() => groups.value.filter((g) => g.name).map((g) => ({ name: g.name, mount: g.path })));
 // which pool holds the apps' data, and which holds the local backup copy (from the folders they are in)
 const under = (path, mount) => !!path && (path === mount || path.startsWith(`${mount}/`));
 const appsPool = computed(() => {
@@ -153,71 +111,151 @@ const mediaPool = computed(() => {
   const path = (props.status && props.status.media && props.status.media.health && props.status.media.health.staging && props.status.media.health.staging.path) || '';
   const i = pools.value.findIndex((p) => under(path, p.mount)); return i >= 0 ? { i } : (pools.value.length ? { i: pools.value.length - 1 } : null);
 });
-// what is drawn inside each pool: apps' data, the backup copy, the local media
-const chips = computed(() => pools.value.map((p, i) => {
-  const c = []; if (appsPool.value && appsPool.value.i === i) c.push('apps'); if (local.value.use && backupPool.value && backupPool.value.i === i) c.push('backup'); if (media.value.use && mediaPool.value && mediaPool.value.i === i) c.push('media'); return c;
-}));
-const chipK = (i, kind) => Math.max(0, (chips.value[i] || []).indexOf(kind));
-const maxChips = computed(() => Math.max(1, ...chips.value.map((c) => c.length)));
-const cardH = computed(() => 128 + maxChips.value * 64);
-const wideH = computed(() => Math.max(560, 236 + cardH.value + 74));
-const pcH = computed(() => 114 + maxChips.value * 68 + 8);
-const cloudDy = computed(() => pcH.value + (media.value.use ? 0 : 52) - 262);
-const phoneH = computed(() => 800 + shift.value + cloudDy.value);
 const backupFacts = computed(() => {
   const r = props.status && props.status.backup && props.status.backup.destinations; const l = r && Object.entries(r).find(([id]) => ((props.status.destinations || []).find((d) => d.id === id) || {}).role === 'local');
   const st = l && l[1].stats; return st && st.size_bytes ? `${fmtMediaBytes(st.size_bytes)} · ${st.snapshots} points` : '';
 });
-const short = (t, n = 30) => { const x = (t.sum || (t.lines && t.lines[0]) || '').replace(/\s+/g, ' '); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
-// a line carries the state of the copy it shows: solid = last copy fine, moving dashes = copying now, broken = failed
-const cls = (t) => ({ ok: 'ok', run: 'run', wait: 'wait', note: 'note', warn: 'warn', bad: 'bad' }[t.badge] || 'wait');
-function open(id) { sheet.value = { ...tile(id), id }; }
+// how often a copy runs, in a word, from its schedule
+const every = (key) => {
+  const f = String((props.status && props.status.schedule && props.status.schedule[key]) || '').split(/\s+/);
+  if (f.length !== 5) return '';
+  if (f[2] !== '*') return 'monthly';
+  if (f[4] !== '*') return 'weekly';
+  return /^\d+$/.test(f[1]) ? (+f[1] < 7 ? 'nightly' : 'daily') : 'hourly';
+};
+// a connector carries the state of the copy it leads to: solid = last copy fine, moving = copying now, broken = failed
+const cls = (t) => (t.use ? t.badge || 'wait' : 'off');
+const word = (t, label) => (!t.use ? 'not set up' : t.badge === 'run' ? 'copying now' : t.badge === 'bad' || t.badge === 'warn' ? 'check this' : label);
+const onPool = (p) => (p && pools.value[p.i] ? `On ${nice(pools.value[p.i].name)}` : '');
+// every box opens the page where that thing is set up; its (i) button holds the detail that is not written on it
+const PAGE = { sources: { tab: 'settings', path: 'settings/sources' }, places: { tab: 'settings', path: 'settings/places' }, media: { tab: 'media', path: 'media' }, flash: { tab: 'home', path: 'home/flash' }, flashSet: { tab: 'settings', path: 'settings/flash' } };
+const node = (o) => ({ ...o, hover: [o.title, o.state, o.more].filter(Boolean).join(' · ') });
+// a place a copy can be: in use (with its state) or not set up
+const place = (t, id, o) => node({ ...o, badge: t.use ? t.badge : null, state: t.use ? t.sum || (t.badge && BADGE[t.badge].text) : 'Not set up', more: t.use ? o.more : '', off: !t.use,
+  info: { ...tile(id), id, lines: [o.more, ...(tile(id).lines || [])].filter(Boolean), link: tile(id).link || o.link } });
+const about = (o) => ({ id: o.test, icon: o.icon, label: o.title, use: true, badge: o.badge || null, lines: o.lines, link: o.link });
+const fromMain = computed(() => !!(props.status && props.status.flash && props.status.flash.boot && props.status.flash.boot.running_from_backup));
+const bootText = computed(() => {
+  if (boot.value.use) return `Boot test: ${BADGE[boot.value.badge || 'wait'].text.toLowerCase()}`;
+  const t = props.status && props.status.boot_test;
+  return t && t.result === 'ok' ? `Boot test passed ${ago(t.finished, props.status.now)}, not scheduled` : 'Boot test: not scheduled';
+});
+const lanes = computed(() => {
+  const live = { icon: 'mdi-database-outline', title: "Apps' data and NAS settings", state: onPool(appsPool.value), more: `${props.apps.length} apps`, test: 'map-live', link: PAGE.sources };
+  const apps = { id: 'apps', title: 'Apps and settings', nodes: [
+    node({ ...live, info: about({ ...live, lines: [`${props.apps.length} apps and the NAS settings live here, ${onPool(appsPool.value).toLowerCase() || 'on this NAS'}.`, 'This is what the backups copy.'] }) }),
+    { line: true, cls: cls(local.value), label: word(local.value, every('backup')), test: local.value.use ? 'line-local' : undefined },
+    place(local.value, 'local', { icon: 'mdi-harddisk', title: 'Backup copy', more: [onPool(backupPool.value), backupFacts.value].filter(Boolean).join(' · '), test: 'map-local', link: PAGE.places }),
+    { line: true, cls: cls(offsite.value), label: word(offsite.value, every('backup')), test: offsite.value.use ? 'line-offsite' : undefined },
+    place(offsite.value, 'offsite', { icon: 'mdi-cloud-outline', cloud: true, title: 'Off-site backup', more: 'Encrypted', test: 'map-offsite', link: PAGE.places }),
+  ] };
+  const m = media.value;
+  const mediaInfo = { ...tile('media'), id: 'media', link: PAGE.media };
+  const here = [m.hereSum, onPool(mediaPool.value)].filter(Boolean).join(' · ');
+  const lib = { id: 'media', title: 'Media', nodes: m.use ? [
+    node({ icon: 'mdi-movie-open-outline', title: 'Media library', state: m.sum, more: here, badge: m.badge, test: 'map-media', link: PAGE.media, info: { ...mediaInfo, lines: [here, ...(mediaInfo.lines || [])].filter(Boolean) } }),
+    { line: true, span: true, cls: cls(m), label: word(m, `straight to the cloud${every('media_sync') ? `, ${every('media_sync')}` : ''}`), test: 'line-media' },
+    node({ icon: 'mdi-cloud-outline', cloud: true, title: 'Media in the cloud', state: m.cloudSum, test: 'map-media-cloud', link: PAGE.media, info: mediaInfo }),
+  ] : [node({ icon: 'mdi-movie-open-outline', title: 'Media library', state: 'Not managed here yet', off: true, test: 'map-media-off', link: PAGE.media, info: mediaInfo })] };
+  const sp = spare.value; const fc = flashcopy.value;
+  const main = { icon: 'mdi-usb-flash-drive-outline', title: 'Boot flash', state: fromMain.value ? 'NOT in use' : 'The NAS starts from it', badge: fromMain.value ? 'bad' : 'ok', test: 'map-flash-main', link: PAGE.flash };
+  const flash = { id: 'flash', title: 'Boot flash', nodes: [
+    node({ ...main, info: about({ ...main, lines: [fromMain.value ? 'The NAS is running from the spare: the main USB stick did not start it.' : 'The USB stick “MOS” holds the system and its settings, and the NAS starts from it.'] }) }),
+    { line: true, cls: cls(sp), label: word(sp, every('flash_sync')), test: sp.use ? 'line-spare' : undefined },
+    { ...place(sp, 'spare', { icon: 'mdi-usb-flash-drive-outline', title: 'Spare boot flash', more: fromMain.value ? 'The NAS is running from this one' : sp.badge === 'ok' ? 'Ready to take over' : 'May be out of date', test: sp.use ? 'map-flash-spare' : 'map-flash-spare-off', link: PAGE.flashSet }), test2: boot.value.use ? 'map-boot' : 'map-boot-off' },
+    { line: true, cls: cls(fc), label: word(fc, every('flash_bundle')), test: fc.use ? 'line-flash' : undefined },
+    place(fc, 'flashcopy', { icon: 'mdi-cloud-lock-outline', cloud: true, title: 'Boot flash copy', more: 'Encrypted', test: 'map-flashcopy', link: PAGE.flashSet }),
+  ] };
+  return [apps, lib, flash];
+});
 function go(l) { sheet.value = null; emit('go', l); }
 </script>
 
 <style scoped>
-.map { width: 100%; height: auto; display: block; color: rgb(var(--v-theme-on-surface)); font-family: inherit; }
-.zone rect { fill: rgba(var(--v-theme-on-surface), 0.05); stroke: rgba(var(--v-border-color), 0.6); stroke-width: 1.5; }
-.zt { font-size: 15px; font-weight: 600; fill: currentColor; }
-.glyph { fill: currentColor; opacity: 0.8; }
-.chassis { fill: rgba(var(--v-theme-on-surface), 0.14); stroke: rgba(var(--v-border-color), 0.9); stroke-width: 2; }
-.bay { fill: rgba(var(--v-theme-on-surface), 0.1); stroke: rgba(var(--v-border-color), 0.7); }
-.handle { fill: rgba(var(--v-theme-on-surface), 0.35); }
-.vent { stroke: rgba(var(--v-border-color), 0.8); stroke-width: 2; stroke-linecap: round; fill: none; }
-.led { fill: rgb(var(--v-theme-success)); }
-.pwr { fill: none; stroke: rgba(var(--v-border-color), 0.9); stroke-width: 1.5; } .pwrg { fill: currentColor; opacity: 0.7; }
-.item rect, .pool rect { fill: rgb(var(--v-theme-surface)); stroke: rgba(var(--v-border-color), 0.7); stroke-width: 1.5; cursor: pointer; }
-.item { cursor: pointer; outline: none; }
-.item:hover rect, .item:focus-visible rect { stroke: rgb(var(--v-theme-primary)); stroke-width: 2.5; }
-.item.off rect { stroke-dasharray: 4 3; fill: transparent; opacity: 0.6; }
-.item.off text { opacity: 0.6; }
-.stick .sbody { fill: rgb(var(--v-theme-primary)); stroke: none; }
-.stick .conn { fill: #cfd3d8; stroke: #8a9099; stroke-width: 1; }
-.stick .pin { fill: #5b6068; stroke: none; }
-.stick .hole { fill: rgb(var(--v-theme-surface)); }
-.stick.off .sbody { fill: transparent; stroke: rgba(var(--v-border-color), 0.7); stroke-dasharray: 4 3; }
-.wh { fill: #fff; }
-.pool rect.pbad { stroke: rgb(var(--v-theme-error)); stroke-width: 2.5; }
-.disk { fill: rgba(var(--v-theme-on-surface), 0.14) !important; stroke: rgba(var(--v-border-color), 0.7); }
-.disk.gone { stroke: rgb(var(--v-theme-error)) !important; stroke-dasharray: 4 3; fill: transparent !important; }
-.mirror { fill: none; stroke: rgba(var(--v-border-color), 1); stroke-width: 2; }
-.chipb rect { fill: rgba(var(--v-theme-primary), 0.14); stroke: rgba(var(--v-theme-primary), 0.6); stroke-width: 1.5; }
-.item rect.mediac { fill: rgba(var(--v-theme-info), 0.12); stroke: rgb(var(--v-theme-info)); }
-.item rect.backup { fill: rgba(var(--v-theme-success), 0.16); stroke: rgb(var(--v-theme-success)); }
-.t { font-size: 14px; fill: currentColor; } .t.s { font-size: 12px; } .t.b { font-weight: 600; } .t.c { text-anchor: middle; } .sub { opacity: 0.78; }
-.g { font-size: 11px; font-weight: 700; text-anchor: middle; fill: #fff; }
-.pill { fill: rgb(var(--v-theme-surface)); }
-.cloudg { fill: rgb(var(--v-theme-on-surface)); opacity: 0.16; }
-.phone { max-width: 420px; margin: 0 auto; }
-.line { fill: none; stroke-width: 2.5; color: rgba(var(--v-border-color), 1); stroke: currentColor; }
-.line.data { stroke-dasharray: 2 5; }
-.line.ok { color: rgb(var(--v-theme-success)); } .line.note { color: rgb(var(--v-theme-info)); } .line.warn { color: rgb(var(--v-theme-warning)); }
-.line.bad { color: rgb(var(--v-theme-error)); stroke-dasharray: 10 8; } .line.wait { stroke-dasharray: 6 6; }
-.line.run { color: rgb(var(--v-theme-primary)); stroke-dasharray: 8 6; animation: flow 1s linear infinite; }
-.line.sync { color: rgb(var(--v-theme-primary)); stroke-dasharray: 3 3; }
-@keyframes flow { to { stroke-dashoffset: -28; } }
-@media (prefers-reduced-motion: reduce) { .line.run { animation: none; } }
-.bd-ok { fill: rgb(var(--v-theme-success)); } .bd-run { fill: rgb(var(--v-theme-primary)); }
-.bd-note { fill: rgb(var(--v-theme-info)); } .bd-warn { fill: rgb(var(--v-theme-warning)); }
-.bd-bad { fill: rgb(var(--v-theme-error)); } .bd-wait, .bd-you { fill: #757575; }
+.map { display: flex; flex-direction: column; gap: 20px; }
+button { font: inherit; color: inherit; background: none; text-align: left; cursor: pointer; }
+.sub { font-size: 12.5px; opacity: 0.78; }
+.hd { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 15px; }
+.item:hover, .item:focus-visible { border-color: rgb(var(--v-theme-primary)) !important; outline: none; }
+.item:focus-visible { box-shadow: 0 0 0 2px rgb(var(--v-theme-primary)); }
+
+.top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: stretch; }
+.top.many { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.nasbox { display: flex; flex-direction: column; min-width: 0; }
+.enclosure { display: flex; flex-wrap: wrap; gap: 12px; flex: 1; padding: 14px; border: 2px solid rgba(var(--v-theme-on-surface), 0.35); border-radius: 16px; background: rgba(var(--v-theme-on-surface), 0.06); }
+.pool { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding: 12px 8px 6px; border: 1.5px solid rgba(var(--v-theme-on-surface), 0.14); border-radius: 10px; background: rgb(var(--v-theme-surface)); }
+.pool.warn { border-color: rgb(var(--v-theme-warning)); } .pool.bad { border-color: rgb(var(--v-theme-error)); }
+.trays { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pname { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; padding: 2px 8px; border: 1px solid transparent; border-radius: 8px; }
+.more { font-size: 12.5px; text-align: center; padding: 4px 8px; border: 1px solid rgba(var(--v-theme-on-surface), 0.22); border-radius: 8px; }
+.health { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.health.is-ok .v-icon { color: rgb(var(--v-theme-success)); } .health.is-bad { color: rgb(var(--v-theme-error)); font-weight: 600; } .health.is-warn .v-icon { color: rgb(var(--v-theme-warning)); }
+.feet { display: flex; justify-content: space-between; padding: 0 26px; }
+.feet i { width: 34px; height: 6px; border-radius: 0 0 5px 5px; background: rgba(var(--v-theme-on-surface), 0.35); }
+
+.appsbox { min-width: 0; }
+.apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.app { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid rgba(var(--v-theme-on-surface), 0.2); border-radius: 8px; font-size: 13.5px; }
+.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; }
+.bd-note { background: rgb(var(--v-theme-info)); } .bd-warn { background: rgb(var(--v-theme-warning)); color: #000; }
+
+/* five columns: place, arrow, place, arrow, place. Rows line up because it is one grid. */
+.flows { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr) 84px minmax(0, 1fr); row-gap: 12px; align-items: stretch; }
+.lane { display: contents; }
+.col-h { font-size: 13px; font-weight: 600; opacity: 0.8; padding: 0 2px; display: flex; align-items: center; gap: 6px; }
+.stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.node { flex: 1; display: flex; align-items: stretch; width: 100%; border: 1.5px solid rgba(var(--v-theme-on-surface), 0.22); border-radius: 10px; background: rgb(var(--v-theme-surface)); }
+.node:hover { border-color: rgb(var(--v-theme-primary)); }
+.node.cloud { background: rgba(var(--v-theme-info), 0.09); }
+.node.off { border-style: dashed; opacity: 0.65; }
+.node.b-warn { border-color: rgb(var(--v-theme-warning)); background: rgba(var(--v-theme-warning), 0.1); }
+.node.b-bad { border-color: rgb(var(--v-theme-error)); background: rgba(var(--v-theme-error), 0.1); }
+.main { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 4px 12px 12px; border: 0; border-radius: 10px; }
+.main:focus-visible, .info:focus-visible, .line:focus-visible { outline: 2px solid rgb(var(--v-theme-primary)); }
+.side { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 4px 4px 0; gap: 4px; }
+.info { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; opacity: 0.7; }
+.side .info { margin-top: auto; }
+.phone .side .info { margin-top: 0; }
+.info:hover { opacity: 1; background: rgba(var(--v-theme-on-surface), 0.08); }
+.ic { opacity: 0.85; flex: 0 0 auto; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+.body strong { font-size: 14.5px; } .state { font-size: 13.5px; }
+.extra { display: flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 32px; font-size: 12.5px; border: 1px solid rgba(var(--v-theme-on-surface), 0.22); border-radius: 8px; }
+.extra.off { border-style: dashed; }
+
+.line { position: relative; align-self: stretch; min-height: 40px; border: 0; padding: 0; width: 100%; color: rgba(var(--v-theme-on-surface), 0.45); }
+.line.span { grid-column: span 3; }
+.line::before { content: ''; position: absolute; left: 4px; right: 10px; top: 50%; border-top: 2.5px solid currentColor; }
+.line::after { content: ''; position: absolute; right: 3px; top: 50%; margin-top: -4.75px; border: 6px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
+.line span { position: absolute; left: 0; right: 4px; bottom: calc(50% + 6px); text-align: center; font-size: 12px; line-height: 1.25; color: rgb(var(--v-theme-on-surface)); opacity: 0.85; }
+.line.ok { color: rgb(var(--v-theme-success)); } .line.note { color: rgb(var(--v-theme-info)); }
+.line.warn { color: rgb(var(--v-theme-warning)); } .line.bad { color: rgb(var(--v-theme-error)); }
+.line.bad::before, .line.wait::before, .line.off::before { border-top-style: dashed; }
+.line.run { color: rgb(var(--v-theme-primary)); }
+.line.run::before { border: 0; height: 3px; margin-top: -1.5px; background: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 14px); animation: flow 1s linear infinite; }
+@keyframes flow { to { background-position-x: 28px; } }
+
+/* a phone: the same three places, read downwards */
+.phone { gap: 14px; max-width: 460px; margin: 0 auto; }
+.phone .top { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.phone .enclosure { gap: 8px; padding: 10px; }
+.phone .pool { flex-basis: 130px; padding: 10px 6px 4px; }
+.phone .apps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.phone .app { min-height: 32px; padding: 4px 8px; font-size: 12.5px; }
+.phone .dot { width: 14px; height: 14px; font-size: 9.5px; }
+.phone .main { padding: 8px 4px 8px 10px; }
+.phone .side { flex-direction: row; align-items: center; padding: 0 4px 0 0; }
+.phone .hd { margin-bottom: 8px; }
+.phone .flows { display: flex; flex-direction: column; gap: 14px; }
+.phone .lane { display: flex; flex-direction: column; }
+.lane-h { margin: 0 0 6px; }
+.phone .line { min-height: 26px; }
+.phone .line::before { left: 23px; right: auto; top: 2px; bottom: 8px; border-top: 0; border-left: 2.5px solid currentColor; }
+.phone .line::after { left: 18.5px; right: auto; top: auto; bottom: 1px; margin: 0; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; }
+.phone .line span { left: 40px; right: 0; bottom: auto; top: 50%; transform: translateY(-50%); text-align: left; }
+.phone .line.bad::before, .phone .line.wait::before, .phone .line.off::before { border-left-style: dashed; }
+.phone .line.run::before { border: 0; width: 3px; height: auto; left: 23px; margin: 0; background: repeating-linear-gradient(180deg, currentColor 0 8px, transparent 8px 14px); animation: flowv 1s linear infinite; }
+@keyframes flowv { to { background-position-y: 28px; } }
+@media (prefers-reduced-motion: reduce) { .line.run::before { animation: none !important; } }
 </style>

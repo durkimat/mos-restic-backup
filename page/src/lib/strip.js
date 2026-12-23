@@ -3,6 +3,7 @@
 // greyed out and carry no status at all. The order never changes, so people learn where things are.
 import { destinationRows, snapshotHealth, ago } from '../status.js';
 import { tests } from './health.js';
+import { diskGroups } from './disks.js';
 import { MODES, moverState, mediaIssues, fmtMediaBytes } from './media.js';
 
 const HOUR = 3.6e6; const DAY = 864e5;
@@ -73,12 +74,14 @@ export function buildStrip(s, extra = {}) {
       lines: f.media ? [`${MODES[mode].title}.`, totals ? `${fmtMediaBytes(totals.l)} here, ${fmtMediaBytes(totals.c)} in the cloud.` : 'Sizes are measured by the weekly check.', `The mover: ${mv.title}${mv.detail ? `. ${mv.detail}` : ''}`, ...is.map((i) => i.why), ...byId('media').map((t) => testLine(t, s))] : ['Your media library (local disks plus the cloud, joined as one) is not managed here yet.'],
       link: { tab: 'media', path: 'media' }, off: 'Set up the media library' });
   }
-  // 6 mirrored disks
-  const dp = (s.readiness && s.readiness.disks && s.readiness.disks.pools) || []; const smart = (s.readiness && s.readiness.disks && s.readiness.disks.smart) || [];
-  const diskBad = dp.some((p) => p.missing > 0 || p.present < p.devices || /^(single|raid0)$/i.test(p.data_profile || '')) || (((s.snapshots && s.snapshots.summary && s.snapshots.summary.pools) || []).some((p) => p.device_errors > 0));
-  const diskWarn = smart.some((d) => !d.ok);
-  add({ id: 'disks', label: 'Mirrored disks', icon: 'mdi-harddisk', use: dp.length > 0, badge: dp.length ? (diskBad ? 'bad' : diskWarn ? 'warn' : 'ok') : null, tested: testedMark(byId('disks')),
-    lines: dp.length ? [`${dp.length} pool${dp.length === 1 ? '' : 's'}, ${dp.reduce((n, p) => n + p.devices, 0)} disks: ${dp.map((p) => `${p.mount.split('/').pop()} ${p.present}/${p.devices} (${p.data_profile})`).join(', ')}.`, ...smart.filter((d) => !d.ok).map((d) => `${d.model || d.dev}: ${d.problem}`), ...byId('disks').map((t) => testLine(t, s))] : ['No disk information yet.'], link: { tab: 'home', path: 'home/disks' } });
+  // 6 the disks, each with its own state (the same facts the picture draws)
+  const groups = diskGroups(s); const every = groups.flatMap((g) => g.disks); const total = groups.reduce((n, g) => n + g.total, 0);
+  // before the first disk check of this version the SMART list is not tied to a pool, so it is read on its own
+  const rd = (s.readiness && s.readiness.disks) || {}; const loose = rd.all ? [] : (rd.smart || []).filter((d) => !d.ok);
+  const worst = groups.some((g) => g.level === 'bad') ? 'bad' : loose.length || groups.some((g) => g.level === 'warn') ? 'warn' : 'ok';
+  const troubled = every.filter((d) => d.level === 'bad' || d.level === 'warn').length + groups.reduce((n, g) => n + g.missing, 0);
+  add({ id: 'disks', label: 'Disks', icon: 'mdi-harddisk', use: total > 0, badge: total ? worst : null, tested: testedMark(byId('disks')), count: troubled, groups: total ? groups : null,
+    lines: total ? [...groups.map((g) => `${g.label}: ${g.fitted} of ${g.total} disk${g.total === 1 ? '' : 's'}${g.word ? `, ${g.word}` : ''}${g.free != null ? `, ${g.free}% free` : ''}.`), ...every.filter((d) => d.level === 'bad' || d.level === 'warn').map((d) => `${d.dev.split('/').pop()} (${d.model}): ${d.problem}`), ...loose.map((d) => `${d.model || d.dev}: ${d.problem}`), ...byId('disks').map((t) => testLine(t, s))] : ['No disk information yet.'], link: { tab: 'home', path: 'home/disks' } });
   // 6 spare boot flash
   const sy = s.flash && s.flash.sync; const syBad = f.second_flash && (!sy || sy.result !== 'ok' || age(sy.finished, now) > 48 * HOUR);
   add({ id: 'spare', label: 'Spare boot flash', icon: 'mdi-usb-flash-drive-outline', sum: sy && sy.finished ? `Synced ${ago(sy.finished, s.now)}` : 'Not synced yet', use: !!f.second_flash, badge: f.second_flash ? (s.flash && s.flash.boot && s.flash.boot.running_from_backup ? 'bad' : syBad ? 'warn' : 'ok') : null, tested: testedMark(byId('compare')),
