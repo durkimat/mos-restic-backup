@@ -1,3 +1,4 @@
+import { tests as healthTests } from '../src/lib/health.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createVuetify } from 'vuetify';
@@ -137,6 +138,13 @@ describe('system map', () => {
   });
 });
 
+describe('disk check date', () => {
+  it('says when the pool checked longest ago was checked, never "never" for one that has been', () => {
+    const now = Date.parse('2026-12-23T12:00:00Z'); const pool = (h) => ({ scrub: { started_epoch: now / 1000 - h * 3600, summary: 'no errors found' } });
+    const t = healthTests({ now: new Date(now).toISOString(), features: { snapshots: true }, snapshots: { summary: { pools: [pool(8), pool(30)] } } }).find((x) => x.id === 'disks');
+    expect(t.state).toBe('passed'); expect(t.finished).toBe(new Date(now - 30 * 3.6e6).toISOString());
+  });
+});
 describe('Home view', () => {
   it('shows what is protected as a list, tiles or a picture, and remembers the choice', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();

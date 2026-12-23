@@ -107,6 +107,9 @@ export function tests(s) {
     const sc = pools.map((p) => scrubInfo(p, now));
     const failed = sc.find((x) => x.errors);
     const t = failed ? { state: 'failed', message: failed.text } : sc.length && sc.every((x) => x.last == null) ? { state: 'notyet' } : sc.some((x) => x.overdue) ? { state: 'due' } : sc.length ? { state: 'passed' } : { state: 'notyet' };
+    // as old as the pool checked longest ago, so that "tested" can say when
+    const lasts = sc.map((x) => x.last).filter((x) => x != null);
+    if (lasts.length) t.finished = new Date(Math.min(...lasts)).toISOString();
     add('disks', 'Disk check (scrub)', 'set in MOS', t);
   }
   add('kit', 'Password kept outside the NAS', 'when you choose', testState(s && s.kit, null, now));

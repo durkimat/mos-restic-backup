@@ -33,6 +33,7 @@
     <!-- disks and pools -->
     <template v-else-if="kind === 'disks'">
       <p class="text-body-2 mb-3">Each disk is listed under the pool it belongs to. A mirrored pool keeps working if one of its disks fails.<span v-if="checked" class="text-caption d-block">Disks checked {{ checked }}; their health is read every 10 minutes.</span></p>
+      <p v-if="!pools.length" class="text-body-2 mb-3" data-test="no-pools">No disk readings yet. They are taken every 10 minutes once the plugin is running.</p>
       <v-card v-for="p in pools" :key="p.key" class="pa-4 mb-3" data-test="pool">
         <div class="d-flex align-center flex-wrap mb-1" style="gap: 4px 8px"><v-icon>mdi-harddisk</v-icon><strong class="flex-grow-1">{{ p.name || p.label }}</strong>
           <v-chip size="x-small" variant="tonal" :color="DCHIP[p.level]">{{ p.chip }}</v-chip></div>

@@ -58,6 +58,11 @@ const byText = (sel, t) => [...document.querySelectorAll(sel)].find((e) => e.tex
 const actionPosts = () => posts.filter((p) => p.body && p.body._action).map((p) => p.body._action);
 
 describe('Status page', () => {
+  it('offers to set up instead of backing up when nothing is set up', async () => {
+    status.destinations = []; status.backup = {};
+    mountIt(Status); await flushPromises(); await flushPromises();
+    expect(document.querySelector('[data-test=set-up]')).toBeTruthy(); expect(document.querySelector('[data-test=hero]').textContent).not.toContain('Back up now');
+  });
   it('shows a healthy hero, one row per place with when it was last backed up, and the next run', async () => {
     mountIt(Status); await flushPromises(); await flushPromises();
     const t = text();

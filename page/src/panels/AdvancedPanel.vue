@@ -3,7 +3,7 @@
 
     <div class="d-flex align-center mb-1" style="gap: 4px"><h4>Backup program (restic)</h4><InfoButton label="About installing restic">Downloads the official restic release and checks its checksum before installing. Needs internet access.</InfoButton></div>
     <div class="text-body-2 mb-2">
-      <span v-if="ctx.restic && ctx.restic.installed">Installed: <b>{{ ctx.restic.version }}</b></span>
+      <span v-if="ctx.restic && ctx.restic.installed">Installed: <b :title="ctx.restic.version">{{ String(ctx.restic.version).split(' ').slice(0, 2).join(' ') }}</b></span>
       <span v-else><v-icon color="warning" size="small">mdi-alert</v-icon> Not installed yet. Install it before the first backup.</span>
     </div>
     <v-btn size="small" :loading="busy" @click="install">{{ ctx.restic && ctx.restic.installed ? 'Update to the latest version' : 'Install' }}</v-btn>
@@ -24,8 +24,8 @@
     <v-text-field v-model="s.sources.appdata_dir" density="compact" :label="`Folder (empty = MOS setting: ${ctx.appdata || '?'})`" hint="Every folder inside it is backed up automatically." />
 
     <div class="d-flex align-center mt-4 mb-1" style="gap: 4px"><h4>Settings file</h4><InfoButton label="About the settings file">Save your choices to a file, or load them on another NAS. The file has no passwords or cloud logins. Loading a file only fills in this page: nothing changes until you press Save and apply.</InfoButton></div>
-    <v-btn size="small" variant="outlined" class="mr-2" prepend-icon="mdi-download-outline" data-test="export" @click="exportFile">Save settings to a file</v-btn>
-    <v-btn size="small" variant="outlined" prepend-icon="mdi-upload-outline" data-test="import" @click="fileInput.click()">Load settings from a file</v-btn>
+    <v-btn size="small" variant="outlined" class="mr-2 mb-2" prepend-icon="mdi-download-outline" data-test="export" @click="exportFile">Save settings to a file</v-btn>
+    <v-btn size="small" variant="outlined" class="mb-2" prepend-icon="mdi-upload-outline" data-test="import" @click="fileInput.click()">Load settings from a file</v-btn>
     <input ref="fileInput" type="file" accept=".json,application/json" style="display: none" data-test="file" @change="onFile" />
     <v-alert v-if="fileMsg" :type="fileOk ? 'success' : 'error'" variant="tonal" density="compact" class="mt-2"><div>{{ fileMsg }}</div><ul v-if="fileNotes.length" class="pl-4"><li v-for="n in fileNotes" :key="n">{{ n }}</li></ul></v-alert>
 

@@ -20,7 +20,10 @@
             <v-chip v-else-if="status && !status.enabled" size="small" variant="tonal" prepend-icon="mdi-pause-circle-outline">Automatic backups are off</v-chip>
           </div>
         </div>
-        <div class="d-flex flex-column" style="gap: 8px">
+        <div v-if="sum.state === 'unset'" class="d-flex flex-column">
+          <v-btn color="primary" prepend-icon="mdi-cog-outline" data-test="set-up" @click="$emit('go', { tab: 'settings', path: 'settings/places' })">Set it up</v-btn>
+        </div>
+        <div v-else class="d-flex flex-column" style="gap: 8px">
           <v-btn color="primary" :loading="busy === 'run_backup'" :disabled="sum.running" prepend-icon="mdi-cloud-upload-outline" @click="act('run_backup', 'Restic backup')">Back up now</v-btn>
           <v-btn variant="text" size="small" :loading="busy === 'run_backup_local'" :disabled="sum.running" @click="act('run_backup_local', 'Restic local backup')">Local copy only</v-btn>
         </div>

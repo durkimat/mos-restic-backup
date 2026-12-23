@@ -7,6 +7,11 @@
         <h4 class="flex-grow-1" style="min-width: 8rem; overflow-wrap: anywhere">{{ d.name || 'Unnamed' }}</h4>
         <v-switch v-model="d.enabled" color="primary" hide-details density="compact" label="In use" class="nowrap-label" style="flex: 0 0 auto" />
       </div>
+      <div class="d-flex align-center" style="gap: 8px">
+        <div class="flex-grow-1 text-body-2" style="min-width: 0; overflow-wrap: anywhere" :data-test="'summary-' + d.id">{{ where(d) }}<span class="d-block text-caption">Keeps {{ d.retention.daily }} daily, {{ d.retention.weekly }} weekly and {{ d.retention.monthly }} monthly copies</span></div>
+        <v-btn size="small" variant="tonal" style="flex: 0 0 auto" :append-icon="isOpen(d) ? 'mdi-chevron-up' : 'mdi-chevron-down'" :aria-expanded="isOpen(d)" :data-test="'edit-' + d.id" @click="open[d.id] = !isOpen(d)">{{ isOpen(d) ? 'Close' : 'Edit' }}</v-btn>
+      </div>
+      <div v-show="isOpen(d)" class="mt-4" :data-test="'form-' + d.id">
       <v-row dense>
         <v-col cols="12" md="6"><v-text-field v-model="d.name" density="compact" label="Name *" hint="Any name that helps you recognise it" /></v-col>
         <v-col cols="12" md="6">
@@ -62,6 +67,7 @@
       </v-row>
       <div v-else class="text-caption">{{ d.retention.daily }} daily, {{ d.retention.weekly }} weekly and {{ d.retention.monthly }} monthly copies.</div>
       <div class="d-flex justify-end mt-3"><v-btn size="small" variant="text" color="error" :data-test="'remove-' + d.id" @click="remove(i)">Remove this copy</v-btn></div>
+      </div>
     </v-card>
 
     <v-btn size="small" class="mr-2" @click="add('local')">Add a local copy</v-btn>
@@ -80,7 +86,7 @@
 
 <script setup>
 import InfoButton from './InfoButton.vue';
-import { ref, computed, inject } from 'vue';
+import { ref, reactive, computed, inject } from 'vue';
 import FolderPicker from './FolderPicker.vue';
 import { testFolder, testRclone } from '../status.js';
 import { RETENTION_PRESETS, presetOf, RATE_LIMITS, newDestination } from '../lib/model.js';
@@ -111,6 +117,11 @@ function picked(p) { if (pickerFor) pickerFor.path = p; }
 function applyPreset(d, id) {
   ownNumbers.value[d.id] = id === 'custom'; const p = RETENTION_PRESETS.find((x) => x.id === id); if (p) d.retention = { ...p.v }; }
 function add(role) { s.destinations.push(newDestination(role, s.destinations)); }
+// folded to a summary unless something still has to be filled in; decided once, so it does not close while being typed in
+const open = reactive({}); const first = {};
+const incomplete = (d) => !d.name || (d.type === 'folder' ? !d.path : !d.remote || !d.dir);
+function isOpen(d) { if (!(d.id in first)) first[d.id] = incomplete(d); return open[d.id] ?? first[d.id]; }
+const where = (d) => (d.type === 'folder' ? d.path || 'No folder chosen yet' : d.remote ? `${d.remote}: ${d.dir || '(no folder name)'}` : 'No connection chosen yet');
 function remove(i) { if (window.confirm('Remove this backup location from the settings? Backups already stored there are not deleted.')) s.destinations.splice(i, 1); }
 async function test(d) {
   tests.value = { ...tests.value, [d.id]: { busy: true } };

@@ -19,7 +19,7 @@
           <v-list-item-subtitle>{{ sn.bytes != null ? bytes(sn.bytes) : '' }}{{ sn.files != null ? `, ${sn.files.toLocaleString()} files` : '' }} on {{ sn.hostname }}<span v-if="sn.tags.length"> · {{ sn.tags.join(', ') }}</span></v-list-item-subtitle>
         </v-list-item>
       </v-list>
-      <div v-else-if="!loadingSnaps && !snapError" class="text-body-2">No restore points here yet. They appear after the first backup.</div>
+      <div v-else-if="!loadingSnaps && !snapError" class="text-body-2">{{ destItems.length ? 'No restore points here yet. They appear after the first backup.' : 'No backup location is set up yet. Add one in Settings, Where backups are kept.' }}</div>
     </v-card>
 
     <!-- 2. what -->

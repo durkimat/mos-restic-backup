@@ -6,7 +6,7 @@
       <v-icon size="small" title="Open the plugin page" data-test="widget-open">mdi-chevron-right</v-icon>
     </div>
     <div v-if="error" class="text-caption">Status unavailable</div>
-    <template v-else>
+    <div v-else style="color: rgb(var(--v-theme-on-surface))">
       <div class="text-body-2">{{ sum.reasons.length ? sum.reasons[0] : sum.state === 'protected' ? 'Everything is backed up' : sum.title }}</div>
       <div v-for="t in sum.strips" :key="t" class="text-caption"><v-icon size="x-small" class="mr-1">mdi-sync</v-icon>{{ t }}</div>
       <div v-if="sum.testsNote && sum.level === 'ok'" class="text-caption text-medium-emphasis">{{ sum.testsNote }}</div>
@@ -19,7 +19,7 @@
         <span class="flex-grow-1">Undo points</span><span>{{ snap.newest ? ago(snap.newest, status.now) : 'none yet' }}</span>
       </div>
       <div v-if="next" class="text-caption mt-1">Next backup: {{ next.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</div>
-    </template>
+    </div>
   </v-card>
 </template>
 

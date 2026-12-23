@@ -27,7 +27,7 @@ import InfoButton from './InfoButton.vue';
 const props = defineProps({ settings: Object });
 const u = computed(() => props.settings.snapshots);
 const modeItems = [
-  { value: 'pause', title: 'Pause for about a second (recommended)' },
+  { value: 'pause', title: 'Pause briefly (recommended)' },
   { value: 'live', title: 'Leave running' },
   { value: 'stop', title: 'Stop for the whole backup (old way)' },
 ];

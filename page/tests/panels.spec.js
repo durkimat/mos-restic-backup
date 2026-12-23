@@ -126,6 +126,15 @@ describe('second boot flash', () => {
   });
 });
 describe('locations and folder picker', () => {
+  it('folds each backup location to a summary, and opens one that is still incomplete', async () => {
+    const w = await setup('places'); const s = w.vm.$.setupState.s; await flushPromises();
+    const first = s.destinations[0]; const form = () => document.querySelector(`[data-test="form-${first.id}"]`);
+    expect(form().style.display).toBe('none'); expect(document.querySelector(`[data-test="summary-${first.id}"]`).textContent).toContain('daily');
+    document.querySelector(`[data-test="edit-${first.id}"]`).click(); await flushPromises(); expect(form().style.display).not.toBe('none');
+    const dp = w.findComponent(DestinationsPanel).vm.$.setupState; dp.add('offsite'); await flushPromises();
+    const added = s.destinations[s.destinations.length - 1];
+    expect(document.querySelector(`[data-test="form-${added.id}"]`).style.display).not.toBe('none');
+  });
   it('builds a folder from a pool + name, adds locations, and the picker lists folders', async () => {
     const w = await setup('places'); const dp = w.findComponent(DestinationsPanel).vm.$.setupState; const s = w.vm.$.setupState.s;
     const d = s.destinations.find((x) => x.type === 'folder'); const pool = dp.poolItems.find((p) => /NVME|HDD|pool/i.test(p.v));
