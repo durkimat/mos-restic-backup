@@ -46,4 +46,20 @@ t "a status check leaves a running job's record alone" '"movies"' "$(jq -c '.med
 media status
 t "and clears one that no job owns" null "$(jq -c '.media.running' "$S")"
 
+# a comparison that found files only here is brought up to date once a sync has run cleanly over that folder
+jq '.media.check={result:"differences",only_cloud:0,only_local:1,differ:0,message:"0 file(s) only in the cloud, 1 only here.",dirs:{movies:{matching:2,only_cloud:0,only_local:1,differ:0,local_files:3,cloud_files:2,local_bytes:30,cloud_bytes:20}}}|.alerts.media_check={message:"x"}' "$S" > "$S.n" && mv "$S.n" "$S"
+mv "$T/log/state/media-manifest/movies.tsv" "$T/kept.tsv"; media status
+t "with no clean sync since, the comparison stands" 1 "$(jq -c '.media.check.only_local' "$S")"
+media sync
+t "after one, nothing is only here" '{"result":"ok","only_local":0}' "$(jq -c '.media.check|{result,only_local}' "$S")"
+t "the folder counts follow" '{"matching":3,"cloud_files":3,"cloud_bytes":30}' "$(jq -c '.media.check.dirs.movies|{matching,cloud_files,cloud_bytes}' "$S")"
+t "and its alert is gone" null "$(jq -c '.alerts.media_check' "$S")"
+
+# after a restart, nothing from before it is still running
+after() { jq -c --argjson boot "$(date -d '2026-12-23T08:00:00+00:00' +%s)" -f "$ENG/mrb-after-boot.jq"; }
+old='{"backup":{"running":{"started":"2026-12-23T03:30:00+00:00"}},"updates":{"run":{"container":"a","at":"2026-12-23T08:30:00+01:00"}},"jobs":{"x":{"started":"2026-12-23T07:00:00+00:00"}},"actions":{"restore":{"state":"running","finished":"2026-12-23T07:00:00+00:00"}}}'
+t "records from before the start are dropped" '{"backup":{},"updates":{},"jobs":{},"actions":{"restore":{"state":"failed","finished":"2026-12-23T07:00:00+00:00","message":"Interrupted by a restart of the NAS."}}}' "$(echo "$old" | after)"
+new='{"backup":{"running":{"started":"2026-12-23T09:00:00+00:00"}},"updates":{"run":{"at":"2026-12-23T09:30:00+01:00"}},"jobs":{"x":{"started":"2026-12-23T08:05:00+00:00"}},"actions":{"restore":{"state":"running","finished":"2026-12-23T08:05:00+00:00"}}}'
+t "records from after it are kept" "$new" "$(echo "$new" | after)"
+
 [ $fail = 0 ] && echo "ALL JOBS TESTS PASSED"; exit $fail

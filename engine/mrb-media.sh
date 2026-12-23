@@ -154,6 +154,19 @@ do_status() {
   local was; was=$(jq -r '.media.health.cloud.ok' "$STATUS_FILE" 2>/dev/null)
   facts; watch "$was"
   clear_stale_running
+  settle_check
+}
+# The weekly comparison removes a folder's saved list when files are only on this NAS; a list that is back means a sync
+# has since run cleanly over that folder, so those files are in the cloud. Do not go on reporting them as missing.
+settle_check() {
+  [ "$MODE" = keep_both ] || return 0
+  local d done='[]'
+  for d in "${DIRS[@]}"; do [ -f "$MANI/$d.tsv" ] && done=$(echo "$done" | jq -c --arg d "$d" '. + [$d]'); done
+  jq -e --argjson done "$done" '[$done[] as $d | .media.check.dirs[$d].only_local // 0] | add // 0 | . > 0' "$STATUS_FILE" >/dev/null 2>&1 || return 0
+  status_set 'reduce $done[] as $d (.; if (.media.check.dirs[$d].only_local // 0) > 0 then .media.check.dirs[$d] |= (.matching += .only_local | .cloud_files += .only_local | (if .differ == 0 and .only_cloud == 0 then .cloud_bytes = .local_bytes else . end) | .only_local = 0) else . end)
+    | .media.check |= (.only_local = ([.dirs[].only_local] | add) | if .only_cloud + .only_local + .differ == 0 then .result = "ok" | .message = "Both sides match: the sync since the comparison sent what was missing." else .message = "\(.only_cloud) file(s) only in the cloud, \(.only_local) only here\(if .differ > 0 then ", \(.differ) differ" else "" end)." end)' --argjson done "$done"
+  jq -e '.media.check | .only_cloud == 0 and .differ == 0' "$STATUS_FILE" >/dev/null 2>&1 && mrb_alert_clear media_check
+  log "the sync since the last comparison sent the files that were only here"
 }
 # a record left behind by a run that was killed, or by a reboot: nothing holds the job lock, so nothing is running
 clear_stale_running() {
@@ -258,6 +271,7 @@ do_sync() {
   status_set '.media.sync={result:"ok",finished:$t,started:$st,mode:$m,files:$f,seconds:$s,method:$me,compared:$lk,message:$msg}' --arg t "$(date -Is)" --arg st "$RUN_STARTED" --arg m "$MODE" --argjson f "$files" --argjson s "$((SECONDS - t0))" --arg me "$method" --argjson lk "$looked" \
     --arg msg "$([ "$MODE" = cloud_only ] && echo "Moved $files new file(s) to the cloud." || { [ "$files" -eq 0 ] && [ "$fresh" -eq 0 ] && echo "Nothing new: $looked files compared with the saved list, the cloud was not contacted." || echo "Copied $files new file(s) to the cloud; the local copies stay."; })"
   mrb_alert_clear media_sync; status_set 'del(.media.deferred)'
+  settle_check
   log "=== media sync done: $files file(s) ($MODE) ==="
 }
 sync_fail() { log "sync FAILED: $1"; status_set '.media.sync={result:"failed",finished:$t,mode:$m,message:$msg}' --arg t "$(date -Is)" --arg m "$MODE" --arg msg "$1"; mrb_alert media_sync "Media sync failed: $1"; }

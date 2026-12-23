@@ -35,7 +35,8 @@ case "$1" in
   --status)
     LOG=$(merged | jq -r '.log_dir // empty'); [ -z "$LOG" ] && LOG=/tmp/mos-restic-backup
     BASE='{}'; [ -s "$LOG/status.json" ] && BASE=$(cat "$LOG/status.json")
-    echo "$BASE" | jq --arg now "$(date -Is)" --argjson cfg "$(merged)" '
+    BOOT=$(awk '/^btime/{print $2}' /proc/stat 2>/dev/null)
+    echo "$BASE" | jq --argjson boot "${BOOT:-0}" -f "$ENGINE/mrb-after-boot.jq" | jq --arg now "$(date -Is)" --argjson cfg "$(merged)" '
       . + {now:$now, ui:($cfg.ui // {}), enabled:($cfg.enabled // false), schedule:($cfg.schedule // {}),
            destinations:[$cfg.destinations[]? | select(.enabled != false) | {id, name, role, type, path:(.path // null)}],
            stale_hours:($cfg.alerts.stale_hours // 36),
