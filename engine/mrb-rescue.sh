@@ -32,27 +32,33 @@ alert_once() { [ "$(jq -r '.alerts.media_rescue.message // empty' "$STATUS_FILE"
 
 recovered() {   # the mount answers: put everything back
   if ! add_cloud; then alert_once "The cloud is answering again, but it could not be added back to $POOL."; publish down "Could not add the cloud back"; return 1; fi
-  release_apps
+  local stuck=; release_apps || stuck=$(st '.held // [] | join(", ")')
   if [ -n "$(st .down)" ]; then
     local secs=$(( $(date +%s) - $(st .down) ))
     st_set '.last={at:$t,seconds:($s|tonumber)}|del(.down,.since,.last_restart,.boot)' --arg t "$(date -Is)" --arg s "$secs"
     log "the cloud is back after ${secs}s"; tell "The media cloud is back after $secs seconds."
   fi
-  mrb_alert_clear media_rescue; publish ok
+  if [ -n "$stuck" ]; then alert_once "The cloud is back, but these apps could not be un-paused: $stuck. Trying again every minute."
+  else mrb_alert_clear media_rescue; fi
+  publish ok
 }
 
 exec 9>"$RDIR/lock"
 if [ "$CMD" = release ]; then
   flock -w 120 9 || { echo "FAILED: the rescue is busy"; exit 1; }
-  release_apps; publish "$([ -n "$(st .down)" ] && echo down || echo ok)"; echo "OK: the apps are running"; exit 0
+  if release_apps; then out="OK: the apps are running"; rc=0; else out="FAILED: still paused: $(st '.held | join(", ")')"; rc=1; fi
+  publish "$([ -n "$(st .down)" ] && echo down || echo ok)"; echo "$out"; exit $rc
 fi
 # the boot step left the cloud to us: bring it up whatever the rescue setting says, and try every minute
 RETRY=${MRB_RESCUE_RETRY:-600}
 [ -n "$(st .boot)" ] && { ACTION=auto; RETRY=${MRB_RESCUE_RETRY:-50}; }
 if [ "$CMD" = off ] || [ "$ACTION" = off ] || ! cfg_true .media.enabled || ! cfg_true .enabled; then
   flock -w 120 9 || exit 1
-  release_apps; add_cloud; [ -n "$(st .drop.original)" ] || rm -f "$ST"
-  mrb_alert_clear media_rescue; ACTION=off; publish off; exit 0
+  stuck=; release_apps || stuck=$(st '.held // [] | join(", ")')
+  add_cloud; [ -n "$(st .drop.original)$stuck" ] || rm -f "$ST"   # kept while an app is still paused, to try again
+  if [ -n "$stuck" ]; then alert_once "These apps could not be un-paused: $stuck. Trying again every minute."
+  else mrb_alert_clear media_rescue; fi
+  ACTION=off; publish off; exit 0
 fi
 flock -n 9 || exit 0
 

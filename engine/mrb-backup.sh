@@ -158,7 +158,7 @@ fi
 DOCKER=${MRB_DOCKER:-docker}
 STOPPED=(); PAUSED=(); BSNAPS=(); NSRUN=()
 restart_all() { local c; for c in "${STOPPED[@]}"; do "$DOCKER" start "$c" >/dev/null 2>&1 && log "restarted $c"; done; STOPPED=(); }
-unpause_all() { local c; for c in "${PAUSED[@]}"; do "$DOCKER" unpause "$c" >/dev/null 2>&1 && log "resumed $c"; done; PAUSED=(); }
+unpause_all() { local c; for c in "${PAUSED[@]}"; do if resume_container "$DOCKER" "$c"; then log "resumed $c"; else log "warning: could not resume $c"; fi; done; PAUSED=(); }
 drop_backup_snaps() { local s; for s in "${BSNAPS[@]}"; do snap_delete "$s" || log "warning: could not delete backup snapshot $s"; done; BSNAPS=(); }
 mrb_atexit 'drop_backup_snaps'; mrb_atexit 'restart_all'; mrb_atexit 'unpause_all'     # runs in reverse: resume, restart, then delete the snapshots
 stop_one() { [ "$("$DOCKER" inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] && "$DOCKER" stop -t 60 "$1" >/dev/null 2>&1 && { STOPPED+=("$1"); log "stopped $1"; }; return 0; }
@@ -218,7 +218,9 @@ if cfg_true .snapshots.backup_source.enabled; then
   done < <(cfg_list .stop_containers)
   for c in "${!CMODE[@]}"; do [ "${CMODE[$c]}" = stop ] && stop_one "$c"; done
   for c in "${!CMODE[@]}"; do
-    [ "${CMODE[$c]}" = pause ] && [ "$("$DOCKER" inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] && "$DOCKER" pause "$c" >/dev/null 2>&1 && { PAUSED+=("$c"); log "paused $c"; }
+    [ "${CMODE[$c]}" = pause ] && [ "$("$DOCKER" inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] && {
+      PAUSED+=("$c")   # listed first: even a failed pause can leave it frozen
+      if "$DOCKER" pause "$c" >/dev/null 2>&1; then log "paused $c"; else log "could not pause $c"; fi; }
   done
   T0=$(date +%s.%N)
   if take_backup_snapshots; then

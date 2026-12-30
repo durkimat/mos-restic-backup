@@ -83,12 +83,14 @@ hold_apps() {
     if timeout -k 5 30 "$DK" pause "$name" >/dev/null 2>&1; then log "paused $name"; else log "could not pause $name"; fi
   done < <(pool_apps)
 }
-release_apps() {
+release_apps() {   # an app stays on the held list until it is seen running again; 1 if any is left
   local n
   while read -r n; do
     [ -n "$n" ] || continue
-    timeout -k 5 30 "$DK" unpause "$n" >/dev/null 2>&1 && log "let $n run again"
+    if resume_container "$DK" "$n"; then st_set '.held-=[$n]' --arg n "$n"; log "let $n run again"
+    else log "could not let $n run again"; fi
   done < <(jq -r '.held // [] | .[]' "$ST" 2>/dev/null)
+  [ -n "$(st '.held[]?')" ] && return 1
   st_set 'del(.held)'
 }
 

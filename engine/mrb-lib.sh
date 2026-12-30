@@ -186,3 +186,23 @@ settings_update() {   # settings_update '<jq filter>' [jq options such as --arg 
     jq "$@" "$flt" "$f" > "$f.tmp" 2>/dev/null && cat "$f.tmp" > "$f"; rm -f "$f.tmp"
   done
 }
+
+# ---- paused containers ------------------------------------------------------------------------------------------------
+# A `docker pause` that fails (a process stuck on a dead mount does not freeze in time) can leave the container frozen
+# while docker records it as running, so `docker unpause` refuses it. Look at the freezer itself and thaw it.
+freeze_file() {   # freeze_file <pid> -> its cgroup.freeze (cgroup v2; nothing when it cannot be found)
+  local rel; rel=$(sed -n 's/^0::\/*//p' "${MRB_PROC:-/proc}/$1/cgroup" 2>/dev/null)
+  [ -n "$rel" ] && [ -f "${MRB_CGROUP:-/sys/fs/cgroup}/$rel/cgroup.freeze" ] && echo "${MRB_CGROUP:-/sys/fs/cgroup}/$rel/cgroup.freeze"
+}
+resume_container() {   # resume_container <docker> <name>: 0 once nothing holds it (also when stopped or gone), 1 to try again
+  local dk=$1 n=$2 info running paused pid f
+  timeout -k 5 30 "$dk" unpause "$n" >/dev/null 2>&1
+  info=$(timeout -k 5 20 "$dk" inspect -f '{{.State.Running}} {{.State.Paused}} {{.State.Pid}}' "$n" 2>&1) || { [[ ${info,,} == *"no such"* ]]; return; }
+  read -r running paused pid <<< "$info"
+  [ "$paused" = true ] && return 1
+  [ "$running" = true ] || return 0
+  f=$(freeze_file "$pid")
+  [ -n "$f" ] && [ "$(cat "$f")" = 1 ] || return 0
+  log "$n was left frozen: thawing it"
+  echo 0 > "$f" && [ "$(cat "$f")" = 0 ]
+}

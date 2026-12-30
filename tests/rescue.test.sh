@@ -25,9 +25,13 @@ JSON
 cat > "$T/docker" <<E2
 #!/bin/bash
 echo "\$*" >> "$T/docker.log"
+half=\$(cat "$T/halfpause" 2>/dev/null)
 case \$1 in
+  pause) [ "\$2" != "\$half" ] || { echo 1 > "$T/cg/\$2/cgroup.freeze"; exit 1; } ;;
+  unpause) [ "\$2" != "\$half" ] || exit 1 ;;
   ps) echo "1 2 3 4" ;;
-  inspect) p=$T/pool; app() { printf '{"Name":"/%s","Config":{"Image":"%s"},"State":{"Running":true,"Paused":false},"Mounts":[{"Type":"bind","Source":"%s"}]}' "\$1" "\$2" "\$3"; }
+  inspect) [ "\$2" != -f ] || { [ "\$4" = "\$half" ] && echo "true false 42" || echo "true false 0"; exit 0; }
+    p=$T/pool; app() { printf '{"Name":"/%s","Config":{"Image":"%s"},"State":{"Running":true,"Paused":false},"Mounts":[{"Type":"bind","Source":"%s"}]}' "\$1" "\$2" "\$3"; }
     echo "[\$(app jellyfin x/jellyfin \$p),\$(app manager x/manager \$p/movies),\$(app downloader x/dl \$p),\$(app other x/other /elsewhere)]" ;;
 esac
 E2
@@ -119,6 +123,16 @@ t "while the cloud stays out" down "$(st .media.rescue.state)"
 cp "$T/good.cmd" "$T/run/rclone.cmd"; MRB_RESCUE_RETRY=0 R
 t "a later attempt succeeds" ok "$(st .media.rescue.state)"
 t "and adds the cloud back" "$ORIG" "$(branches)"
+
+# ---- a pause that fails half way leaves the app frozen though docker says it is running
+mkdir -p "$T/proc/42" "$T/cg/downloader"; echo "0::/downloader" > "$T/proc/42/cgroup"; echo 0 > "$T/cg/downloader/cgroup.freeze"
+echo downloader > "$T/halfpause"; cp "$T/broken" "$T/run/rclone.cmd"; kill -9 "$(rpid)"; sleep 1; MRB_RESCUE_WAIT=4 MRB_RESCUE_RETRY=0 R
+t "half paused: it is frozen" 1 "$(cat "$T/cg/downloader/cgroup.freeze")"
+# the fake /proc only serves to find the freezer, so release is run on its own
+MRB_PROC=$T/proc MRB_CGROUP=$T/cg R release
+t "release thaws it although docker unpause refuses" 0 "$(cat "$T/cg/downloader/cgroup.freeze")"
+t "and forgets it only then" "" "$(st '.media.rescue.held | join(",")')"
+rm "$T/halfpause"; cp "$T/good.cmd" "$T/run/rclone.cmd"; MRB_RESCUE_RETRY=0 R
 
 # ---- switched off while the cloud is down
 : > "$T/docker.log"; cp "$T/broken" "$T/run/rclone.cmd"; kill -9 "$(rpid)"; sleep 1; MRB_RESCUE_WAIT=4 MRB_RESCUE_RETRY=0 R
